@@ -281,6 +281,31 @@ def find(state, library, query) -> str | None:
     return hit[0] if len(hit) == 1 else None
 
 
+def person(state, library, query) -> tuple[str, str, str] | None:
+    """Where to go to find someone named `query` (another agent the acting one has met, or a character who can be met in person):
+    (place, their name, how), how being `seen` (somewhere the agent knows), `headed` (on their way there), `home` (at home), or `lives`
+    (whereabouts unknown: their home). None if `query` names no one, or a place (a place's own name, and a home's, wins)."""
+    q = str(query or "").strip().lower().removeprefix("the ")
+    known = available(state, library)
+    if not q or q in {k.lower() for k in known}:
+        return None
+    from . import others
+    other = others.named(q)
+    if other and others.met(state, other):
+        lives, there, walk = home(other.identity)["key"], present_at(other.state), other.state.session()
+        how = "headed" if there is None and walk and walk["kind"] == "walk" else "seen"
+        there = walk["target"] if how == "headed" else there
+        if there == lives and how == "seen":
+            return lives, other.identity.name, "home"
+        return (there, other.identity.name, how) if there in known else (lives, other.identity.name, "lives") if lives in known else None
+    hit = [c for c in state.characters() if c["kind"] != "creation" and q in (c["name"].lower(), c["name"].lower().split()[0])]
+    if len(hit) != 1:
+        return None
+    ch, = hit
+    there = place_of(state, ch)
+    return (there, ch["name"], "home" if there == ch["place"] else "seen") if there in known else None
+
+
 def start_walk(state, settings, place: str, minutes: float | None = None) -> int:
     minutes = settings.walk_minutes if minutes is None else minutes
     if state.agent()["location"] == home_key():

@@ -159,6 +159,13 @@ Meeting someone, an agent learns where they live (0.60.0; found when Sela promis
 another agent's home is a place it can go once they have met (`places.agents_homes`), found by its key or by its owner's name
 ("Wren's"), a home in kind. Arriving while they're in, the two see each other, and a word starts a talk.
 
+Going to someone (found 2026-11-30: about 95 times in two days on Ashfall and Pip's world, an agent spoke to someone who wasn't there,
+and `go_to` with their name only went to their home): `go_to` with the bare name of an agent it has met, or of a character who can be
+met in person, goes to where they are now (`places.person`), if that is somewhere the agent knows: "you ask around and set off for the
+ruins, where Ivo was seen". On their way somewhere it knows, it goes there ("where Ivo was headed"); at home, or somewhere it doesn't
+know, it goes to their home. A home's own name ("Ivo's", "Ivo's lock-up") still means the home, and a place's name wins over a person's.
+`say` to someone who isn't here says so and points at both ways to reach them: "go_to Ivo to find them, or write_letter".
+
 Handing things over (0.61.0; found when Ivo and Hester agreed a price for his wire in a talk and had no way to keep the deal): `give`
 hands someone here something the agent carries, and/or coins (`others.hand`); both remember it (`gave`, `gift`), and it is offered in
 a talk scene too, where it shows in the talk as it happened ("Ivo: (hands you 11 x copper wire)"). A creation stays with its maker.

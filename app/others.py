@@ -90,7 +90,8 @@ def say(state, other, text: str) -> str:
     if not where or places.present_at(other.state) != where:
         there = places.present_at(other.state)
         said = "home" if there == places.home_key(other.identity) else places.label(there) if there else ""
-        return f"{other.identity.name} can't hear you from here" + ("; write_letter to reach them" if met(state, other) else "") \
+        name = other.identity.name
+        return f"{name} can't hear you from here" + (f"; go_to {name} to find them, or write_letter" if met(state, other) else "") \
             + (f" (they're at {said})" if met(state, other) and said else "")
     meet(state, other)
     from . import talk

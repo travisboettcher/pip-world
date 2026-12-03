@@ -711,11 +711,18 @@ async def give(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(others.hand(ctx.state, other, item, qty, coins))
 
 
-@tool("go_to", "Walk somewhere: home, or any place you know (someone's home, to visit them). It "
-      "takes a little while.",
+GO_TO_PERSON = {"seen": "you ask around and set off for {place}, where {name} was seen",
+                "headed": "you ask around and set off for {place}, where {name} was headed",
+                "home": "you set off for {place}, where {name} lives and is now",
+                "lives": "you don't know where {name} is just now, so you set off for {place}, where {name} lives"}
+
+
+@tool("go_to", "Walk somewhere: home, or any place you know (someone's home, to visit them), or someone you know by name, to "
+      "find them where they are. It takes a little while.",
       _obj({"place": {"type": "string"}}, ["place"]))
 async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
-    place = places.find(ctx.state, ctx.library, args["place"])
+    who = places.person(ctx.state, ctx.library, args["place"])        # someone by name: where they are now (2026-11-30)
+    place = who[0] if who else places.find(ctx.state, ctx.library, args["place"])
     if not place:  # somewhere a character told the agent about: known, or said recently (the backstop)
         rec = invented.find_record(ctx.state, args["place"]) or invented.recall_mention(ctx.state, args["place"])
         if rec and rec["walk_minutes"] is None:
@@ -729,6 +736,8 @@ async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
     if sess and sess["kind"] == "walk":  # first: mid-walk, the location is still where the agent set off from
         return ToolResult(busy(ctx), followup=True)
     if place == ctx.state.agent()["location"]:
+        if who and who[2] in ("seen", "home"):
+            return ToolResult(f'{who[1]} is here with you; they hear you if you say(to="{who[1]}")', followup=True)
         return ToolResult(f"you're already at {places.label(place)}", followup=True)
     stopped = await stop_working(ctx)  # setting off cuts short whatever the agent was doing here (scavenging, working)
     record = places.registry(ctx.state, ctx.settings, ctx.library).get(place)
@@ -739,7 +748,8 @@ async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
         closed = f" It'll be shut when you get there; it opens at {record.hours[0]}:00."
     if record and record.invented and not closed and sleepmod.is_night(ctx.settings, time.time() + 2 * minutes * 60):
         closed = " It'll be dark before you could get back."  # a warning, not a refusal
-    return ToolResult(f"you set off for {places.label(place)}; you'll be there in about {minutes} min.{closed}{stopped}")
+    lead = GO_TO_PERSON[who[2]].format(place=places.label(place), name=who[1]) if who else f"you set off for {places.label(place)}"
+    return ToolResult(f"{lead}; you'll be there in about {minutes} min.{closed}{stopped}")
 
 
 @tool("browse", "Look over what is lying about where you are, to see what's worth digging for (nothing is taken).",
