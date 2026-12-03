@@ -87,6 +87,8 @@ and so are small kindnesses. Nothing is magic; the monsters are animals the ash 
 ```
 `good` is `high` unless you say `low`; `low_at` is where the world starts sparing her; `tires` marks the stat work wears down;
 `away_per_hour` (0.44.0) is its rate while she is out of her home (radiation builds outside, and falls at home).
+`asleep_away_per_hour` is its rate asleep away from home (the tiring stat, without one, recovers at half its `asleep_per_hour` there:
+a rough night out of one's own bed).
 `worlds/pip/stats.json` has every field.
 
 **The home's layout**: a place module that lays out the shelter (works today; see DESIGN-modules.md, "Parts and layouts", and the

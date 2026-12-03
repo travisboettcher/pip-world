@@ -5,7 +5,7 @@ from app import tools as T
 from app.llm.base import LLMResponse, ToolCall, Usage
 from tests.test_projects import call, crafting, make
 
-HOME_ONLY = {"program", "tend", "sleep"}
+HOME_ONLY = {"program", "tend"}
 YARD_ONLY = {"browse"}
 
 
@@ -38,7 +38,7 @@ def test_the_tool_list_depends_on_where_pip_is():
 async def test_using_a_tool_from_the_wrong_place_is_refused_the_same_way_everywhere(tmp_path):
     s, st, gm, agent = make(tmp_path)
     st.update_agent(location="library")
-    for tool, args in (("tend", {"creation": "x"}), ("sleep", {}),
+    for tool, args in (("tend", {"creation": "x"}),
                        ("work_on", {"project": "x"}), ("experiment", {"project": "x", "hypothesis": "something"})):
         r = await call(agent, tool, **args)
         assert r.text == "you're at the library; go_to home first" and r.followup, tool

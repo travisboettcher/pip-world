@@ -434,9 +434,10 @@ async def rest(ctx: ToolContext, args: dict) -> ToolResult:
 
 
 @tool("sleep",
-      "Go to bed (at home, whenever you like; the usual bedtime is in your surroundings). You sleep until morning, "
-      "recover more than resting, and your day settles into memory while you sleep. A visitor can still wake you.",
-      _obj({}, []), where="home")
+      "Go to bed, whenever you like (the usual bedtime is in your surroundings). You sleep until morning, "
+      "recover more than resting, and your day settles into memory while you sleep. Best at home: you can sleep "
+      "where you are, but away from home you rest less well. A visitor can still wake you.",
+      _obj({}, []))
 async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
     now = time.time()
     if sleepmod.asleep(ctx.state):
@@ -446,9 +447,14 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
         return ToolResult(f"you're on your way to {places.label(sess['target'])}; you can sleep once you get there")
     note = await stop_working(ctx)
     r = sleepmod.fall_asleep(ctx.state, ctx.settings, now)
+    minutes, wake = round((r["until"] - now) / 60), time.strftime("%-I %p", time.localtime(r["until"])).lower()
+    if sleepmod.away(ctx.state):                                       # anywhere but the road; out of its own bed, a rough night
+        where = places.label(ctx.state.agent()["location"])
+        if r["nap"]:
+            return ToolResult(f"you lie down for a nap at {where}, away from home: a rough rest; you'll wake in about {minutes} min{note}.")
+        return ToolResult(f"you settle down for the night at {where}, away from home: a rough night, and you'll sleep until about {wake}{note}.")
     if r["nap"]:
-        return ToolResult(f"you lie down for a nap; you'll wake rested in about {round((r['until'] - now) / 60)} min{note}.")
-    wake = time.strftime("%-I %p", time.localtime(r["until"])).lower()
+        return ToolResult(f"you lie down for a nap; you'll wake rested in about {minutes} min{note}.")
     return ToolResult(f"you go to bed and fall asleep; you'll sleep until about {wake}{note}.")
 
 

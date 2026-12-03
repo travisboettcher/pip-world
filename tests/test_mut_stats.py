@@ -55,6 +55,21 @@ def test_rates_for_what_the_agent_is_doing():
     assert S.rate(r, "awake", True) == pytest.approx(-0.1) and S.rate({"per_hour": 0.1}, "awake", True) == 0.1
 
 
+def test_sleep_away_from_home_rests_less():
+    """Sela kept a vigil at a friend's door and couldn't sleep there (2026-11-30): sleep is allowed anywhere, but away from home the tiring
+    stat recovers at its `asleep_away_per_hour`, else at half its asleep rate."""
+    tires = {"per_hour": -0.02, "asleep_per_hour": 0.25, "tires": True}
+    assert S.rate(tires, "sleeping", False) == 0.25 and S.rate(tires, "sleeping", False, away=True) == 0.125
+    assert S.rate({**tires, "asleep_away_per_hour": 0.05}, "sleeping", False, away=True) == 0.05
+    assert S.rate({**tires, "asleep_away_per_hour": 0.05}, "sleeping", False) == 0.25                      # at home, its own rate
+    assert S.rate({**tires, "good": "low", "asleep_per_hour": -0.5}, "sleeping", False, away=True) == -0.25    # counting down, the same
+    health = {"per_hour": 0.0, "asleep_per_hour": 0.04}
+    assert S.rate(health, "sleeping", False, away=True) == 0.04                                      # a stat that doesn't tire: unchanged
+    assert S.rate({**health, "asleep_away_per_hour": 0.01}, "sleeping", False, away=True) == 0.01     # unless the world says
+    assert S.rate({"per_hour": 0.08, "asleep_factor": 0.5, "tires": True}, "sleeping", False, away=True) == 0.04   # no asleep rate: as before
+    assert S.asleep_rate(tires, away=False) == 0.25 and S.asleep_rate(tires, away=True) == 0.125 and S.asleep_rate({}, away=True) == 0
+
+
 def test_bounds():
     assert S.bounded({}, 1.5) == 1.0 and S.bounded({}, -1) == 0.0 and S.bounded({"floor": 0.1, "ceiling": 0.9}, 0.95) == 0.9
 

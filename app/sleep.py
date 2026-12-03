@@ -26,6 +26,11 @@ def asleep(state) -> bool:
     return state.agent()["activity"] == "sleeping"
 
 
+def away(state) -> bool:
+    """Whether the agent is out of its own home (sleep there is rougher: DESIGN-sleep.md)."""
+    return state.agent()["location"] != state.home_key()
+
+
 def day_number(state, now: float) -> int:
     return int(max(0.0, now - state.born_at()) // 86400) + 1
 
@@ -48,11 +53,11 @@ def is_nap(settings, now: float) -> bool:
 
 
 def nap_until(state, settings, now: float) -> float:
-    """When a nap ends: once the agent is rested at its asleep rate, within NAP_MINUTES."""
+    """When a nap ends: once the agent is rested at its asleep rate (where it is: away from home, more slowly), within NAP_MINUTES."""
     from . import stats
     t = stats.tiring(settings)
     d = stats.declared(settings).get(t, {}) if t else {}
-    rate = abs(d.get("asleep_per_hour", 0))                             # toward rested, whichever way the stat counts
+    rate = abs(stats.asleep_rate(d, away(state)))                        # toward rested, whichever way the stat counts
     if not rate:
         return now + NAP_MINUTES[1] * 60
     v = state.agent()[t]

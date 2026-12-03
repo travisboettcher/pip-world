@@ -63,15 +63,27 @@ def alerting(d: dict, value: float) -> bool:
 
 
 def rate(d: dict, activity: str, working: bool, away: bool = False) -> float:
-    """How fast a stat changes an hour, given what the agent is doing (and, with `away_per_hour`, whether it is out of its home)."""
+    """How fast a stat changes an hour, given what the agent is doing (and, with `away_per_hour` or asleep, whether it is out of its home)."""
     r = d["away_per_hour"] if away and "away_per_hour" in d else d.get("per_hour", 0.0)
     if activity == "sleeping":
-        r = d["asleep_per_hour"] if "asleep_per_hour" in d else r * d.get("asleep_factor", 1)
+        r = asleep_rate(d, away) if "asleep_per_hour" in d or (away and "asleep_away_per_hour" in d) else r * d.get("asleep_factor", 1)
     elif activity == "resting" and "resting_per_hour" in d:
         r = d["resting_per_hour"]
     if working:
         r += d.get("working_per_hour", 0.0)
     return r
+
+
+AWAY_SLEEP = 0.5            # away from home, the tiring stat recovers at this share of its asleep rate unless it says (`asleep_away_per_hour`)
+
+
+def asleep_rate(d: dict, away: bool) -> float:
+    """A stat's rate an hour asleep: `asleep_per_hour`, or away from home its `asleep_away_per_hour` (the tiring stat, without one, at
+    AWAY_SLEEP of its asleep rate: a rough night out of one's own bed). 0 if it has none."""
+    if away and "asleep_away_per_hour" in d:
+        return d["asleep_away_per_hour"]
+    r = d.get("asleep_per_hour", 0.0)
+    return r * AWAY_SLEEP if away and d.get("tires") else r
 
 
 def low(state) -> bool:
