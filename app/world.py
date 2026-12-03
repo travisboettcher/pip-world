@@ -56,11 +56,14 @@ def normalize_attrs(name: str, kind: str, attrs: dict | None) -> dict:
     return a
 
 
-def seed_packet_for(food_name: str) -> dict | None:
-    """The starting seed packet for the crop `food_name` is the fruit of (tomatoes, carrots), if any."""
+def seed_packet_for(food_name: str, own: list = ()) -> dict | None:
+    """The seed packet for the crop `food_name` is the fruit of (tomatoes, peas), if any: the agent's own seed of that crop (`own`, its
+    belongings: a crop grown from seed it came by later), else the world's starting seed, else a seed its finds know by that crop."""
     from .state import name_key  # state imports this module
     want = name_key(food_name)
-    return next((s for s in starter_items() if name_key(s["attrs"]["crop"]) == want), None)
+    found = [{"name": n, "description": d, "attrs": a} for table in finds().values() for n, k, _, _, d, a in table if k == "seed"]
+    return next((s for s in [*(i for i in own if i["kind"] == "seed"), *starter_items(), *found]
+                 if name_key((s.get("attrs") or {}).get("crop", "")) == want), None)
 
 
 _OLD = {"KINDS": kinds, "SEED_DEFAULTS": seed_defaults, "FOOD_DEFAULT": food_default, "STARTER_ITEMS": starter_items,

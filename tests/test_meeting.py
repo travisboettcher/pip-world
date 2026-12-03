@@ -507,6 +507,11 @@ async def test_going_to_someone_goes_to_where_they_are(world):
     at(ivo, "the far quarry")                                                       # somewhere she doesn't know: where he lives
     r = await use(wren, "go_to", place="Ivo")
     assert r.text == "you don't know where Ivo is just now, so you set off for the lockup, where Ivo lives; you'll be there in about 10 min."
+    wren.state.end_session()
+    at(wren, "ruins")
+    at(ivo, "shelter")                                                              # at her home, waiting for her
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text == "you head home, where Ivo is; you'll be there in about 10 min." and wren.state.session()["target"] == "shelter"
 
 
 @pytest.mark.asyncio

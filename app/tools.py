@@ -14,6 +14,7 @@ from . import conversation as conv
 from . import finds
 from . import happenings
 from . import invented_places as invented
+from . import leaving
 from . import creations as cr
 from . import memory as mem
 from . import modules
@@ -36,6 +37,7 @@ from . import world as world_content
 from . import stats as stats_mod
 from .world import seed_packet_for
 from . import world_pack
+from . import writing
 
 log = logging.getLogger(__name__)
 
@@ -543,11 +545,16 @@ async def edit_note(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(f"edited #{args['id']} (was: {old[:120]})")
 
 
+READING = re.compile(r"\b(read|reading|look (?:at|through|over|back)|check|consult|review|leaf through)\b", re.I)   # reading a writable thing
+
+
 @tool("use_item", "Use something you own or made for a purpose. Materials are used up; tools are kept. Things you "
       "made respond in their own way - use, look at, play or read them, whatever fits. Some things you made list actions; "
-      "name one with `action` to do exactly that.",
+      "name one with `action` to do exactly that. Something you can write in (your belongings say so) takes `write` to add an entry, "
+      "signed by you, and purpose \"read\" to read its latest entries.",
       _obj({"item": {"type": "string"}, "purpose": {"type": "string"},
             "action": {"type": "string", "description": "optional: one of the actions the thing lists"},
+            "write": {"type": "string", "description": "optional: an entry to write in it, if it's something you can write in"},
             "quantity": {"type": "integer", "description": "materials only, default 1"}}, ["item", "purpose"]))
 async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
     item, err = ctx.state.find_item(args["item"])
@@ -568,17 +575,23 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
                 text += f" ({await modules.act(ctx.state, ctx.settings, ctx.runner, m, action, {'purpose': purpose})})"
             return ToolResult(text, followup=True)
         return ToolResult(f"error: {err}", followup=True)
+    purpose = str(args.get("purpose") or "")
+    if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):   # an empty `write` while reading is no entry
+        text, refused = writing.write(ctx.state, item, args["write"], time.time())
+        return ToolResult(text, followup=refused)
+    if writing.writable(item) and READING.search(purpose):
+        return ToolResult(writing.read(item, time.time()), followup=True)
     if item["kind"] == "seed":
         return ToolResult(f"error: {item['name']} aren't used with use_item; look for the tool that takes them", followup=True)
     if item["kind"] == "food":
-        packet = seed_packet_for(item["name"]) if "seed" in str(args.get("purpose") or "").lower() else None
+        packet = seed_packet_for(item["name"], ctx.state.items()) if "seed" in str(args.get("purpose") or "").lower() else None
         if not packet:
             return ToolResult("error: food is eaten with the eat tool", followup=True)
         ctx.state.take_item(item["id"], 1)  # a crop's fruit holds seeds: one is used up, a couple of packets saved
         ctx.state.add_item(packet["name"], world_content.seeds_per_food(), "seed", packet["description"], packet["attrs"])
         return ToolResult(f"scooped {world_content.seeds_per_food()} {packet['name']} out of one of your {item['name']} and set them aside")
     if item["kind"] == "tool":
-        return ToolResult(f"used your {item['name']} (you keep it)")
+        return ToolResult(f"used your {item['name']} (you keep it)" + (f".{writing.HOW}" if writing.writable(item) else ""))
     qty = max(1, int(args.get("quantity") or 1))
     if qty > item["qty"]:
         return ToolResult(f"error: you only have {item['qty']} {item['name']}", followup=True)
@@ -712,9 +725,41 @@ async def give(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(others.hand(ctx.state, other, item, qty, coins))
 
 
+@tool("leave", "Leave something you carry here, where you are: it stays until someone picks it up. With `for`, it's left for one "
+      "person (or for yourself, to keep it safe): then only they, or you, can pick it up.",
+      _obj({"item": {"type": "string", "description": "something you carry"},
+            "quantity": {"type": "integer", "description": "optional; default 1"},
+            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"}}, ["item"]))
+async def leave(ctx: ToolContext, args: dict) -> ToolResult:
+    if not places.present_at(ctx.state):
+        return ToolResult("error: you're on your way somewhere: leave it when you get there", followup=True)
+    item, err = ctx.state.find_item(args["item"])
+    if item is None:
+        made = ctx.state.find_creation(args["item"])[0]
+        return ToolResult(f"error: {made['name']} is yours to keep: only things you carry can be left" if made else f"error: {err}",
+                          followup=True)
+    qty = 1 if args.get("quantity") is None else int(args["quantity"])
+    if qty < 1:
+        return ToolResult("error: leave at least one", followup=True)
+    if qty > item["qty"]:
+        return ToolResult(f"error: you have only {item['qty']} x {item['name']}", followup=True)
+    for_ = leaving.person(args["for"]) if str(args.get("for") or "").strip() else None
+    if str(args.get("for") or "").strip() and for_ is None:
+        return ToolResult(f"error: there's no one called {args['for']!r} to leave it for", followup=True)
+    return ToolResult(leaving.leave(ctx.state, item, qty, for_))
+
+
+@tool("pick_up", "Pick up something left where you are (listed under \"Left here\"). What's left for someone else is theirs to take.",
+      _obj({"item": {"type": "string"}, "quantity": {"type": "integer", "description": "optional; default all of it"}}, ["item"]))
+async def pick_up(ctx: ToolContext, args: dict) -> ToolResult:
+    text, refused = leaving.pick_up(ctx.state, args["item"], int(args["quantity"]) if args.get("quantity") is not None else None)
+    return ToolResult(text, followup=refused)
+
+
 GO_TO_PERSON = {"seen": "you ask around and set off for {place}, where {name} was seen",
                 "headed": "you ask around and set off for {place}, where {name} was headed",
                 "home": "you set off for {place}, where {name} lives and is now",
+                "yours": "you head home, where {name} is",
                 "lives": "you don't know where {name} is just now, so you set off for {place}, where {name} lives"}
 
 

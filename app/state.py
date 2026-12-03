@@ -14,12 +14,14 @@ from . import world as world_content
 from .world import normalize_attrs
 from . import stats as stats_mod
 from . import world_pack
+from . import writing
 
 log = logging.getLogger("state")
 
 # The world's tables (docs/DESIGN-multi-agent.md): in a file of their own, attached to each agent's as `world`, so agents can share a world
 # and keep their minds apart. SQLite finds a table in the agent's file first, then the world's, so queries name them as before.
-WORLD_TABLES = ("places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post")
+WORLD_TABLES = ("places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
+                "left_things")
 
 
 def world_path(settings: Settings, path: str | None = None) -> str:
@@ -143,6 +145,12 @@ CREATE TABLE IF NOT EXISTS agent_post ( -- letters between a world's agents, on 
   id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, text TEXT NOT NULL, enclosed TEXT NOT NULL DEFAULT '',
   sent_at REAL NOT NULL, deliver_at REAL NOT NULL, delivered_at REAL
 );
+CREATE TABLE IF NOT EXISTS left_things ( -- things left at a place, for anyone or for one person (leaving.py)
+  id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL,
+  description TEXT NOT NULL DEFAULT '', attrs TEXT NOT NULL DEFAULT '{}', left_by TEXT NOT NULL, left_by_name TEXT NOT NULL,
+  left_for TEXT NOT NULL DEFAULT '', left_for_name TEXT NOT NULL DEFAULT '', left_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS left_things_by_place ON left_things (place, id);
 CREATE TABLE IF NOT EXISTS module_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT, module_id INTEGER NOT NULL, ts REAL NOT NULL, hook TEXT NOT NULL, ok INTEGER NOT NULL,
   ms INTEGER NOT NULL, summary TEXT NOT NULL
@@ -340,12 +348,27 @@ class State:
             if self.meta("memory_context") != "1":
                 self._backfill_memory_context()
             self.merge_duplicate_items()
-            if not self.db.execute("SELECT 1 FROM meta WHERE key = 'starter_items'").fetchone():
-                own = self.identity().starting_items                   # an agent's own belongings, else the world's
+            own = self.identity().starting_items                       # an agent's own belongings, else the world's
+            fresh = not self.db.execute("SELECT 1 FROM meta WHERE key = 'starter_items'").fetchone()
+            if fresh:
                 for it in world_content.starter_items() if own is None else own:  # once ever, so used-up seeds don't come back on restart
                     self.add_item(it["name"], it["qty"], it["kind"], it.get("description", ""), it.get("attrs") or {})
                 self.db.execute("INSERT INTO meta VALUES ('starter_items', '1')")
+            self._writable_starters(world_content.starter_items() if own is None else own, fresh)
             self.db.commit()
+
+    def _writable_starters(self, start: list, fresh: bool) -> None:
+        """A writable thing in the starting belongings reaches an install that began before it was there (docs/DESIGN-logbooks.md):
+        what the agent holds by that name becomes writable, else it is given. Once each, so one given away doesn't come back."""
+        for it in start:
+            if not (it.get("attrs") or {}).get("writable") or self.meta(key := f"writable_start:{name_key(it['name'])}") is not None:
+                continue
+            held = next((i for i in self.items() if name_key(i["name"]) == name_key(it["name"])), None)
+            if held and not fresh:
+                self.set_item_attrs(held["id"], {**held["attrs"], "writable": True})
+            elif not held:
+                self.add_item(it["name"], it["qty"], it["kind"], it.get("description", ""), it["attrs"])
+            self.set_meta(**{key: "1"})
 
     # --- agent stats -------------------------------------------------
     def agent(self) -> dict:
@@ -653,9 +676,10 @@ class State:
         with self.lock:
             row = next((r for r in self.db.execute("SELECT * FROM items ORDER BY id")
                         if name_key(r["name"]) == name_key(name)), None)
-            if row:  # same item again: stack it
-                self.db.execute("UPDATE items SET qty = qty + ?, description = COALESCE(NULLIF(?, ''), description) "
-                                "WHERE id = ?", (qty, description[:200], row["id"]))
+            if row:  # same item again: stack it (a writable thing's pages join the stack's)
+                self.db.execute("UPDATE items SET qty = qty + ?, description = COALESCE(NULLIF(?, ''), description), attrs = ? "
+                                "WHERE id = ?", (qty, description[:200], json.dumps(writing.merged(json.loads(row["attrs"]), attrs or {})),
+                                                 row["id"]))
             else:
                 self.db.execute(
                     "INSERT INTO items (name, description, kind, qty, attrs, ts) VALUES (?, ?, ?, ?, ?, ?)",
@@ -696,6 +720,11 @@ class State:
         if not part:
             return None, f"you don't have {query!r}" + (f" (kind: {kind})" if kind else "")
         return None, "which one? " + ", ".join(i["name"] for i in part)
+
+    def set_item_attrs(self, item_id: int, attrs: dict) -> None:
+        with self.lock:
+            self.db.execute("UPDATE items SET attrs = ? WHERE id = ?", (json.dumps(attrs), item_id))
+            self.db.commit()
 
     def take_item(self, item_id: int, qty: int = 1) -> None:
         with self.lock:

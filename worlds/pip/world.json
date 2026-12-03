@@ -68,7 +68,10 @@
      "name": "tide book",
      "qty": 1,
      "kind": "tool",
-     "description": "a cloth-bound log of tides, birds and finds, in a careful hand"
+     "description": "a cloth-bound log of tides, birds and finds, in a careful hand",
+     "attrs": {
+      "writable": true
+     }
     },
     {
      "name": "brass and wire tin",

@@ -382,7 +382,7 @@ def test_the_app_starts_ashfall_with_ashfalls_belongings(tmp_path):
     try:
         with TestClient(create_app(s, FakeBackend())) as c:
             st = c.app.state.agent.state
-            assert sorted(i["name"] for i in st.items()) == ["crowbar", "rad pills", "tinned beans"]
+            assert sorted(i["name"] for i in st.items()) == ["crowbar", "rad pills", "slate", "tinned beans"]   # her slate is her own
             assert st.agent()["location"] == "shelter"
     finally:
         W.set_active(W.load(Settings()))
