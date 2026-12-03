@@ -782,7 +782,8 @@ async def settle(ctx: ToolContext, args: dict) -> ToolResult:
 
 
 @tool("feel",
-      "Say how you take something: one of joy, sadness, anger, fear, trust, disgust, surprise, anticipation, or nothing. When something has just happened to you "
+      "Say how you take something: one of joy, sadness, anger, fear, trust, disgust, surprise, anticipation, or nothing (a near word "
+      "counts as the nearest: relief as joy, worry as fear). When something has just happened to you "
       "this is how you read it, and it decides which feeling it leaves; otherwise it only notes how you feel.",
       _obj({"emotion": {"type": "string", "description": "joy, sadness, anger, fear, trust, disgust, surprise, anticipation or nothing"},
             "about": {"type": "integer", "description": "optional: the number of what happened"}}, ["emotion"]))

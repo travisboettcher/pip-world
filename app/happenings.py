@@ -531,9 +531,11 @@ def resolve(state, h: dict, emotion: str | None) -> dict:
 def feel(state, settings, emotion: str, about=None, now: float | None = None) -> tuple[bool, str]:
     """The agent says how it takes something that just happened (one of the eight emotions, or 'nothing'). Records a report when nothing is waiting."""
     now = now or time.time()
-    emotion = str(emotion or "").strip().lower()
-    if emotion != "nothing" and emotion not in emo.NAMES:
+    said = str(emotion or "").strip().lower()
+    emotion = "nothing" if said == "nothing" else emo.nearest(said)
+    if not emotion:
         return False, f"you can feel one of: {', '.join(emo.NAMES)}, or nothing"
+    named = emotion if said == emotion else f"{said} ({emotion})"                 # a near word, and which feeling it counts as
     waiting = unresolved(state)
     if about is not None:
         try:
@@ -542,12 +544,12 @@ def feel(state, settings, emotion: str, about=None, now: float | None = None) ->
             return False, "about is the number of what happened"
     if not waiting:
         state.log("felt", emotion=emotion, levels={k: round(v) for k, v in emo.levels(state, now).items()})
-        return True, f"you note that you feel {emotion}" if emotion != "nothing" else "you note that you feel nothing in particular"
+        return True, f"you note that you feel {named}" if emotion != "nothing" else "you note that you feel nothing in particular"
     h = waiting[0]
     resolve(state, h, None if emotion == "nothing" else emotion)
     if emotion == "nothing":
         return True, f"you let {h['title'].lower()} pass"
-    return True, f"you take {h['title'].lower()} as {emotion}" + ("" if emotion == h["lens"] else f" (it was written as {h['lens']})")
+    return True, f"you take {h['title'].lower()} as {named}" + ("" if emotion == h["lens"] else f" (it was written as {h['lens']})")
 
 
 def perception(state, tools, now: float) -> list[str]:

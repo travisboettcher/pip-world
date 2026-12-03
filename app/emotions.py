@@ -3,6 +3,7 @@
 A functional model, not a claim that the agent feels: the numbers make its days more coherent. The engine owns them; The agent sees a short
 readout and decides what to do. Every move is logged with its cause. Each emotion decays toward a baseline with its own half-life; an agent's temperament (world.json) moves its baselines.
 """
+import re
 import time
 from datetime import datetime
 
@@ -27,6 +28,35 @@ DYADS = {frozenset(("joy", "trust")): "warmth", frozenset(("trust", "fear")): "s
          frozenset(("anticipation", "joy")): "optimism"}
 BLEND_MIN_EXCESS = 8
 TALKED = {"joy": 4, "trust": 2, "sadness": -3}   # a talk with another agent, once (the owner, 2026-11-18: not every line, as a visitor's), and once a day with each (2026-11-20)
+
+# Near words for the eight (feel takes "relief" as joy): the engine's own vocabulary for its own emotions, no world's.
+NEAR = {
+    "joy": ("relief", "relieved", "happy", "happiness", "glad", "delight", "delighted", "pride", "proud", "contentment", "content",
+            "love", "calm", "peace", "peaceful", "cheerful", "satisfaction", "satisfied", "pleased", "elation", "amusement", "amused"),
+    "sadness": ("sad", "sorrow", "grief", "grieving", "loneliness", "lonely", "shame", "ashamed", "guilt", "guilty", "regret", "remorse",
+                "melancholy", "disappointment", "disappointed", "homesick", "homesickness", "despair", "gloom", "unhappy", "hurt"),
+    "anger": ("angry", "frustration", "frustrated", "annoyance", "annoyed", "irritation", "irritated", "rage", "resentment", "fury",
+              "furious", "indignation", "bitterness", "bitter"),
+    "fear": ("afraid", "scared", "worry", "worried", "anxiety", "anxious", "dread", "nervous", "nervousness", "unease", "uneasy",
+             "terror", "panic", "apprehension", "fright", "frightened", "alarm", "alarmed"),
+    "trust": ("gratitude", "grateful", "thankful", "admiration", "affection", "faith", "confidence", "safe", "safety", "security",
+              "belonging", "warmth", "fondness", "acceptance", "loyalty"),
+    "disgust": ("revulsion", "disgusted", "contempt", "loathing", "repulsion", "distaste", "revolted"),
+    "surprise": ("awe", "wonder", "amazement", "amazed", "astonishment", "astonished", "shock", "shocked", "startled", "surprised"),
+    "anticipation": ("hope", "hopeful", "curiosity", "curious", "eagerness", "eager", "excitement", "excited", "interest", "interested",
+                     "expectation", "longing", "determination", "determined", "resolve", "impatience", "impatient"),
+}
+NEAR = {w: name for name, words in NEAR.items() for w in words}
+NOT = {"not", "no", "never", "without", "nothing"}
+
+
+def nearest(word) -> str | None:
+    """Which of the eight a word means: one of them, or a near word ("relief" is joy, "worry" fear); None for anything else."""
+    words = re.findall(r"[a-z]+", str(word or "").lower())
+    if NOT & set(words):                                                       # "not happy" names no feeling to count
+        return None
+    return next((w if w in NAMES else NEAR[w] for w in words if w in NAMES or w in NEAR), None)
+
 
 def alert_feelings(stat: str) -> dict:
     """How an alert on a stat moves the emotions (the stat's `alert_feelings` in the pack's stats.json)."""
