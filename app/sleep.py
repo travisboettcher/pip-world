@@ -31,11 +31,13 @@ def day_number(state, now: float) -> int:
 
 
 NAP_MINUTES = (20, 120)      # a nap lasts until the agent is rested, within these (DESIGN-stamina.md)
+EARLY_NIGHT_HOURS = 4        # how long before the usual bedtime going to bed is already the night's sleep (the owner, 2026-11-29)
 
 
 def nap_before(settings) -> int:
-    """The hour before which going to bed is a nap: NAP_BEFORE_HOUR, else two hours before the usual bedtime."""
-    return settings.nap_before_hour if settings.nap_before_hour is not None else (settings.bedtime_hour - 2) % 24
+    """The hour before which going to bed is a nap: NAP_BEFORE_HOUR, else four hours before the usual bedtime (6 pm with bedtime at 10:
+    from when it gets dark, bed is the night's sleep)."""
+    return settings.nap_before_hour if settings.nap_before_hour is not None else (settings.bedtime_hour - EARLY_NIGHT_HOURS) % 24
 
 
 def is_nap(settings, now: float) -> bool:

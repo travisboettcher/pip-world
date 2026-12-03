@@ -31,7 +31,7 @@ def test_night_period_and_next_wake():
 @pytest.mark.asyncio
 async def test_sleep_tool_works_any_time_but_only_at_home(tmp_path):
     s, st, gm, agent = make(tmp_path, sleep=True)
-    s.bedtime_hour, s.wake_hour = (datetime.now().hour + 3) % 24, (datetime.now().hour + 8) % 24  # it's daytime
+    s.bedtime_hour, s.wake_hour = (datetime.now().hour + 6) % 24, (datetime.now().hour + 8) % 24  # it's daytime, before the evening
     st.update_agent(location="library")
     assert "go_to home first" in (await call(agent, "sleep")).text and st.agent()["activity"] != "sleeping"
     st.update_agent(location="workshop")

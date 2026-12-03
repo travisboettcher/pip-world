@@ -24,9 +24,11 @@ the day's budget stays as a hard ceiling behind it.
 - **Tired shows, and bites before empty.** The perception says how the agent feels in words (wide awake / a little tired / tired /
   exhausted), not only the number. Below `tired_below` it's tired, as now. At its `floor` it is exhausted: it can only do small things
   (the stakes' weak set: eat, rest, sleep, a few words, its notes and feelings), and a talk it's in ends ("too tired").
-- **Naps.** Going to bed before the evening cut-off (`NAP_BEFORE_HOUR`, by default two hours before `BEDTIME_HOUR`) is a nap: it lasts
-  until the agent is rested (at its asleep rate), at least 20 minutes and at most 2 hours. Bed after the cut-off is the night's sleep,
-  until morning, as now. A nap doesn't run the day's reflection or the night pass; the night's sleep does, once.
+- **Naps.** Going to bed before the evening cut-off (`NAP_BEFORE_HOUR`, by default four hours before `BEDTIME_HOUR`: 6 pm with bedtime
+  at 10) is a nap: it lasts until the agent is rested (at its asleep rate), at least 20 minutes and at most 2 hours. Bed after the
+  cut-off is the night's sleep, until morning, as now. The cut-off was two hours before bedtime until the owner moved it (2026-11-29):
+  agents want to go to bed when it gets dark, and Lio lay down for a 20-minute nap seven times between 17:34 and 20:17, each waking
+  costing a model turn. A nap doesn't run the day's reflection or the night pass; the night's sleep does, once.
 - **Running out of budget is falling asleep.** When an agent reaches its daily budget, it doesn't stand there silent: it's exhausted
   and sleeps until morning (where it is, if it can't get home), and anyone speaking to it hears it's asleep.
 - **Messages wait.** A visitor's message (the owner's included) no longer wakes a sleeping or exhausted agent: it waits in the inbox and
