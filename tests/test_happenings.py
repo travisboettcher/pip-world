@@ -279,11 +279,23 @@ def test_feel_can_name_which_happening_and_refuses_what_it_does_not_know(tmp_pat
     assert H.feel(st, s, "joy", b["id"], NOW)[1].startswith("you take second as joy")
     assert st.happening(a["id"])["status"] == "applied"
     assert H.feel(st, s, "joy", str(a["id"]), NOW)[0] is True
-    ok, text = H.feel(st, s, "happy", None, NOW)
+    ok, text = H.feel(st, s, "purple", None, NOW)
     assert not ok and text == "you can feel one of: joy, sadness, anger, fear, trust, disgust, surprise, anticipation, or nothing"
     c = waiting(st)
     assert H.feel(st, s, "joy", "the mouse", NOW) == (False, "about is the number of what happened")
     assert H.feel(st, s, "joy", 999, NOW)[1] == "you note that you feel joy" and st.happening(c["id"])["status"] == "applied"
+
+
+def test_a_near_word_is_felt_as_the_nearest_emotion_and_says_which(tmp_path):
+    """feel refused relief, worry and hope seven times in two days (2026-11-30): a near word counts as the nearest emotion."""
+    s, st = fresh(tmp_path)
+    assert H.feel(st, s, "Relief", None, NOW) == (True, "you note that you feel relief (joy)")
+    assert [e for e in st.events(5) if e["kind"] == "felt"][0]["data"]["emotion"] == "joy"
+    h = waiting(st)
+    assert H.feel(st, s, "worry", None, NOW) == (True, "you take a hole as worry (fear) (it was written as sadness)")
+    assert st.happening(h["id"])["read_as"] == "fear"
+    waiting(st)
+    assert H.feel(st, s, "sorrow", None, NOW) == (True, "you take a hole as sorrow (sadness)")
 
 
 def test_a_report_with_nothing_waiting_is_kept_beside_the_engines_numbers(tmp_path):

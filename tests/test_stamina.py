@@ -122,22 +122,23 @@ def at(hour, minute=30, day=24):
 
 
 def test_bed_before_the_evening_is_a_nap_until_rested(tmp_path):
-    """Tansy went to bed at 12:23 (2026-11-24) and slept until 6 the next morning, about 18 hours, rested in three."""
+    """Tansy went to bed at 12:23 (2026-11-24) and slept until 6 the next morning, about 18 hours, rested in three. Lio lay down for a
+    20-minute nap seven times between 17:34 and 20:17 (2026-11-29): the owner moved the cut-off to four hours before bedtime."""
     from app import sleep as sl
     s, st, gm, agent = make(tmp_path, sleep=True)
-    assert sl.nap_before(s) == 20                                                             # two hours before the usual 10 pm
+    assert sl.nap_before(s) == 18                                                             # four hours before the usual 10 pm
     st.update_agent(energy=0.5)
     r = sl.fall_asleep(st, s, at(12, 23))
     assert r == {"until": at(12, 23) + 2 * 3600, "nap": True} and st.meta("sleep_kind") == "nap"   # rested in two hours: the most
     st.update_agent(energy=0.8)
     assert sl.fall_asleep(st, s, at(15))["until"] == pytest.approx(at(15) + 0.2 / 0.25 * 3600)       # 48 minutes
     st.update_agent(energy=0.97)
-    assert sl.fall_asleep(st, s, at(19, 59))["until"] == at(19, 59) + 20 * 60                      # 20 minutes at the least
-    r = sl.fall_asleep(st, s, at(20, 0))
-    assert r == {"until": sl.next_wake(s, at(20, 0)), "nap": False} and st.meta("sleep_kind") == "night"   # an early night
+    assert sl.fall_asleep(st, s, at(17, 59))["until"] == at(17, 59) + 20 * 60                      # 20 minutes at the least
+    r = sl.fall_asleep(st, s, at(18, 0))
+    assert r == {"until": sl.next_wake(s, at(18, 0)), "nap": False} and st.meta("sleep_kind") == "night"   # an early night once it's dark
     assert sl.fall_asleep(st, s, at(23))["nap"] is False and sl.fall_asleep(st, s, at(3))["nap"] is False
-    s.nap_before_hour = 18
-    assert sl.nap_before(s) == 18 and sl.fall_asleep(st, s, at(18, 30))["nap"] is False and sl.fall_asleep(st, s, at(17, 59))["nap"] is True
+    s.nap_before_hour = 20
+    assert sl.nap_before(s) == 20 and sl.fall_asleep(st, s, at(20, 30))["nap"] is False and sl.fall_asleep(st, s, at(19, 59))["nap"] is True
 
 
 def test_a_nap_brings_no_reflection_the_night_does(tmp_path):
@@ -208,9 +209,9 @@ def test_where_a_nap_ends_and_the_night_begins(tmp_path):
     from app import sleep as sl
     s, st, gm, agent = make(tmp_path, sleep=True)
     naps = lambda: [h for h in range(24) if sl.is_nap(s, at(h, 0))]
-    assert naps() == list(range(6, 20))                                                      # 6 am to 8 pm; 8 to 10 an early night
-    s.bedtime_hour, s.wake_hour = 1, 9                                                       # a late world: the cut-off is 11 pm
-    assert sl.nap_before(s) == 23 and naps() == list(range(9, 23))
+    assert naps() == list(range(6, 18))                                                      # 6 am to 6 pm; 6 to 10 an early night
+    s.bedtime_hour, s.wake_hour = 1, 9                                                       # a late world: the cut-off is 9 pm
+    assert sl.nap_before(s) == 21 and naps() == list(range(9, 21))
     s.bedtime_hour, s.wake_hour, s.nap_before_hour = 22, 6, 22                               # no early night at all
     assert naps() == list(range(6, 22))
     s.nap_before_hour = None
@@ -247,11 +248,11 @@ def test_a_nap_in_a_world_whose_tiredness_counts_up_or_has_no_sleep_rate(tmp_pat
 
 # --- found on Ashfall's first day of it (2026-11-25) ---------------------------------------------------------------------------------
 def awake_by_day(s):
-    """The real clock's hour made mid-morning: bedtime three hours off, waking an hour ago (so going to bed now is a nap)."""
+    """The real clock's hour made mid-morning: bedtime five hours off (past the evening's cut-off, four before), waking an hour ago (so going to bed now is a nap)."""
     import time
     from datetime import datetime
     h = datetime.fromtimestamp(time.time()).hour
-    s.bedtime_hour, s.wake_hour = (h + 3) % 24, (h - 1) % 24
+    s.bedtime_hour, s.wake_hour = (h + 5) % 24, (h - 1) % 24
 
 
 def world_of_two(tmp_path, **kw):

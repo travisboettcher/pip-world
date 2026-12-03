@@ -36,7 +36,7 @@ async def run(ctx, name, **args):
 # --- scopes -----------------------------------------------------------------------------------
 def test_tools_declare_where_they_work():
     assert T.SCOPES["say"] == ("anywhere",) and T.SCOPES["eat"] == ("anywhere",)
-    assert T.SCOPES["sleep"] == ("home",) and "plant" not in T.SCOPES                          # planting is the garden module's
+    assert T.SCOPES["sleep"] == ("anywhere",) and "plant" not in T.SCOPES                          # planting is the garden module's
     assert T.SCOPES["tend"] == ("home",) and not {"start_project", "work_on", "experiment"} & set(T.SCOPES)      # crafting is a module's (0.42.0)
     assert T.SCOPES["browse"] == ("offered",) and "read" not in T.SCOPES                      # where a place lists it; reading is a module's
     assert not {"buy", "sell", "pay"} & set(T.SCOPES)                               # trade is a module's (0.38.0)

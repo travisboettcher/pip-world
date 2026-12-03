@@ -351,3 +351,28 @@ async def test_the_tools_offered_while_walking_are_only_the_ones_that_work_anywh
     assert {"say", "go_to", "note_to_self"} <= walking and not walking & {"harvest", "plant", "tend"}
     st.end_session()
     assert {"harvest", "plant"} <= offered()
+
+
+@pytest.mark.asyncio
+async def test_going_to_a_character_goes_to_where_they_are_just_now(tmp_path, monkeypatch):
+    """Going to someone by name goes where they can be met in person: their home, or where a live module says they are just now."""
+    from app import modules
+    from tests.test_invented_places import real_shop
+    s, st, gm, agent = make(tmp_path)
+    neighbor(st, s)
+    r = await T.REGISTRY["go_to"][1](agent.ctx, {"place": "Marigold"})
+    assert r.text == "you set off for Marigold's home, where Marigold lives and is now; you'll be there in about 10 min."
+    st.end_session()
+    real_shop(st)
+    st.update_place("Saltholm", hours=None)
+    monkeypatch.setattr(modules, "whereabouts", lambda state, name: {"at": "Saltholm"} if name == "Marigold" else None)
+    r = await T.REGISTRY["go_to"][1](agent.ctx, {"place": "marigold"})
+    assert r.text.startswith("you ask around and set off for Saltholm, where Marigold was seen; you'll be there in about")
+    assert st.session()["target"] == "Saltholm"
+    st.end_session()
+    r = await T.REGISTRY["go_to"][1](agent.ctx, {"place": "Marigold's home"})                     # her home by its name: her home
+    assert r.text.startswith("you set off for Marigold's home;") and st.session()["target"] == "Marigold's home"
+    st.add_character("Tock", "creation", None, "x", 60, 0)
+    st.add_character("Marigold Teague", "resident", None, "x", 0, 0, place="Saltholm")
+    assert [P.person(st, None, q) for q in ("Tock", "Marigold", "", "workshop", "Saltholm")] == [None] * 5   # a thing, two of them, places
+    assert P.person(st, None, "marigold teague") == ("Saltholm", "Marigold Teague", "home")

@@ -103,7 +103,7 @@ class Settings:
     emotion_settle_per_day: int = 3    # times the agent may settle a strong feeling per local day
     bedtime_hour: int = 22             # night runs from bedtime to wake_hour (local time)
     wake_hour: int = 6
-    nap_before_hour: int | None = None # bed before this is a nap until rested (DESIGN-stamina.md); None: two hours before bedtime
+    nap_before_hour: int | None = None # bed before this is a nap until rested (DESIGN-stamina.md); None: four hours before bedtime
     reflect_max_chars: int = 12000     # how much of the day a reflection reads (newest kept)
     neighbor: bool = True              # invent a neighbor who writes letters
     letter_delay_minutes: float = 120  # how long a letter takes each way (+-30%)

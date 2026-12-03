@@ -22,6 +22,19 @@ def test_there_are_eight_emotions_with_baselines_and_half_lives():
     assert emo.HALF_LIFE_MIN["surprise"] < emo.HALF_LIFE_MIN["anger"] < emo.HALF_LIFE_MIN["sadness"] < emo.HALF_LIFE_MIN["trust"]
 
 
+def test_a_near_word_counts_as_the_nearest_emotion():
+    """Agents said relief, worry and hope and were refused seven times in two days (2026-11-30): a near word is the nearest of the eight."""
+    near = {"relief": "joy", "relieved": "joy", "worry": "fear", "worried": "fear", "dread": "fear", "hope": "anticipation",
+            "hopeful": "anticipation", "curiosity": "anticipation", "gratitude": "trust", "grateful": "trust", "love": "joy",
+            "pride": "joy", "proud": "joy", "contentment": "joy", "shame": "sadness", "guilt": "sadness", "loneliness": "sadness",
+            "lonely": "sadness", "frustration": "anger", "frustrated": "anger", "awe": "surprise", "happy": "joy"}
+    assert {w: emo.nearest(w) for w in near} == near
+    assert [emo.nearest(w) for w in ("Joy", " fear ", "Relief", "a deep relief", "worried.")] == ["joy", "fear", "joy", "joy", "fear"]
+    assert [emo.nearest(w) for w in ("", "purple", "tomato", None, "nothing")] == [None] * 5         # nonsense isn't a feeling
+    assert [emo.nearest(w) for w in ("not happy", "no fear", "never lonely")] == [None] * 3          # nor is a feeling's absence
+    assert set(emo.NEAR.values()) <= set(emo.NAMES)
+
+
 def test_decay_halves_the_distance_from_baseline_each_half_life():
     assert emo.decayed(80, 20, 60, 0) == 80
     assert emo.decayed(80, 20, 60, 60) == pytest.approx(50)

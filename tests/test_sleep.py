@@ -29,17 +29,38 @@ def test_night_period_and_next_wake():
 
 
 @pytest.mark.asyncio
-async def test_sleep_tool_works_any_time_but_only_at_home(tmp_path):
+async def test_sleep_tool_works_any_time(tmp_path):
     s, st, gm, agent = make(tmp_path, sleep=True)
-    s.bedtime_hour, s.wake_hour = (datetime.now().hour + 3) % 24, (datetime.now().hour + 8) % 24  # it's daytime
-    st.update_agent(location="library")
-    assert "go_to home first" in (await call(agent, "sleep")).text and st.agent()["activity"] != "sleeping"
-    st.update_agent(location="workshop")
+    s.bedtime_hour, s.wake_hour = (datetime.now().hour + 6) % 24, (datetime.now().hour + 8) % 24  # it's daytime, before the evening
     r = await call(agent, "sleep")                    # no "not time for bed": Pip may go whenever it likes
     assert "lie down for a nap" in r.text and "not time for bed" not in r.text   # by day it's a nap (DESIGN-stamina.md)
     a = st.agent()
     assert a["activity"] == "sleeping" and float(st.meta("sleep_until")) > time.time()
     assert "already asleep" in (await call(agent, "sleep")).text
+
+
+@pytest.mark.asyncio
+async def test_sleeping_away_from_home_is_allowed_but_rough(tmp_path):
+    """Sela kept a vigil at Wren's door for a week and was refused sleep there every night (Ashfall, 2026-11-30): an agent may sleep where
+    it is, not on the road, but away from home it's a rough night (its tiring stat recovers more slowly)."""
+    s, st, gm, agent = make(tmp_path, sleep=True)
+    night_now(s)
+    st.update_agent(location="library")
+    r = await call(agent, "sleep")
+    wake = time.strftime("%-I %p", time.localtime(sl.next_wake(s, time.time()))).lower()
+    assert r.text == f"you settle down for the night at the library, away from home: a rough night, and you'll sleep until about {wake}."
+    assert st.agent()["activity"] == "sleeping" and st.agent()["location"] == "library"
+    st.update_agent(activity="idle", energy=0.2, updated_at=time.time() - 3600)
+    s.bedtime_hour, s.wake_hour = (datetime.now().hour + 6) % 24, (datetime.now().hour + 8) % 24       # by day: a nap
+    r = await call(agent, "sleep")
+    assert r.text.startswith("you lie down for a nap at the library, away from home: a rough rest; you'll wake in about")
+    assert float(st.meta("sleep_until")) == pytest.approx(float(st.meta("sleep_started")) + 120 * 60)   # at half the rate: the longest
+    st.update_agent(activity="sleeping", energy=0.2, updated_at=time.time() - 3600)
+    st.apply_decay(time.time())
+    assert st.agent()["energy"] == pytest.approx(0.2 + 0.25 / 2, abs=1e-3)                         # half Pip's world's asleep rate
+    st.update_agent(activity="idle")
+    await call(agent, "go_to", place="workshop")
+    assert "on your way" in (await call(agent, "sleep")).text and st.agent()["activity"] != "sleeping"   # not on the road
 
 
 @pytest.mark.asyncio

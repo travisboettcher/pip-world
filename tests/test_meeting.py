@@ -88,7 +88,7 @@ async def test_agents_hear_each_other_only_in_person(world):
     assert [e["data"]["to_name"] for e in wren.state.events(5) if e["kind"] == "say"] == ["Ivo"]
     at(ivo, "lockup")
     r = await use(wren, "say", text="Ivo?", to="Ivo")
-    assert r.text == "Ivo can't hear you from here; write_letter to reach them (they're at home)"
+    assert r.text == "Ivo can't hear you from here; go_to Ivo to find them, or write_letter (they're at home)"
 
 
 @pytest.mark.asyncio
@@ -159,10 +159,10 @@ def test_meeting_at_its_edges(world, monkeypatch):
         assert others.seen(wren.state)[0].startswith("Ivo is here (a scavenger).")
         at(ivo, "ruins")
         ivo.state.start_session(0, 0, 10, time.time() + 600, kind="walk", target="lockup")        # on his way: not here, not anywhere
-        assert others.seen(wren.state) == [] and others.say(wren.state, ivo, "x") == "Ivo can't hear you from here; write_letter to reach them"
+        assert others.seen(wren.state) == [] and others.say(wren.state, ivo, "x") == "Ivo can't hear you from here; go_to Ivo to find them, or write_letter"
         ivo.state.end_session()
         at(wren, "shelter")
-        assert others.say(wren.state, ivo, "x") == "Ivo can't hear you from here; write_letter to reach them (they're at the ruins)"
+        assert others.say(wren.state, ivo, "x") == "Ivo can't hear you from here; go_to Ivo to find them, or write_letter (they're at the ruins)"
         at(wren, "ruins")
         others.say(wren.state, ivo, "Wire?")
     said = next(e["data"] for e in wren.state.events(5) if e["kind"] == "say")
@@ -471,3 +471,48 @@ async def test_saying_something_with_no_one_there_says_so(world):
     assert (await use(wren, "say", text="Hello, visitor.")).text == "said it"                   # an answer to a visitor
     assert (await use(wren, "say", to="Travis", text="Hello, Travis.")).text == "said it"        # by their name, too
     wren.ctx.visitor_ids = []
+
+
+@pytest.mark.asyncio
+async def test_going_to_someone_goes_to_where_they_are(world):
+    """Found on Ashfall and Pip's world (2026-11-29 to 30): about 95 times in two days an agent spoke to someone who wasn't there, and
+    go_to with their name only went to their home. Going to an agent you've met goes to where they are now, if it's somewhere you know;
+    their home's own name still means their home."""
+    wren, ivo = world.agents
+    at(wren, "ruins")
+    at(ivo, "ruins")
+    with wren.acting():
+        others.seen(wren.state)                                                     # they meet
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text == 'Ivo is here with you; they hear you if you say(to="Ivo")' and r.followup and not wren.state.session()
+    at(wren, "shelter")
+    r = await use(wren, "go_to", place="ivo")
+    assert r.text == "you ask around and set off for the ruins, where Ivo was seen; you'll be there in about 10 min."
+    assert wren.state.session()["target"] == "ruins"
+    wren.state.end_session()
+    r = await use(wren, "go_to", place="Ivo's lock-up")                            # a home by its name is the home, wherever he is
+    assert r.text.startswith("you set off for the lockup;") and wren.state.session()["target"] == "lockup"
+    wren.state.end_session()
+    at(ivo, "lockup")
+    ivo.state.update_agent(activity="sleeping")                                     # asleep at home: his home
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text == "you set off for the lockup, where Ivo lives and is now; you'll be there in about 10 min."
+    wren.state.end_session()
+    ivo.state.update_agent(activity="idle")
+    ivo.state.start_session(0, 0, 10, time.time() + 600, kind="walk", target="ruins")   # on his way somewhere she knows: there
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text == "you ask around and set off for the ruins, where Ivo was headed; you'll be there in about 10 min."
+    wren.state.end_session()
+    ivo.state.end_session()
+    at(ivo, "the far quarry")                                                       # somewhere she doesn't know: where he lives
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text == "you don't know where Ivo is just now, so you set off for the lockup, where Ivo lives; you'll be there in about 10 min."
+
+
+@pytest.mark.asyncio
+async def test_going_to_someone_you_havent_met_is_still_a_place_you_dont_know(world):
+    wren, ivo = world.agents
+    at(wren, "shelter")
+    at(ivo, "ruins")
+    r = await use(wren, "go_to", place="Ivo")
+    assert r.text.startswith("error: you don't know a place called 'Ivo'") and not wren.state.session()

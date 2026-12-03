@@ -11,7 +11,11 @@ fixed hour whether or not Pip was ever "asleep". This adds a day/night rhythm an
   six times in the evening and was refused each time). It sleeps until the next `WAKE_HOUR`. Sleeping stops any
   work session, recovers energy faster and slows hunger (half rate): since 0.34.0 those rates are the world's, `asleep_per_hour` and
   `asleep_factor` in its pack's `stats.json`. Pip is never forced:
-  if it stays up, the perception just says it's night and it can go to bed. By day the perception gives the *usual* bedtime ("You usually go
+  if it stays up, the perception just says it's night and it can go to bed.
+  **Away from home** (changed 2026-12: Sela kept a vigil at Wren's door on Ashfall for a week and was refused sleep there every night) an
+  agent can sleep where it is too, not on the road, but it's a rough night or nap: the tiring stat recovers at its `asleep_away_per_hour`,
+  else at half its `asleep_per_hour` (`stats.AWAY_SLEEP`), and a nap lasts correspondingly longer. An exhausted agent dozing off where it
+  is gets the same rougher rest. By day the perception gives the *usual* bedtime ("You usually go
   to bed around 10 pm, but you can sleep whenever you like") instead of a gate; Pip's energy, which it already sees, is what should steer it. No rule
   forces or forbids an early night. Naps are `rest(minutes)`.
 - **No ticks while asleep.** The heartbeat sleeps until wake time, which also saves roughly a third of the token
