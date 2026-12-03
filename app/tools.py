@@ -296,8 +296,9 @@ SAY_LOOKBACK = 2 * 3600     # The agent's own lines a new one must not repeat
 async def say(ctx: ToolContext, args: dict) -> ToolResult:
     text = str(args["text"])[:1000]
     mine = [e["data"]["text"] for e in ctx.state.events(100) if e["kind"] == "say" and time.time() - e["ts"] < SAY_LOOKBACK][:6]
-    if conv.repeats(text, mine):
-        return ToolResult("not said: you said that a moment ago. Say something new, ask something, or say goodbye.", followup=True)
+    if (before := conv.repeated(text, mine)) is not None:              # which line, so the agent knows what to change (2026-12-02)
+        return ToolResult(f'not said: you said that a moment ago ("{clip(before, 160)}"). Say something new, ask something, or say goodbye.',
+                          followup=True)
     if args.get("to") and (other := others.named(args["to"])):                     # another agent, with a mind of their own
         return ToolResult(others.say(ctx.state, other, text), followup=True)
     if args.get("to") and (hit := modules.voice_named(ctx.state, args["to"])):     # someone a module speaks for

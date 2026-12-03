@@ -105,7 +105,7 @@ async def test_pip_is_stopped_from_repeating_a_line_it_has_just_said(tmp_path):
     said = lambda r: r.text.startswith("said it")                                                  # alone here: said, to no one
     assert said(await call(agent, "say", text=line))
     r = await call(agent, "say", text="Thank you, Oriel. " + line)
-    assert r.text == "not said: you said that a moment ago. Say something new, ask something, or say goodbye." and r.followup
+    assert r.text.startswith("not said: you said that a moment ago (") and r.followup
     assert said(await call(agent, "say", text="Thank you!")) and said(await call(agent, "say", text="Thank you!"))
     st.db.execute("UPDATE events SET ts = ts - ? WHERE kind = 'say'", (3 * HOUR,))
     st.db.commit()
@@ -231,3 +231,34 @@ def test_a_place_only_heard_of_does_not_stop_the_search(tmp_path):
     st.add_place("Brygdon", "brygdon", kind="market", status="real", created_at=2.0, heard_at=2.0, hours=[0, 24], daylight_only=0, walk_minutes=10.0,
                  loot=[["sticks", "material", 30, [2, 5], "s", {}]], verbs={"browse": ["see", None]})
     assert W.doings(st, s, None, "to run a stall of my own", {"sell": 1})[0].startswith("at Brygdon:")
+
+
+# --- a stock phrase isn't a repeat (2026-12-02) ------------------------------------------------------------------------------
+def test_a_new_line_that_shares_a_stock_phrase_is_not_a_repeat():
+    """Found on both worlds (2026-11-30 to 12-02): 191 lines were refused in two days, about seven in ten of them new lines that shared
+    one stock phrase of six words with an earlier one ("I'll have the kettle on"), each refusal costing the agent another call or two.
+    A line repeats an earlier one when the runs of words they share cover much of it (COVERED), or it is nearly the same line."""
+    abel_then = "Before the bees are up, and I'll have the kettle on for you, Tansy."
+    abel_now = ("Sound alone, yes. A colony without its queen drops into a lower, restless note, and you'll learn it by the third hive; "
+                "come at six and I'll have the kettle on.")
+    assert not C.repeats(abel_now, [abel_then]) and C.repeated(abel_now, [abel_then]) is None
+    sela_then = "Wren, my radiation is too high to go out; I'll rest here until it comes down. Tell me the time of your next breath count."
+    sela_now = "Wren, I'm eating now and then I'll rest here until it comes down. Tell me the time of your next breath count."
+    assert C.repeated(sela_now, ["Something else entirely, Wren.", sela_then]) == sela_then      # most of it said before: which line
+
+
+@pytest.mark.parametrize("new_words, said", [(0, True), (12, True), (13, False), (30, False)])
+def test_a_line_is_a_repeat_while_what_it_shares_covers_enough_of_it(new_words, said):
+    shared = "the mud is firm to the second stake"                                                # eight words said before
+    line = shared + " " + " ".join(f"word{i}" for i in range(new_words))
+    assert C.COVERED == 0.4 and C.repeats(line, ["Yes: " + shared + ", I checked."]) is said      # 8 of 8+n words: 8/20 is 0.4, 8/21 isn't
+
+
+@pytest.mark.asyncio
+async def test_a_refused_line_quotes_what_it_repeats(tmp_path):
+    s, st, gm, agent = make(tmp_path)
+    agent.tools["say"] = T.REGISTRY["say"]
+    line = "I'll keep the packet dry and feel its weight before I tip it into the tin."
+    await call(agent, "say", text=line)
+    r = await call(agent, "say", text="Thank you, Oriel. " + line)
+    assert r.text == f'not said: you said that a moment ago ("{line}"). Say something new, ask something, or say goodbye.' and r.followup

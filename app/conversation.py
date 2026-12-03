@@ -3,7 +3,8 @@ transcripts the agent is shown of a visit and of a chat with a visitor (see docs
 import difflib
 import re
 
-SHINGLE = 6           # a run of this many words said before is a repeat
+SHINGLE = 6           # runs of this many words said before...
+COVERED = 0.4         # ...covering this share of a line make it a repeat (one stock phrase in a new line doesn't: 2026-12-02)
 SIMILAR = 0.8         # or a line this alike as a whole
 THREAD_LINES = 10     # lines of a chat with a visitor the agent is shown
 THREAD_DAYS = 3
@@ -14,18 +15,25 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9']+", re.sub(r"\*[^*]*\*", " ", str(text or "").lower()))
 
 
-def repeats(text: str, earlier) -> bool:
-    """Does `text` say again what one of the `earlier` lines said: a run of SHINGLE words in common, or nearly the same line? Stage directions in *asterisks* are left out."""
+def repeated(text: str, earlier) -> str | None:
+    """The one of the `earlier` lines that `text` says again, or None: runs of SHINGLE words in common covering COVERED of it, or nearly
+    the same line. Stage directions in *asterisks* are left out."""
     words = _words(text)
-    runs = {tuple(words[i:i + SHINGLE]) for i in range(len(words) - SHINGLE + 1)}
     plain = " ".join(words)
     for other in earlier:
         theirs = _words(other)
-        if runs & {tuple(theirs[i:i + SHINGLE]) for i in range(len(theirs) - SHINGLE + 1)}:
-            return True
+        shared = {tuple(theirs[i:i + SHINGLE]) for i in range(len(theirs) - SHINGLE + 1)}
+        covered = {j for i in range(len(words) - SHINGLE + 1) if tuple(words[i:i + SHINGLE]) in shared for j in range(i, i + SHINGLE)}
+        if words and len(covered) / len(words) >= COVERED:
+            return other
         if len(words) >= 5 and difflib.SequenceMatcher(None, plain, " ".join(theirs)).ratio() >= SIMILAR:     # a short "thank you" may come twice
-            return True
-    return False
+            return other
+    return None
+
+
+def repeats(text: str, earlier) -> bool:
+    """Does `text` say again what one of the `earlier` lines said (`repeated`)?"""
+    return repeated(text, earlier) is not None
 
 
 def visit_lines(state, name: str, since: float) -> list[str]:
