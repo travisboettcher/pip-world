@@ -43,6 +43,7 @@ from .text import clip, coins_text, span
 from .toolnames import canonical
 from .tools import SCOPES, ToolContext, enabled_tools, is_here, module_specs, module_tool, specs_for
 from . import stats as stats_mod
+from . import writing
 
 log = logging.getLogger("agent")
 MAX_TOOL_CALLS = 4
@@ -715,7 +716,7 @@ class Agent:
             items = self.state.items()
             lines.append("Your belongings:")
             lines += [f"- {i['name']} x{i['qty']} ({i['kind']})" + (f": {i['description']}" if i["description"] else "")
-                      for i in items] or ["- (nothing)"]
+                      + (writing.hint(i) if writing.writable(i) else "") for i in items] or ["- (nothing)"]
         lines.append(f"Coins: {self.state.coins()}")
         return lines
 

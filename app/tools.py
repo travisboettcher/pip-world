@@ -36,6 +36,7 @@ from . import world as world_content
 from . import stats as stats_mod
 from .world import seed_packet_for
 from . import world_pack
+from . import writing
 
 log = logging.getLogger(__name__)
 
@@ -536,11 +537,16 @@ async def edit_note(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(f"edited #{args['id']} (was: {old[:120]})")
 
 
+READING = re.compile(r"\b(read|reading|look (?:at|through|over|back)|check|consult|review|leaf through)\b", re.I)   # reading a writable thing
+
+
 @tool("use_item", "Use something you own or made for a purpose. Materials are used up; tools are kept. Things you "
       "made respond in their own way - use, look at, play or read them, whatever fits. Some things you made list actions; "
-      "name one with `action` to do exactly that.",
+      "name one with `action` to do exactly that. Something you can write in (your belongings say so) takes `write` to add an entry, "
+      "signed by you, and purpose \"read\" to read its latest entries.",
       _obj({"item": {"type": "string"}, "purpose": {"type": "string"},
             "action": {"type": "string", "description": "optional: one of the actions the thing lists"},
+            "write": {"type": "string", "description": "optional: an entry to write in it, if it's something you can write in"},
             "quantity": {"type": "integer", "description": "materials only, default 1"}}, ["item", "purpose"]))
 async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
     item, err = ctx.state.find_item(args["item"])
@@ -561,6 +567,12 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
                 text += f" ({await modules.act(ctx.state, ctx.settings, ctx.runner, m, action, {'purpose': purpose})})"
             return ToolResult(text, followup=True)
         return ToolResult(f"error: {err}", followup=True)
+    purpose = str(args.get("purpose") or "")
+    if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):   # an empty `write` while reading is no entry
+        text, refused = writing.write(ctx.state, item, args["write"], time.time())
+        return ToolResult(text, followup=refused)
+    if writing.writable(item) and READING.search(purpose):
+        return ToolResult(writing.read(item, time.time()), followup=True)
     if item["kind"] == "seed":
         return ToolResult(f"error: {item['name']} aren't used with use_item; look for the tool that takes them", followup=True)
     if item["kind"] == "food":
@@ -571,7 +583,7 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
         ctx.state.add_item(packet["name"], world_content.seeds_per_food(), "seed", packet["description"], packet["attrs"])
         return ToolResult(f"scooped {world_content.seeds_per_food()} {packet['name']} out of one of your {item['name']} and set them aside")
     if item["kind"] == "tool":
-        return ToolResult(f"used your {item['name']} (you keep it)")
+        return ToolResult(f"used your {item['name']} (you keep it)" + (f".{writing.HOW}" if writing.writable(item) else ""))
     qty = max(1, int(args.get("quantity") or 1))
     if qty > item["qty"]:
         return ToolResult(f"error: you only have {item['qty']} {item['name']}", followup=True)

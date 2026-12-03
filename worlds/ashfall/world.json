@@ -17,7 +17,45 @@
     "accessory": "scarf"
    },
    "role": "survivor",
-   "stamina": 2500000
+   "stamina": 2500000,
+   "items": [
+    {
+     "name": "tinned beans",
+     "qty": 3,
+     "kind": "food",
+     "description": "dented tins of beans, still sealed",
+     "attrs": {
+      "food_value": 0.4
+     }
+    },
+    {
+     "name": "rad pills",
+     "qty": 2,
+     "kind": "food",
+     "description": "a strip of iodine pills",
+     "attrs": {
+      "restores": {
+       "radiation": 0.3
+      }
+     }
+    },
+    {
+     "name": "crowbar",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a crowbar worn smooth at the grip",
+     "attrs": {}
+    },
+    {
+     "name": "slate",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a scratched school slate and a stub of chalk, for what's worth remembering",
+     "attrs": {
+      "writable": true
+     }
+    }
+   ]
   },
   {
    "key": "ivo",
@@ -238,7 +276,45 @@
     ]
    },
    "role": "villager",
-   "stamina": 1500000
+   "stamina": 1500000,
+   "items": [
+    {
+     "name": "tinned beans",
+     "qty": 3,
+     "kind": "food",
+     "description": "dented tins of beans, still sealed",
+     "attrs": {
+      "food_value": 0.4
+     }
+    },
+    {
+     "name": "rad pills",
+     "qty": 2,
+     "kind": "food",
+     "description": "a strip of iodine pills",
+     "attrs": {
+      "restores": {
+       "radiation": 0.3
+      }
+     }
+    },
+    {
+     "name": "crowbar",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a crowbar worn smooth at the grip",
+     "attrs": {}
+    },
+    {
+     "name": "gate log",
+     "qty": 1,
+     "kind": "tool",
+     "description": "the gate log: twenty years of who came in, who went out, and when",
+     "attrs": {
+      "writable": true
+     }
+    }
+   ]
   }
  ],
  "modules": [
