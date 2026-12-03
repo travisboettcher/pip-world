@@ -408,6 +408,30 @@ async def test_use_item_on_a_tomato_for_its_seeds_gives_seed_packets(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_seeds_can_be_saved_from_a_crop_the_world_did_not_start_with(tmp_path):
+    """Found in Pip's world: Pip grew peas from pea seeds it got later, and scooping seeds out of the peas was refused ("food is eaten
+    with the eat tool"), though planting's own error suggests doing exactly that. The seed comes from the agent's own seed of that crop."""
+    s, st, _, agent = make(tmp_path)
+    st.add_item("pea seeds", 1, "seed", "a twist of paper holding pea seeds", {"crop": "peas", "grow_minutes": 900})
+    st.add_item("peas", 3, "food")
+    r = await reg("use_item")(agent.ctx, {"item": "peas", "purpose": "scoop out seeds to plant again"})
+    assert r.text == "scooped 2 pea seeds out of one of your peas and set them aside"
+    seeds = st.find_item("pea seeds")[0]
+    assert seeds["qty"] == 3 and seeds["attrs"]["crop"] == "peas" and seeds["attrs"]["grow_minutes"] == 900
+    assert st.find_item("peas")[0]["qty"] == 2
+
+
+@pytest.mark.asyncio
+async def test_seeds_can_be_saved_from_a_crop_whose_seed_the_world_has_to_find(tmp_path):
+    """With none of that seed left (all planted), the seed is the one the world's finds know by that crop."""
+    s, st, _, agent = make(tmp_path)
+    st.add_item("sunflowers", 1, "food")
+    r = await reg("use_item")(agent.ctx, {"item": "sunflowers", "purpose": "save the seeds"})
+    assert r.text == "scooped 2 sunflower seeds out of one of your sunflowers and set them aside"
+    assert st.find_item("sunflower seeds")[0]["attrs"]["grow_minutes"] == 2160 and st.find_item("sunflowers")[0] is None
+
+
+@pytest.mark.asyncio
 async def test_perception_shows_belongings_and_what_modules_show(tmp_path):
     from tests.test_garden import garden
     s, st, backend, agent = make(tmp_path)

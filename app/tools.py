@@ -564,7 +564,7 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
     if item["kind"] == "seed":
         return ToolResult(f"error: {item['name']} aren't used with use_item; look for the tool that takes them", followup=True)
     if item["kind"] == "food":
-        packet = seed_packet_for(item["name"]) if "seed" in str(args.get("purpose") or "").lower() else None
+        packet = seed_packet_for(item["name"], ctx.state.items()) if "seed" in str(args.get("purpose") or "").lower() else None
         if not packet:
             return ToolResult("error: food is eaten with the eat tool", followup=True)
         ctx.state.take_item(item["id"], 1)  # a crop's fruit holds seeds: one is used up, a couple of packets saved
