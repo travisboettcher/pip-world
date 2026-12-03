@@ -376,3 +376,17 @@ async def test_going_to_a_character_goes_to_where_they_are_just_now(tmp_path, mo
     st.add_character("Marigold Teague", "resident", None, "x", 0, 0, place="Saltholm")
     assert [P.person(st, None, q) for q in ("Tock", "Marigold", "", "workshop", "Saltholm")] == [None] * 5   # a thing, two of them, places
     assert P.person(st, None, "marigold teague") == ("Saltholm", "Marigold Teague", "home")
+
+
+def test_a_person_is_found_only_where_the_agent_can_go_and_a_places_own_name_wins(tmp_path, monkeypatch):
+    from app import modules
+    s, st, gm, agent = make(tmp_path)
+    neighbor(st, s)
+    st.add_character("Marigold Clock", "creation", None, "x", 60, 0)                  # a made thing by her name isn't her
+    assert P.person(st, None, "the Marigold") == ("Marigold's home", "Marigold", "home")
+    monkeypatch.setattr(modules, "whereabouts", lambda state, name: {"at": "library"} if name == "Marigold" else None)
+    assert P.person(st, None, "Marigold") is None                                        # at the library, and none is mounted
+    assert P.person(st, FakeLibrary(), "Marigold") == ("library", "Marigold", "seen")
+    st.add_character("Library Lou", "neighbor", None, "x", 60, 0)
+    assert P.person(st, FakeLibrary(), "library lou") == ("Library Lou's home", "Library Lou", "home")
+    assert P.person(st, FakeLibrary(), "library") is None and P.person(st, FakeLibrary(), "the library") is None

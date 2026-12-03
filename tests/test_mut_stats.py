@@ -68,6 +68,8 @@ def test_sleep_away_from_home_rests_less():
     assert S.rate({**health, "asleep_away_per_hour": 0.01}, "sleeping", False, away=True) == 0.01     # unless the world says
     assert S.rate({"per_hour": 0.08, "asleep_factor": 0.5, "tires": True}, "sleeping", False, away=True) == 0.04   # no asleep rate: as before
     assert S.asleep_rate(tires, away=False) == 0.25 and S.asleep_rate(tires, away=True) == 0.125 and S.asleep_rate({}, away=True) == 0
+    own = {**tires, "asleep_away_per_hour": 0.01}                                            # the world's own rate away
+    assert S.asleep_rate(own, away=True) == 0.01 and S.asleep_rate(own, away=False) == 0.25
 
 
 def test_bounds():

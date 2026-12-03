@@ -186,3 +186,45 @@ def test_the_worlds_records_are_writable():
         assert own[book]["attrs"] == {"writable": True} and set(ashfall_start) < set(own)      # and the world's starting things
     assert items("pip", "oriel")["tide book"]["attrs"] == {"writable": True}
     assert "attrs" not in items("pip", "tansy")["sketchbook"]                                    # a drawing book, not a log
+
+
+def test_merging_writable_things_keeps_it_writable_and_carries_worn_pages():
+    assert writing.merged({"colour": "red"}, {"note": 1}) == {"colour": "red"}                   # not writable: unchanged
+    assert writing.merged({"colour": "red"}, {"writable": True}) == {"colour": "red", "writable": True}   # no pages to keep yet
+    assert writing.merged({}, {"writable": True, "worn": True}) == {"writable": True, "worn": True}
+    mine, theirs = {"text": "mine", "at": 2.0}, {"text": "theirs", "at": 1.0}
+    assert writing.merged({"pages": [mine]}, {"writable": True, "pages": [theirs]}) == {"writable": True, "pages": [theirs, mine]}
+    assert writing.merged({"pages": [mine]}, {"writable": True, "worn": True}) == {"writable": True, "worn": True, "pages": [mine]}
+
+
+def test_pages_are_kept_in_the_order_written_and_worn_only_past_the_limit():
+    undated, dated = {"text": "undated"}, {"text": "dated", "at": 0.5}
+    assert writing._kept({}, [dated, undated]) == {"pages": [undated, dated]}                    # a page with no time is the oldest
+    full = [{"text": str(n), "at": float(n)} for n in range(writing.PAGES_KEPT)]
+    assert writing._kept({}, full) == {"pages": full}                                            # exactly full: nothing worn away
+    assert writing._kept({"worn": True}, full[:1]) == {"worn": True, "pages": full[:1]}          # once worn, always worn
+
+
+def test_writing_nothing_at_all_is_refused_and_counts_are_plural(tmp_path):
+    s, st, *_ = make(tmp_path)
+    book(st)
+    item = st.find_item("tide book")[0]
+    now = time.time()
+    assert writing.write(st, item, None, now) == ("error: write what? (nothing was written)", True)
+    assert writing.write(st, item, "x" * writing.ENTRY_CHARS, now) == ("you write in your tide book (1 entry in it now)", False)
+    item = st.find_item("tide book")[0]
+    assert writing.write(st, item, "again", now) == ("you write in your tide book (2 entries in it now)", False)
+
+
+def test_reading_says_when_and_by_whom_each_page_was_written():
+    now = time.time() + 3 * 86400                                       # not the real clock: the times are read against `now`
+    one = {"name": "slate", "attrs": {"pages": [{"text": "Vent 3 clear", "by": "Wren", "at": now - 2 * 3600}]}}
+    assert writing.read(one, now) == "your slate (1 entry, oldest first):\n- Wren, 2 hours ago: Vent 3 clear"
+    odd = {"name": "slate", "attrs": {"pages": [{}]}}
+    assert writing.read(odd, now) == "your slate (1 entry, oldest first):\n- someone, just now: "
+
+
+def test_the_belongings_hint_counts_entries():
+    assert writing.hint({"attrs": {}}) == " (you can write in it; blank)"
+    assert writing.hint({"attrs": {"pages": [{}]}}) == " (you can write in it; 1 entry)"
+    assert writing.hint({"attrs": {"pages": [{}, {}]}}) == " (you can write in it; 2 entries)"

@@ -697,3 +697,13 @@ async def test_finish_work_waits_for_the_time_and_arrives_with_the_agents_rng(tm
     assert await agent.finish_work() is True
     r = random.Random(5)
     assert [e[2] for e in st.place_row("Skerry")["loot"]] == [r.randint(15, 30) for _ in range(3)]
+
+
+def test_the_seed_packet_for_a_crop_is_the_agents_own_seed_first():
+    from app.world import seed_packet_for
+    heirloom = {"name": "heirloom tomato seeds", "kind": "seed", "description": "saved from last year", "attrs": {"crop": "tomatoes"}}
+    seedling = {"name": "tomato seedling", "kind": "plant", "description": "", "attrs": {"crop": "tomatoes"}}   # not a seed
+    assert seed_packet_for("tomatoes", [seedling, heirloom]) == heirloom
+    assert seed_packet_for("tomatoes", [seedling])["name"] == "tomato seeds"                     # else the world's starting seed
+    nameless = {"name": "mystery seeds", "kind": "seed", "description": "", "attrs": {}}
+    assert seed_packet_for("None", [nameless]) is None                                         # a seed naming no crop is no food's

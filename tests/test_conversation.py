@@ -1,4 +1,5 @@
 """Talk that reads like talk (docs/DESIGN-conversation.md): no saying the same thing twice, the conversation shown in full, and the neighbor told to talk like a person."""
+import difflib
 import time
 
 import pytest
@@ -245,6 +246,12 @@ def test_a_new_line_that_shares_a_stock_phrase_is_not_a_repeat():
     sela_then = "Wren, my radiation is too high to go out; I'll rest here until it comes down. Tell me the time of your next breath count."
     sela_now = "Wren, I'm eating now and then I'll rest here until it comes down. Tell me the time of your next breath count."
     assert C.repeated(sela_now, ["Something else entirely, Wren.", sela_then]) == sela_then      # most of it said before: which line
+
+
+def test_a_line_exactly_as_alike_as_similar_is_a_repeat():
+    then, now = "We can walk by the river.", "We could walk to the river."        # no run of SHINGLE words in common
+    assert difflib.SequenceMatcher(None, "we could walk to the river", "we can walk by the river").ratio() == C.SIMILAR
+    assert C.repeated(now, [then]) == then
 
 
 @pytest.mark.parametrize("new_words, said", [(0, True), (12, True), (13, False), (30, False)])

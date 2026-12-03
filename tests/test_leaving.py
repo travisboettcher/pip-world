@@ -1,5 +1,6 @@
 """Leaving things at a place and picking them up (docs/DESIGN-logbooks.md): what's left stays in the world's file at that place, for
 anyone, or for one person (then only they, or the one who left it, can take it); agents there see it."""
+import json
 import os
 import time
 
@@ -141,3 +142,103 @@ def test_leaving_and_picking_up_are_in_the_default_tools_and_not_what_a_weak_age
     monkeypatch.delenv("TOOLS", raising=False)
     assert {"leave", "pick_up"} <= set(Settings.from_env().tools)
     assert not {"leave", "pick_up"} & stakes.WEAK_TOOLS
+
+
+def _left_by_someone_gone(agent, name, left_for, left_for_name):
+    """A row left by someone no longer in the world (a pack that dropped an agent)."""
+    agent.state.db.execute("INSERT INTO left_things (place, name, kind, qty, description, attrs, left_by, left_by_name, left_for, "
+                           "left_for_name, left_at) VALUES ('ruins', ?, 'tool', 1, '', '{}', 'sal', 'Old Sal', ?, ?, ?)",
+                           (name, left_for, left_for_name, time.time()))
+    agent.state.db.commit()
+
+
+@pytest.mark.asyncio
+async def test_what_is_left_for_you_is_picked_up_before_your_own_and_then_anyones(world):
+    wren, ivo = world.agents
+    ivo.state.add_item("apple", 2, "food")
+    wren.state.add_item("apple", 1, "food")
+    await act(ivo, "leave", item="apple", quantity=1)
+    await act(wren, "leave", item="apple", quantity=1)
+    await act(ivo, "leave", item="apple", quantity=1, **{"for": "Wren"})
+    got = [(await act(wren, "pick_up", item="apple")) for _ in range(3)]
+    assert [(r.text, r.followup) for r in got] == [("you pick up 1 x apple (left by Ivo for you)", False),
+                                                    ("you pick up 1 x apple (you left it)", False),
+                                                    ("you pick up 1 x apple (left by Ivo)", False)]
+
+
+@pytest.mark.asyncio
+async def test_a_name_picks_the_thing_called_that_before_things_it_is_part_of(world):
+    wren, ivo = world.agents
+    for name in ("rope ladder", "rope"):
+        wren.state.add_item(name, 1, "tool")
+        await act(wren, "leave", item=name)
+    r = await act(ivo, "pick_up", item="spade")
+    assert (r.text, r.followup) == ("error: nothing called 'spade' is left here (left here: rope ladder, rope)", True)
+    assert (await act(ivo, "pick_up", item="rope")).text == "you pick up 1 x rope (left by Wren)"
+    assert (await act(ivo, "pick_up", item="long rope ladder")).text == "you pick up 1 x rope ladder (left by Wren)"
+    wren.state.add_item("x", 1, "tool")
+    await act(wren, "leave", item="x")
+    with ivo.acting():
+        assert leaving.pick_up(ivo.state, None, None) == ("error: nothing called None is left here (left here: x)", True)
+
+
+@pytest.mark.asyncio
+async def test_picking_up_too_few_or_too_many_is_refused(world):
+    wren, ivo = world.agents
+    wren.state.add_item("hooks", 2, "tool")
+    await act(wren, "leave", item="hooks", quantity=2)
+    with ivo.acting():
+        assert leaving.pick_up(ivo.state, "hooks", 0) == ("error: pick up at least one", True)
+        assert leaving.pick_up(ivo.state, "hooks", 3) == ("error: there's only 2 x hooks left here", True)
+    assert ivo.state.find_item("hooks")[0] is None
+
+
+@pytest.mark.asyncio
+async def test_what_is_left_keeps_its_blank_description_and_who_it_was_for(world):
+    wren, ivo = world.agents
+    wren.state.add_item("hooks", 2, "tool")
+    await act(wren, "leave", item="hooks", quantity=1)
+    await act(wren, "leave", item="hooks", quantity=1, **{"for": "Ivo"})
+    rows = wren.state.db.execute("SELECT left_for, left_for_name FROM left_things ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [("", ""), ("ivo", "Ivo")]
+    left = [e["data"]["for_name"] for e in reversed(wren.state.events(10)) if e["kind"] == "left"]
+    assert left == ["", "Ivo"]
+    await act(ivo, "pick_up", item="hooks")
+    assert ivo.state.find_item("hooks")[0]["description"] == ""
+
+
+@pytest.mark.asyncio
+async def test_something_left_by_someone_now_gone_says_so(world):
+    wren, _ = world.agents
+    wren.state.add_item("hooks", 1, "tool")
+    await act(wren, "leave", item="hooks", **{"for": "Wren"})
+    _left_by_someone_gone(wren, "lamp", "sal", "Old Sal")
+    _left_by_someone_gone(wren, "spade", "ivo", "Ivo")
+    assert seen(wren)[1:] == ["- 1 x hooks, left by you for yourself", "- 1 x lamp, left by Old Sal (not yours to take)",
+                              "- 1 x spade, left by Old Sal for Ivo"]
+    r = await act(wren, "pick_up", item="spade")
+    assert (r.text, r.followup) == ("error: that's left for Ivo, not you: only Ivo, or Old Sal who left it, can pick it up", True)
+
+
+@pytest.mark.parametrize("extra, last", [(0, "- 1 x thing 5, left by you"), (1, "- and 1 more thing"), (2, "- and 2 more things")])
+def test_the_list_says_how_many_more_there_are(world, extra, last):
+    wren, _ = world.agents
+    for n in range(leaving.SHOWN + extra):
+        wren.state.add_item(f"thing {n}", 1, "material")
+        with wren.acting():
+            leaving.leave(wren.state, wren.state.find_item(f"thing {n}")[0], 1, None)
+    lines = seen(wren)
+    assert len(lines) == leaving.SHOWN + 1 + (extra > 0) and lines[-1] == last
+
+
+def test_someone_is_found_by_name_or_key(tmp_path):
+    d = two(tmp_path)
+    w = json.loads((d / "world.json").read_text())
+    agents = [a if a.get("key") != "ivo" else {**a, "key": "scav"} for a in w["agents"]]
+    (d / "world.json").write_text(json.dumps({**w, "agents": agents}))
+    W.set_active(W.load(Settings(world_pack=str(d))))
+    try:
+        assert leaving.person(" Ivo ").key == leaving.person("scav").key == "scav"
+        assert leaving.person(None) is None and leaving.person("") is None and leaving.person("iv") is None
+    finally:
+        W.set_active(W.load(Settings()))
