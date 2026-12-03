@@ -220,6 +220,10 @@ her persona now gives her days to the gate. What the engine fixes: words said wi
 here to hear you"), and words to someone who isn't here ("no one called ... is here to hear you"), unless a visitor's message waits
 for the answer.
 
+Shared records and things left for someone (docs/DESIGN-logbooks.md; found as Marta's gate log, Oriel's tide book and Hester's want of
+a place her tools don't go missing from): an item can be writable, its pages going wherever it goes, written in and read with
+`use_item`; and `leave` and `pick_up` put a thing down at a place, for anyone or for one person, in the world's file.
+
 The map's land is the world's (0.63.1; found when one agent's map had mountains and another's none): drawn from the world's seed
 (kept by its first agent, like the places' looks) and every place's spot, the same for all; each agent's map still frames what it
 knows and paints only where it has walked.

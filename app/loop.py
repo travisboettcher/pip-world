@@ -44,6 +44,7 @@ from .toolnames import canonical
 from .tools import SCOPES, ToolContext, enabled_tools, is_here, module_specs, module_tool, specs_for
 from . import stats as stats_mod
 from . import writing
+from . import leaving
 
 log = logging.getLogger("agent")
 MAX_TOOL_CALLS = 4
@@ -998,6 +999,7 @@ class Agent:
             via = f" (via {m['source']})" if m.get("source", "web") != "web" else ""
             return f"- {m['sender']}{via}: {m['text']}"
         lines += others.seen(self.state)                         # the other agents here (meeting them, the first time)
+        lines += leaving.perception(self.state) if "pick_up" in self.tools else []    # what's been left here
         lines += self._talk(inbox)
         fresh, again = [m for m in inbox if not m.get("offers")], [m for m in inbox if m.get("offers")]
         if fresh:

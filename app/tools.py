@@ -14,6 +14,7 @@ from . import conversation as conv
 from . import finds
 from . import happenings
 from . import invented_places as invented
+from . import leaving
 from . import creations as cr
 from . import memory as mem
 from . import modules
@@ -715,6 +716,37 @@ async def give(ctx: ToolContext, args: dict) -> ToolResult:
     if coins > ctx.state.coins():
         return ToolResult(f"error: you have only {ctx.state.coins()} coins", followup=True)
     return ToolResult(others.hand(ctx.state, other, item, qty, coins))
+
+
+@tool("leave", "Leave something you carry here, where you are: it stays until someone picks it up. With `for`, it's left for one "
+      "person (or for yourself, to keep it safe): then only they, or you, can pick it up.",
+      _obj({"item": {"type": "string", "description": "something you carry"},
+            "quantity": {"type": "integer", "description": "optional; default 1"},
+            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"}}, ["item"]))
+async def leave(ctx: ToolContext, args: dict) -> ToolResult:
+    if not places.present_at(ctx.state):
+        return ToolResult("error: you're on your way somewhere: leave it when you get there", followup=True)
+    item, err = ctx.state.find_item(args["item"])
+    if item is None:
+        made = ctx.state.find_creation(args["item"])[0]
+        return ToolResult(f"error: {made['name']} is yours to keep: only things you carry can be left" if made else f"error: {err}",
+                          followup=True)
+    qty = 1 if args.get("quantity") is None else int(args["quantity"])
+    if qty < 1:
+        return ToolResult("error: leave at least one", followup=True)
+    if qty > item["qty"]:
+        return ToolResult(f"error: you have only {item['qty']} x {item['name']}", followup=True)
+    for_ = leaving.person(args["for"]) if str(args.get("for") or "").strip() else None
+    if str(args.get("for") or "").strip() and for_ is None:
+        return ToolResult(f"error: there's no one called {args['for']!r} to leave it for", followup=True)
+    return ToolResult(leaving.leave(ctx.state, item, qty, for_))
+
+
+@tool("pick_up", "Pick up something left where you are (listed under \"Left here\"). What's left for someone else is theirs to take.",
+      _obj({"item": {"type": "string"}, "quantity": {"type": "integer", "description": "optional; default all of it"}}, ["item"]))
+async def pick_up(ctx: ToolContext, args: dict) -> ToolResult:
+    text, refused = leaving.pick_up(ctx.state, args["item"], int(args["quantity"]) if args.get("quantity") is not None else None)
+    return ToolResult(text, followup=refused)
 
 
 @tool("go_to", "Walk somewhere: home, or any place you know (someone's home, to visit them). It "

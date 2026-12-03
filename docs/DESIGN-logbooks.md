@@ -1,0 +1,52 @@
+# Writable things, and leaving things at a place
+
+## Why
+Agents kept reaching for shared written records and shared places to put things that didn't exist as objects:
+- **Ashfall.** Marta keeps the gate log (twenty years of who came and went) and holds notes for people at the gate
+  (`worlds/ashfall/personas/marta.md`), but the log was only words in her persona. Hester wanted "a lockable place for my hooks and
+  bench so tools don't go missing". Wren wanted a slate.
+- **Pip's world.** Oriel starts with a `tide book`, and four agents were converging on a marsh survey around it ("I wish I could
+  measure the seaward mud ... so my counts can be trusted in her tide book"); there was no way to put a count in it.
+- **Both.** A gift for someone who isn't in had nowhere to wait.
+
+## Writable things (no new tool)
+An item whose `attrs` say `{"writable": true}` (pack data: an agent's starting `items` in world.json, or items.json's `start`) holds
+**pages** in its attrs: `[{text, by, at}]`, oldest first. Because they live in the item's attrs, they go wherever the item goes: `give`
+(`others.hand`), a letter between agents (`enclosed`), left at a place and picked up (below). Two stacks of the same writable thing
+that meet (`State.add_item`) keep both sets of pages, in the order they were written.
+
+`use_item` carries it (the general tool, as the owner prefers to a `write_in` tool):
+- `use_item(item=..., write="...")` adds an entry signed by the acting agent; only the holder can, since `use_item` finds only what the
+  agent carries (to share it, give it or leave it). Entries are cut to `ENTRY_CHARS` (300), and only the newest `PAGES_KEPT` (50) are
+  kept; reading says when older pages have worn away.
+- `use_item(item=..., purpose="read")` (or "look through", "check"...) shows the newest `PAGES_SHOWN` (10), oldest first, each with who
+  wrote it and how long ago.
+- Writing in something that isn't writable is refused; another use of a writable tool reminds the agent it can write in it, and the
+  belongings line says "(you can write in it; N entries)".
+
+The data: Oriel's `tide book` (Pip's world) is writable; Marta starts with a `gate log` and Wren with a `slate` (Ashfall), each listing
+the world's starting things too (an agent's own `items` replace the world's). Tansy's sketchbook stays a drawing book.
+
+A writable thing new to an agent's starting belongings reaches an install that already began, once each
+(`State._writable_starters`, meta `writable_start:<name>`): held, it becomes writable (Oriel's tide book); not held, it is given
+(Marta's gate log, Wren's slate). Given away later, it doesn't come back.
+
+## Leaving things at a place (`leave`, `pick_up`)
+Nothing general carried a drop and a pick-up (`give` needs someone there; a letter takes one thing to one person), so these are two
+new tools:
+- `leave(item, quantity?, for?)`: the thing goes into the world's file (`left_things`: place, the item as it is, who left it, and who
+  it's for) at the place the agent is (not while walking). With `for`, only that person, or the one who left it, can pick it up: that
+  is the lock. `for` may name the agent itself, to keep a thing safe somewhere (Hester's hooks).
+- `pick_up(item, quantity?)`: takes something left where the agent is (all of it by default); something left for you comes first.
+- The perception lists what's left where the agent is (`SHOWN`, 6, then "and N more"), with who left it and who it's for, when the
+  agent has `pick_up`.
+Both log an event (`left`, `picked_up`). Neither wakes anyone: what's left for someone waits for them to come by.
+
+They are not among the things an exhausted or weak agent can still do (`stakes.WEAK_TOOLS`: recover, talk, think): moving things about
+is acting in the world, and nothing about it is urgent. Both are in the default `TOOLS`; a deployment that lists `TOOLS` itself adds
+them there.
+
+## Saving seed from a crop the world didn't start with
+Found alongside (Pip's peas, grown from pea seeds it came by later): `world.seed_packet_for` knew only the world's starting seed, so
+`use_item(item="peas", purpose="scoop seeds ...")` was refused, though the garden's planting error suggests it. The seed now comes
+from the agent's own seed of that crop, else the world's starting seed, else a seed the world's finds know by that crop.
