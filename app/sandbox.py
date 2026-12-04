@@ -110,6 +110,8 @@ def spawn_args() -> list[str]:
 
 async def run(source: str, hook: str, ctx: dict) -> dict:
     """Run one hook. Returns {"ok": True, "result": {...}} (or "missing": True if the module has no such hook), or {"ok": False, "error": "..."}."""
+    if not isinstance(hook, str) or not hook.startswith("on_"):      # only hooks, as runner_service refuses: a module's helpers aren't calls
+        return {"ok": False, "error": f"{hook!r} isn't a hook (a hook's name starts with on_)"}
     try:
         check(source)
     except Rejected as e:
