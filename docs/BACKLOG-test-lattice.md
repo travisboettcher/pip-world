@@ -21,7 +21,7 @@ Cells: Correctness G0, Security G0, Security G1, Performance G0
 | L1.6 | Image scan (Trivy) in the `image` job, failing on fixable HIGH/CRITICAL | done | Trivy in `image`; base pinned by digest + `apt-get upgrade` (7 HIGH fixed) |
 | L1.7 | Dependabot (pip, GitHub Actions, Docker) | done | weekly; pip PRs need the locks regenerated (the lock test says so) |
 | L1.8 | One full-history secret scan; findings handled | done | clean; CI `secrets` job scans full history |
-| L1.9 | GitHub secret scanning + push protection turned on (repo settings: owner) | todo | owner |
+| L1.9 | GitHub secret scanning + push protection turned on (repo settings: owner) | done | enabled 2026-12-04 via the API (`gh api -X PATCH repos/…`) |
 | L1.10 | Prompt-size budget test per world (fake backend) | done | `tests/test_guide.py`; budgets ≈ +15% over today |
 
 ### 2. Gate 4 quick win: synthetic checks that know whether the agent is thinking
