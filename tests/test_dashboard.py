@@ -133,7 +133,7 @@ def test_the_dashboard_is_the_engines_and_a_pack_adds_to_it(tmp_path):
 
 
 def test_a_pack_without_a_page_gets_the_whole_dashboard(app):
-    assert "dashboard.js" in app.get("/ui/").text and app.get("/ui/pack/dashboard.json").status_code == 404
+    assert "dashboard.js" in app.get("/ui/").text and app.get("/ui/pack/dashboard.json").json() == {}   # no config: an empty one, not a 404
 
 
 def test_the_world_view_at_its_edges(app):

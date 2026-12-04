@@ -238,3 +238,20 @@ def test_a_look_the_pack_leaves_partly_open_is_filled_from_the_agents_name_and_p
         assert look != looks.clean({"hair": "auburn"}, "Someone else", "")
     finally:
         world_pack.set_active(world_pack.load(Settings()))
+
+
+def test_a_pack_without_a_dashboard_config_has_an_empty_one(tmp_path):
+    """Found by rendering Ashfall's page in a browser (2026-12-04): its pack has no web/, so /ui/pack/dashboard.json was a 404 and the
+    console said so, though the page coped. A pack without one has the engine's dashboard: an empty config, not an error."""
+    import os
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(world_pack.DEFAULT.parent / "ashfall"), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x",
+                 pacing="manual")
+    try:
+        with TestClient(create_app(s, FakeBackend())) as c:
+            r = c.get("/ui/pack/dashboard.json")
+            assert r.status_code == 200 and r.json() == {}
+    finally:
+        world_pack.set_active(world_pack.load(Settings()))
+    with TestClient(create_app(Settings(db_path=str(tmp_path / "pip.db"), persona_path="/x", pacing="manual"), FakeBackend())) as c:
+        assert c.get("/ui/pack/dashboard.json").json() == json.loads((world_pack.DEFAULT / "web" / "dashboard.json").read_text())  # Pip's own

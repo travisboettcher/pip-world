@@ -121,5 +121,8 @@ def public_events(state, settings):
 
 
 def public_state(state_json: dict) -> dict:
-    return {"agent": state_json["agent"], "ticks": state_json["ticks"], "coins": state_json["coins"], "condition": state_json.get("condition"),
+    """Who the agent is and how it is (the dashboard needs both to start: 2026-12-04) and what it's doing; never its operations."""
+    return {"agent": state_json["agent"], "identity": state_json.get("identity"), "item_kinds": state_json.get("item_kinds"),
+            "stats": state_json.get("stats"),
+            "ticks": state_json["ticks"], "coins": state_json["coins"], "condition": state_json.get("condition"),
             "session": state_json.get("session")}

@@ -488,6 +488,12 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
     web_dir = Path(os.environ.get("WEB_DIR") or Path(__file__).resolve().parent.parent / "web")
     if web_dir.is_dir():
         page = world_pack.load(settings).dir / "web"
+        if not (page / "dashboard.json").is_file():
+
+            @app.get("/ui/pack/dashboard.json", include_in_schema=False)
+            def no_pack_config():
+                """A pack without its own config has the engine's dashboard: an empty config, not a 404 (2026-12-04)."""
+                return {}
         if page.is_dir():
             app.mount("/ui/pack", NoCacheStaticFiles(directory=page), name="pack")
         app.mount("/ui", PageFiles([web_dir, web_dir / "dashboard"]), name="ui")

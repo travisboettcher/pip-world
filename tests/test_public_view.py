@@ -71,8 +71,14 @@ def test_the_listed_reads_answer_and_are_cacheable(client, path):
 
 
 def test_public_state_leaves_out_operations(client):
+    """Found 2026-12-04: the public page didn't load at all since Pip's world moved to the engine's dashboard (2026-11-22): the
+    dashboard reads who the agent is (`identity`: name, pronoun, home) as it starts, and the public /state left it out. Who the agent
+    is and the kinds of things it has are public; its operations (usage, model, tools, inbox) aren't."""
     st = client.get("/state", headers=PUBLIC).json()
-    assert set(st) == {"agent", "ticks", "coins", "condition", "session"}
+    assert set(st) == {"agent", "identity", "item_kinds", "stats", "ticks", "coins", "condition", "session"}
+    full = client.get("/state").json()
+    assert st["identity"] == full["identity"] and st["identity"]["they"] and st["item_kinds"] == full["item_kinds"]
+    assert st["stats"] == full["stats"] and st["stats"]                                    # the header's meters (hunger, energy)
 
 
 def test_memory_leaves_out_people(client):
