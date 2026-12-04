@@ -123,6 +123,11 @@ class TestFakeBackend(BackendContract):
     def harness(self):
         return FakeHarness()
 
+    async def test_with_nothing_scripted_it_says_an_ellipsis(self):
+        """A zero-cost dry run (LLM_BACKEND=fake) with no script: a short placeholder reply, no tool calls, nothing raised."""
+        r = await FakeBackend().complete("system", [], [], 100)
+        assert r.text == "..." and r.tool_calls == []
+
 
 class TestAnthropicBackend(BackendContract):
     @pytest.fixture

@@ -85,7 +85,8 @@ def test_the_public_report_leaves_out_each_agent(tmp_path):
 def test_a_report_that_cannot_be_made_says_unknown_but_up(caplog):
     broken = SimpleNamespace(agents=None)
     assert health.safe_report(broken, now=0, grace=GRACE) == {"ok": True, "status": "unknown"}
-    assert [r.levelname for r in caplog.records] == ["ERROR"]             # a real failure is worth its traceback
+    assert [(r.levelname, r.getMessage(), r.exc_info is not None) for r in caplog.records] == \
+        [("ERROR", "health report failed", True)]                         # a real failure is worth its traceback
 
 
 def test_before_the_world_is_built_it_is_starting_and_quiet(caplog):

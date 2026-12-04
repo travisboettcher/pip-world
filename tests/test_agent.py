@@ -76,9 +76,10 @@ def test_pacing_policies(tmp_path):
     assert HeartbeatEvents(s).next_delay(1000, 950) == 50
     assert HeartbeatEvents(s).next_delay(1000, 0) == 0
     assert FixedTick(s).next_delay(1000, 980) == 30
+    assert FixedTick(s).next_delay(1000, 0) == 0                 # overdue: at once, never in the past
     assert Manual(s).next_delay(1000, 0) is None
     assert HeartbeatEvents(s).wakes_on_events and not FixedTick(s).wakes_on_events
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"unknown PACING 'nope'; options: \['fixed_tick', "):
         get_policy(Settings(pacing="nope"))
 
 
@@ -760,6 +761,8 @@ def test_a_hold_that_ends_before_the_heartbeat_changes_nothing(tmp_path):
     agent.last_tick = now = time.time()
     st.update_agent(activity="sleeping")
     st.set_meta(sleep_until=now + 60)
+    assert agent.next_due() == (now + 300, "timer")
+    st.set_meta(sleep_until=now + 300)                            # one that ends just as the heartbeat is due: the heartbeat's
     assert agent.next_due() == (now + 300, "timer")
 
 

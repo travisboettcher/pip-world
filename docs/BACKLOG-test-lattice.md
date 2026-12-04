@@ -103,6 +103,8 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 
 ## Later / deferred
 
+- Kill 12 old surviving mutants in `Agent._sleep` and 1 in `Agent.tick`, in lines this work didn't change: resetting the `_force` and
+  `_urgent` flags, the `min_tick_interval` wait after an event, and the wake reason passed on. Found by the 2026-12-04 scoped run.
 - Nightly diff-scoped mutation run in CI (GitHub's runners, never the homelab)
 - Lighthouse CI on the dashboard and public page
 - Plausible on the public page
@@ -132,3 +134,6 @@ G4 correctness turns green once L2.2–L2.4 are live.
 - 2026-12-04: items 1–3 merged (`feat/lattice-1-3`). Contract tests found and fixed two bugs: openai_compat passed non-object tool
   arguments to tools, and the in-process runner ran module functions that weren't hooks. Gitleaks over the full history: clean.
   Owner to-dos: L1.9, L2.2–L2.5, L3.2, and watching the first PR's `api-contract` job (L3.5).
+- 2026-12-04: mutation on the changed functions: 96.0% (335 of 349 caught). The 14 left are 1 equivalent (`holds`: a missing
+  sleep time read as 0 or 1) and 13 older ones (see Later). `scripts` added to mutmut's `also_copy`: the new tests read it.
+  Clear `mutants/` after deleting or renaming a test, or mutmut keeps running the stale copy.
