@@ -13,6 +13,8 @@ Served on port 8000 (`/state`, `/events`, `POST /inbox`, `POST /tick`, and the d
 
 ## Swapping parts (env + restart, no rebuild)
 - `LLM_BACKEND`: `anthropic` (default) | `openai_compat` (set `LLM_BASE_URL`, e.g. `http://ollama:11434/v1`) | `fake`
+  A new backend implements `LLMBackend` (`app/llm/base.py`) and passes `tests/backend_contract.py`; the real ones run it against
+  vendor answers in `tests/fixtures/llm/` through a mocked HTTP layer (`tests/test_llm_backends.py`).
 - `PACING`: `heartbeat_events` (default) | `fixed_tick` | `manual` (only `POST /tick`)
 - `MAX_CALLS_PER_TICK` (default 3): extra LLM calls in one wake happen only when a tool result needs a response (currently `web_search` and tool errors). `1` restores one-call-per-tick.
 - `TOOLS`: comma list of registered tools. `DAILY_TOKEN_BUDGET` (default 5M, ~$0.70/day on Haiku 5.5) caps spend; ticks pause when hit.

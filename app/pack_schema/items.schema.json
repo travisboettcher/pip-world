@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's items.json",
+  "description": "The world's kinds of thing, what the agent starts with, and what can be found where. A world may add keys of its own for its modules.",
+  "type": "object",
+  "properties": {
+    "kinds": {"type": "array", "items": {"type": "string"}, "description": "The kinds of thing this world has."},
+    "food_default": {"type": "number", "description": "How filling a food is when it doesn't say."},
+    "start": {"type": "array", "items": {"$ref": "#/$defs/belonging"}, "description": "The starting belongings."},
+    "finds": {
+      "type": "object",
+      "description": "For each kind of place, what can be found there: rows of [name, kind, weight, [fewest, most], description, attrs].",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "array", "minItems": 6, "maxItems": 6,
+          "prefixItems": [
+            {"type": "string", "pattern": "\\S"}, {"type": "string"}, {"type": "number", "minimum": 0},
+            {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}},
+            {"type": "string"}, {"type": "object"}
+          ]
+        }
+      }
+    },
+    "gerunds": {"type": "object", "additionalProperties": {"type": "string"}, "description": "How looking around each kind of place is said."},
+    "mending": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "belonging": {
+      "type": "object",
+      "required": ["name", "qty", "kind"],
+      "properties": {
+        "name": {"type": "string", "pattern": "\\S"},
+        "qty": {"type": "integer", "minimum": 1},
+        "kind": {"type": "string"},
+        "description": {"type": "string"},
+        "attrs": {"type": "object"}
+      }
+    }
+  }
+}

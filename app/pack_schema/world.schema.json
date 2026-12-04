@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's world.json",
+  "description": "The world's name, who lives in it with a mind of their own, and the modules it runs (docs/GUIDE-world-pack.md). app/world_pack.py checks the same when the pack loads; this schema lets a pack's author check before running, and is a little stricter (an agent's unknown keys are refused, to catch a misspelt one).",
+  "type": "object",
+  "required": ["api"],
+  "anyOf": [{"required": ["agent"]}, {"required": ["agents"]}],
+  "properties": {
+    "api": {"const": 1, "description": "The world-pack api this engine reads."},
+    "name": {"type": "string", "description": "The world's name (the pack's directory name if left out)."},
+    "agent": {"$ref": "#/$defs/agent"},
+    "agents": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/agent"}, "description": "Everyone with a mind of their own; the first is the world's own agent."},
+    "modules": {
+      "type": "array",
+      "description": "What the world runs: \"std:<name>\" (one the engine ships), \"<pack directory>:<name>\" (the pack's own, in modules/), or {\"module\": ..., \"params\": {...}}. Leave it out to run everything the engine ships.",
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/module_spec"},
+          {"type": "object", "required": ["module"], "properties": {"module": {"$ref": "#/$defs/module_spec"}, "params": {"type": "object"}}}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "module_spec": {"type": "string", "pattern": "^[^:]+:[a-z][a-z0-9-]{2,39}$"},
+    "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$"},
+    "agent": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "\\S", "description": "What the agent is called."},
+        "pronoun": {"enum": ["it", "she", "he", "they"], "default": "they"},
+        "kind": {"type": "string", "description": "What kind of being it is, in a few words."},
+        "lives": {"type": "string", "description": "Where and how it lives, for prompts that need it."},
+        "look": {"type": "object", "additionalProperties": {"type": "string"}, "description": "How a scene draws it without a sprite.json: a look's fields to words from scene.json's `look` lists."},
+        "key": {"$ref": "#/$defs/key", "description": "Which agent this is, in a world of several: a word in lower case (from the name by default)."},
+        "home": {
+          "type": "object",
+          "required": ["key", "description"],
+          "additionalProperties": false,
+          "properties": {
+            "key": {"type": "string"}, "description": {"type": "string"}, "called": {}, "aliases": {}, "about": {}, "offers": {}
+          },
+          "description": "Its own home, shaped as places.json's `home`; the world's home if left out."
+        },
+        "persona": {"type": "string", "description": "Its persona file in the pack (persona.md for the first agent if left out)."},
+        "temperament": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["baseline"],
+          "properties": {
+            "baseline": {
+              "type": "object",
+              "propertyNames": {"enum": ["joy", "sadness", "anger", "fear", "trust", "disgust", "surprise", "anticipation"]},
+              "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 100}
+            }
+          },
+          "description": "Where its feelings rest, over the engine's baselines: {\"baseline\": {emotion: 0-100}}."
+        },
+        "role": {"anyOf": [{"const": ""}, {"$ref": "#/$defs/key"}], "description": "What it does in this world, a word in lower case (guide pages may be for a role)."},
+        "knows": {"type": "array", "items": {"type": "string"}, "description": "The other agents of this world it already knows, by key."},
+        "was": {"type": "string", "description": "The character it was, by name, if it was one."},
+        "items": {"type": "array", "items": {"$ref": "items.schema.json#/$defs/belonging"}, "description": "Its own starting belongings (the world's, in items.json, if left out)."},
+        "stamina": {"type": "integer", "minimum": 1, "description": "How many tokens a full bar of its tiring stat holds."}
+      }
+    }
+  }
+}

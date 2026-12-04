@@ -1,0 +1,15 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 503,
+ "body": {
+  "error": {
+   "message": "The engine is currently overloaded, please try again later.",
+   "type": "server_error",
+   "param": null,
+   "code": null
+  }
+ },
+ "expect": {
+  "error": true
+ }
+}

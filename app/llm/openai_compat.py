@@ -61,9 +61,9 @@ class OpenAICompatBackend:
             args = tc["function"].get("arguments") or "{}"
             try:
                 parsed = json.loads(args) if isinstance(args, str) else args
-            except json.JSONDecodeError:
+            except json.JSONDecodeError:              # cut off at max_tokens, or not JSON at all
                 parsed = {}
-            calls.append(ToolCall(tc.get("id", ""), tc["function"]["name"], parsed))
+            calls.append(ToolCall(tc.get("id", ""), tc["function"]["name"], parsed if isinstance(parsed, dict) else {}))
         u = data.get("usage") or {}
         return LLMResponse(
             text=(msg.get("content") or "").strip(),

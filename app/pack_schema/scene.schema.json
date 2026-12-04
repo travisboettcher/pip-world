@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's scene.json",
+  "description": "What a scene is drawn from: the words a character's look is chosen from, scene props and textures, settings and the words that suggest them (docs/DESIGN-world-view.md).",
+  "type": "object",
+  "properties": {
+    "look": {"type": "object", "additionalProperties": {"$ref": "#/$defs/words"}},
+    "look_hints": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"}}},
+    "props": {"type": "object", "additionalProperties": {"$ref": "#/$defs/words"}},
+    "scene": {"type": "object", "additionalProperties": {"$ref": "#/$defs/words"}},
+    "scene_props_max": {"type": "integer", "minimum": 0},
+    "setting_words": {"type": "object", "additionalProperties": {"$ref": "#/$defs/words"}},
+    "kind_setting": {"type": "object", "additionalProperties": {"type": "string"}},
+    "match_walls": {"$ref": "#/$defs/words"},
+    "match_roofs": {"$ref": "#/$defs/words"},
+    "default_setting": {"type": "string"},
+    "coastal_words": {"$ref": "#/$defs/words"}
+  },
+  "$defs": {
+    "words": {"type": "array", "items": {"type": "string"}}
+  }
+}

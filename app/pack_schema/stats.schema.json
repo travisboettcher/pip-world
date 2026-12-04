@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's stats.json",
+  "description": "The needs the world declares (app/stats.py, docs/DESIGN-stamina.md): each stat by name, 0 to 1, with where it starts, how it changes an hour, when it alerts, which way is good, and what restores it.",
+  "type": "object",
+  "propertyNames": {"pattern": "^[a-z_]+$"},
+  "additionalProperties": {
+    "type": "object",
+    "required": ["start", "per_hour", "good"],
+    "properties": {
+      "label": {"type": "string"},
+      "start": {"$ref": "#/$defs/level"},
+      "per_hour": {"type": "number"},
+      "asleep_factor": {"type": "number", "minimum": 0},
+      "asleep_per_hour": {"type": "number"},
+      "resting_per_hour": {"type": "number"},
+      "working_per_hour": {"type": "number"},
+      "away_per_hour": {"type": "number"},
+      "asleep_away_per_hour": {"type": "number"},
+      "alert": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {"above": {"$ref": "#/$defs/level"}, "below": {"$ref": "#/$defs/level"}}
+      },
+      "low_at": {"$ref": "#/$defs/level"},
+      "good": {"enum": ["low", "high"]},
+      "restored_by": {"type": "array", "items": {"enum": ["eat", "rest", "sleep"]}},
+      "plain_meal": {"$ref": "#/$defs/level"},
+      "ceiling": {"$ref": "#/$defs/level"},
+      "floor": {"$ref": "#/$defs/level"},
+      "tires": {"type": "boolean", "description": "Calls to the model tire the agent on this stat."},
+      "tired_below": {"$ref": "#/$defs/level"},
+      "stamina": {"type": "integer", "minimum": 1},
+      "alert_feelings": {
+        "type": "object",
+        "propertyNames": {"enum": ["joy", "sadness", "anger", "fear", "trust", "disgust", "surprise", "anticipation"]},
+        "additionalProperties": {"type": "number"}
+      },
+      "scale": {"type": "string", "description": "What the ends mean, for the prompts (\"0=exhausted\")."},
+      "at_zero": {"enum": ["knocked_out", "weak"], "description": "What happens when it runs out on its bad side."},
+      "out_hours": {"type": "number", "minimum": 0},
+      "recovers_to": {"$ref": "#/$defs/level"}
+    }
+  },
+  "$defs": {
+    "level": {"type": "number", "minimum": 0, "maximum": 1}
+  }
+}

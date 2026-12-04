@@ -1,0 +1,8 @@
+{
+ "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body_text": "<html><body>502 Bad Gateway</body></html>",
+ "expect": {
+  "error": true
+ }
+}

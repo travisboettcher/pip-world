@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's tone.json",
+  "description": "How far the world's happenings may go (app/tone.py): the words they never use, the words that are too big, how long their text is, and how big each size of happening may be. The engine's floor applies under any pack.",
+  "type": "object",
+  "properties": {
+    "deny": {"type": "array", "items": {"type": "string"}},
+    "big_words": {"type": "array", "items": {"type": "string"}, "description": "Regular expressions."},
+    "text": {
+      "type": "object",
+      "properties": {"min": {"type": "integer", "minimum": 0}, "max": {"type": "integer", "minimum": 1}, "title_max": {"type": "integer", "minimum": 1}}
+    },
+    "sizes": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {"type": "object", "propertyNames": {"enum": ["minor", "medium", "major"]}},
+          {"type": "array", "items": {"type": "number"}}
+        ]
+      }
+    }
+  }
+}

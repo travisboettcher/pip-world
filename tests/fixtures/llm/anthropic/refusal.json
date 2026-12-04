@@ -1,0 +1,27 @@
+{
+ "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body": {
+  "id": "msg_01ContractTest",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-model",
+  "content": [],
+  "stop_reason": "refusal",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 412,
+   "output_tokens": 2,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0
+  }
+ },
+ "expect": {
+  "text": "",
+  "tool_calls": [],
+  "usage": [
+   412,
+   2
+  ]
+ }
+}

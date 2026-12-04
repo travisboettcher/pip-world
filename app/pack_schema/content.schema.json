@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's content.json",
+  "description": "What made things can notice and do in this world (`sensors`, `helpers`), and the world's other content tables, read by the engine and its modules. app/creations.py checks `sensors` and `helpers` when the pack loads; one that only words one of the engine's own anew may leave out what it watches or does.",
+  "type": "object",
+  "properties": {
+    "sensors": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["help"],
+        "properties": {
+          "help": {"$ref": "#/$defs/help"},
+          "watches": {"$ref": "#/$defs/watch"}
+        }
+      }
+    },
+    "helpers": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["help"],
+        "properties": {
+          "help": {"$ref": "#/$defs/help"},
+          "does": {"type": "string", "pattern": "^request:([a-z][a-z0-9-]*):([a-z_]+)$|^affect:([a-z_]+):(-?\\d+(?:\\.\\d+)?)$", "description": "request:<module>:<what> or affect:<stat>:<amount>"},
+          "when": {"$ref": "#/$defs/watch"},
+          "every": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "How often it helps, in minutes."}
+        }
+      }
+    },
+    "world_effects": {"type": "object"},
+    "abilities": {"type": "object"},
+    "crafting": {"type": "object"},
+    "happening_firsts": {"type": "object"},
+    "module_firsts": {"type": "object"}
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "help": {"type": "string", "pattern": "\\S", "description": "A line for the narrator."},
+    "watch": {"type": "string", "pattern": "^(ready|next):([a-z][a-z0-9-]*)$|^low:([a-z_]+)$", "description": "ready:<module>, next:<module> or low:<stat>"}
+  }
+}

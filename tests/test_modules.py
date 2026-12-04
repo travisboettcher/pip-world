@@ -169,6 +169,16 @@ async def test_a_child_that_misbehaves_is_described(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_only_a_hook_is_run_as_the_runner_service_would(monkeypatch):
+    """The in-process runner refuses what runner_service refuses (tests/runner_contract.py): a module's other functions aren't calls."""
+    monkeypatch.setattr(S, "spawn_args", lambda: pytest.fail("nothing is started for a call that isn't a hook"))
+    src = "def helper(ctx):\n    return {}\n"
+    assert await S.run(src, "helper", {}) == {"ok": False, "error": "'helper' isn't a hook (a hook's name starts with on_)"}
+    assert await S.run(src, None, {}) == {"ok": False, "error": "None isn't a hook (a hook's name starts with on_)"}
+    assert await S.run(src, "xon_tick", {}) == {"ok": False, "error": "'xon_tick' isn't a hook (a hook's name starts with on_)"}
+
+
+@pytest.mark.asyncio
 async def test_the_runner_service_runs_hooks_over_http_and_a_unix_socket(tmp_path):
     from http.server import ThreadingHTTPServer
     from app.runner_service import Handler

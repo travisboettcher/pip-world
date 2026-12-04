@@ -101,6 +101,10 @@ worlds/<world>/
   modules/          the pack's own modules (rules, things, parts, places, features), like app/module_library/ today
 ```
 
+The engine publishes a JSON Schema for each of these JSON files (`app/pack_schema/`, beside the loader they document, naming no
+world): `scripts/check_world_packs.py` checks a pack against them before it runs, and `tests/test_pack_schema.py` keeps them and the
+engine's own load-time checks in agreement.
+
 `world.json` lists what it includes: `"modules": ["std:garden", "std:market", "std:letters", "pip:workshop-layout", ...]`. `std:` is the
 engine's **standard library**: feature modules written once and shareable between worlds (a garden is a garden), configured with
 `params` (what grows, how fast). A pack's own modules live in `modules/`. Both are shipped modules (author `library`): live on a clean

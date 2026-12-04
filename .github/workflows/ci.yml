@@ -118,3 +118,35 @@ jobs:
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2
           image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress pip-world:ci
+
+  api-contract:
+    # The API's schema (tests/fixtures/openapi.json; the test suite fails when it and the app disagree) is linted, and on a pull request
+    # checked for breaking changes against the base branch's snapshot: a consumer (the dashboard's JS, pipchat) must not lose a path,
+    # a method or a parameter unreviewed. Regenerate the snapshot with scripts/update_openapi_snapshot.py.
+    runs-on: ubuntu-latest
+    env:
+      SPECTRAL_VERSION: 6.17.1
+      OASDIFF_VERSION: 1.37.0
+      OASDIFF_SHA256: eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Spectral lint
+        run: npx --yes "@stoplight/spectral-cli@${SPECTRAL_VERSION}" lint tests/fixtures/openapi.json --ruleset .spectral.yaml --fail-severity error
+      - name: oasdiff breaking (against the base branch)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          if ! git show FETCH_HEAD:tests/fixtures/openapi.json > "$RUNNER_TEMP/base-openapi.json"; then
+            echo "::notice::the base branch has no OpenAPI snapshot yet; nothing to compare"
+            exit 0
+          fi
+          curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+          "$RUNNER_TEMP/oasdiff" breaking "$RUNNER_TEMP/base-openapi.json" tests/fixtures/openapi.json --fail-on ERR

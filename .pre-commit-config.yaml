@@ -27,3 +27,11 @@ repos:
           - globals@17.15.0
           - "@html-eslint/eslint-plugin@0.69.0"
           - "@html-eslint/parser@0.69.0"
+
+      - id: world-pack-schemas          # worlds/*: each pack file against the engine's schemas (app/pack_schema/; tests/test_pack_schema.py)
+        name: world packs match the engine's JSON schemas
+        entry: python scripts/check_world_packs.py
+        language: python
+        additional_dependencies: ["jsonschema==4.26.0"]
+        files: ^(worlds/[^/]+/[a-z]+\.json|app/pack_schema/.+\.schema\.json|scripts/check_world_packs\.py)$
+        pass_filenames: false

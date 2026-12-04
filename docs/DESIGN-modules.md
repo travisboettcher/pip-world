@@ -271,6 +271,8 @@ failed calls in a row disable it, and its author is told why.
 - `app/sandbox.py` (the checks and the limited subprocess), `app/runner_service.py` (the runner, on a socket or a port), `app/modules.py`
   (manifests, the runner clients, `context`, the referee's `plan` and `apply`, `call`, `step`, `perception`, `act`, the lifecycle and the
   dry run), tables `modules` and `module_calls` (the newest 200 calls per module).
+- The protocol between the engine's runner clients and `runner_service.py` is pinned by `tests/runner_contract.py`: `LocalRunner` and the
+  real service on a temp Unix socket pass the same suite (`tests/test_runner.py`), so a change one side doesn't share fails there, named.
 - Kinds `thing` and `rule`; reads `time`, `weather`, `pip`, `subject`, `items`, `facts`; proposals `state`, `publish`, `perceive`, `log`,
   `schedule`, `offer`, `consume`, `runtime`, `wake` and `reply`. `show`, `transfer`, `affect`, `ask_gm` and `places` come with later steps.
 - A call's proposals are checked together and applied together, or not at all. Code that fails three times in a row (not counting the

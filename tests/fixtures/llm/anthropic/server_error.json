@@ -1,0 +1,15 @@
+{
+ "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 500,
+ "body": {
+  "type": "error",
+  "error": {
+   "type": "api_error",
+   "message": "Internal server error"
+  },
+  "request_id": "req_01ContractTest"
+ },
+ "expect": {
+  "error": true
+ }
+}
