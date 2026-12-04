@@ -82,9 +82,16 @@ def test_the_public_report_leaves_out_each_agent(tmp_path):
     assert "agents" in r                                         # the owner's report is untouched
 
 
-def test_a_report_that_cannot_be_made_says_unknown_but_up():
+def test_a_report_that_cannot_be_made_says_unknown_but_up(caplog):
     broken = SimpleNamespace(agents=None)
     assert health.safe_report(broken, now=0, grace=GRACE) == {"ok": True, "status": "unknown"}
+    assert [r.levelname for r in caplog.records] == ["ERROR"]             # a real failure is worth its traceback
+
+
+def test_before_the_world_is_built_it_is_starting_and_quiet(caplog):
+    """The container's healthcheck asks every 2 s while the app starts: that is expected, not an error to log each time."""
+    assert health.safe_report(None, now=0, grace=GRACE) == {"ok": True, "status": "starting"}
+    assert caplog.records == []
 
 
 def test_the_grace_comes_from_the_environment(monkeypatch):

@@ -28,7 +28,10 @@ def report(world, now: float, grace: float) -> dict:
 
 
 def safe_report(world, now: float, grace: float) -> dict:
-    """The report, or, if it can't be made (the world not built yet, its file unreadable), "unknown": still up, still a 200."""
+    """The report; "starting" while the world is still being built (expected, so not logged); or, if it can't be made (its file
+    unreadable), "unknown". Still up, still a 200 either way."""
+    if world is None:
+        return {"ok": True, "status": "starting"}
     try:
         return report(world, now, grace)
     except Exception:

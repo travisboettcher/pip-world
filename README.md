@@ -109,8 +109,8 @@ whether the world is still *thinking*:
 - `next_tick_due`: when the agent's next tick is due by its pacing, put off by whatever holds its heartbeat back, named in `waiting_for`:
   `timer` (just the heartbeat), `asleep` (until it wakes), `resting`, `busy` (a walk or a session), `waiting`; or `null` with
   `talking` (in a talk scene) or `on_demand` (`PACING=manual`).
-- `status`: `"overdue"` once any agent's tick is more than `TICK_OVERDUE_SECONDS` later than due, else `"ok"`; `"unknown"` (and no other
-  fields) if the report itself failed. An overdue tick never makes `/healthz` fail: a restart wouldn't make the agent think, so a monitor
+- `status`: `"overdue"` once any agent's tick is more than `TICK_OVERDUE_SECONDS` later than due, else `"ok"`; `"starting"` (and no other
+  fields) while the world is still being built at startup; `"unknown"` (and no other fields) if the report itself failed. An overdue tick never makes `/healthz` fail: a restart wouldn't make the agent think, so a monitor
   reads the body instead (an Uptime Kuma JSON-query monitor on `status` == `ok`).
 
 On a public host (`PUBLIC_HOSTS`) the same report comes without `agents`.
