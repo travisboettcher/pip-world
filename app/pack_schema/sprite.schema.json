@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's sprite.json",
+  "description": "The agent's own pixel frames, in order: 0-1 standing, 2-5 walking, 6 asleep, 7-8 working (two beats), 9 sitting. Each frame is 4 to 32 rows of up to 32 letters, each letter a colour of the palette (`.` is nothing). app/world_pack.py checks the same when the pack loads, and what a schema can't: every letter in the palette, no frame empty, every frame the same size.",
+  "type": "object",
+  "required": ["palette", "frames"],
+  "properties": {
+    "palette": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": {"pattern": "^[^.\\s]$"},
+      "additionalProperties": {"type": "string", "pattern": "^\\s*#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\s*$"}
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {"type": "array", "minItems": 4, "maxItems": 32, "items": {"type": "string", "maxLength": 32}}
+    }
+  }
+}

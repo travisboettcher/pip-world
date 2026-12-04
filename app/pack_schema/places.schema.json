@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A world pack's places.json",
+  "description": "The world's home, the places the agent knows at the start, the kinds of place and the words places are made of (docs/DESIGN-places.md). A world may add keys of its own for its modules.",
+  "type": "object",
+  "properties": {
+    "home": {"$ref": "#/$defs/place"},
+    "start": {"type": "array", "items": {"$ref": "#/$defs/place"}},
+    "kinds": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"type": "object", "required": ["help"], "properties": {"help": {"type": "string"}, "words": {"type": "array", "items": {"type": "string"}}}}
+    },
+    "fallback_kind": {"type": "string"},
+    "shop_default_hours": {"$ref": "#/$defs/hours"},
+    "opens": {"$ref": "#/$defs/hours"},
+    "closes": {"$ref": "#/$defs/hours"},
+    "words": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
+  },
+  "$defs": {
+    "place": {
+      "type": "object",
+      "required": ["key", "description"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
+        "description": {"type": "string"},
+        "called": {"type": "string"},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "about": {"type": "string"},
+        "offers": {"type": "array", "items": {"type": "string"}},
+        "walk": {"type": "integer", "minimum": 0},
+        "daylight_only": {"type": "boolean"},
+        "verbs": {"type": "object"}
+      }
+    },
+    "hours": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 24}}
+  }
+}

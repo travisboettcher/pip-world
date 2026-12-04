@@ -274,4 +274,6 @@ crafting's abilities (what a stage of work exercises) and what the first happeni
 - [ ] `bible.md` and `guide/*.md`
 - [ ] How the agent looks: `sprite.json`, or a `look` in `world.json`
 - [ ] Optionally `web/`: a page of its own (otherwise the engine's plain page)
+- [ ] `scripts/check_world_packs.py worlds/<world>`: every JSON file matches the engine's schemas (`app/pack_schema/`), each problem
+      named by file and field
 - [ ] Run a day: the scene draws, the journal fills, nothing in the log says "refused" or "failed"
