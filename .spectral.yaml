@@ -1,0 +1,3 @@
+# Spectral's ruleset for the API's OpenAPI snapshot (tests/fixtures/openapi.json), run by CI's api-contract job. Errors fail the job;
+# warnings (missing tags, contact, servers...) are reported only.
+extends: ["spectral:oas"]
