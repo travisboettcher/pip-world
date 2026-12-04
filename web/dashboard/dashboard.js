@@ -155,7 +155,7 @@ function connect() {
   ctx.who(state.identity);
   ctx.kinds = state.item_kinds;
   ctx.state = state;
-  try { ctx.agents = (await api('/agents')).agents; } catch { ctx.agents = []; }
+  try { ctx.agents = ctx.public ? [] : (await api('/agents')).agents; } catch { ctx.agents = []; }   // the others' names aren't public
   ctx.config = await packConfig();
   if (ctx.config.theme) document.head.append(h('link', { rel: 'stylesheet', href: `pack/${ctx.config.theme}` }));   // the pack's look
   document.title = ctx.name;
