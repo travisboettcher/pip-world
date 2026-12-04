@@ -6,5 +6,5 @@ pre-commit>=4.7
 mypy>=2.4
 pip-audit>=2.10
 mutmut>=3.8
-pyyaml>=6
+pyyaml>=6.0.4
 jsonschema>=4.18
