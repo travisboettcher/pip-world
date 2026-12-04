@@ -19,6 +19,7 @@ from . import dashboard
 from . import emotions as emo
 from . import invented_places as invented
 from . import happenings
+from . import health
 from . import modules
 from . import places
 from . import stakes
@@ -191,8 +192,10 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.get("/healthz")
-    def healthz():
-        return {"ok": True}
+    def healthz(request: Request):
+        """Up (`ok`, a 200 whenever the process answers), and thinking: `status` is "overdue" once a tick is late (app/health.py)."""
+        r = health.safe_report(getattr(app.state, "world", None), time.time(), settings.tick_overdue_seconds)
+        return health.public(r) if request.state.public else r
 
     @app.get("/state")
     def get_state(request: Request):

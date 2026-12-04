@@ -25,7 +25,8 @@ are the full, owner dashboard, unchanged. One process serves both, so a deployme
 | Mind | yes, except people | self-portrait, beliefs, days, night-pass decisions, capabilities. The `people` list is dropped |
 
 ## Endpoints
-Public: `/ui/*`, `/` (redirect), `/mode`, `/healthz`, `/state` (trimmed), `/events` (filtered), `/stream` (filtered), `/notes`, `/items`,
+Public: `/ui/*`, `/` (redirect), `/mode`, `/healthz` (whether the world is ticking and when it last did, not each agent's
+`agents` line: README "Health"), `/state` (trimmed), `/events` (filtered), `/stream` (filtered), `/notes`, `/items`,
 `/emotions`, `/standing` (what modules show the agent; it was `/garden` before 0.35.0), `/published` (what live modules publish; it
 replaced `/projects` in 0.48.0), `/abilities`, `/creations`, `/works` (+ `/works/{id}`, `.svg`, `.png`), `/map`, `/places`, `/memory` (no
 `people`). `/state` carries the agent's `session` (what it is busy with) in both views.

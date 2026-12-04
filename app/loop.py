@@ -190,7 +190,9 @@ class Agent:
         invented.backfill_stock(state)
         self.ctx = ToolContext(state, settings, gm=self.gm, rng=self.rng, library=self.library, outreach=self.outreach,
                                vision=bool(getattr(self.backend, "vision", False)), runner=self.runner)
-        self.last_tick = 0.0
+        self.started = time.time()
+        self.last_tick = 0.0                                 # when the last tick began
+        self.last_tick_done = 0.0                            # ...and when the last one finished (/healthz)
         self._wake = asyncio.Event()
         self.talking = asyncio.Lock()                        # held for a turn, or while another agent talks with this one
         self._force = False
@@ -231,23 +233,44 @@ class Agent:
         self._urgent = self._urgent or urgent
         self._wake.set()
 
+    def holds(self) -> list[tuple[str, float | None]]:
+        """What holds the heartbeat back now, each with when it lets go (None: not until it is over). Events still wake the agent."""
+        out: list[tuple[str, float | None]] = []
+        if sess := self.state.session():                          # working: no heartbeat until the session ends
+            out.append(("busy", sess["ends_at"]))
+        if sleepmod.asleep(self.state):                           # asleep: nothing until morning
+            out.append(("asleep", float(self.state.meta("sleep_until") or 0)))
+        activity = self.state.agent()["activity"]
+        if (until := self.state.meta("rest_until")) and activity == "resting":                    # resting: sleep through
+            out.append(("resting", float(until)))
+        if (wait := self.state.meta("wait_until")) and activity == self.state.meta("wait_label"):  # waiting: left to it
+            out.append(("waiting", float(wait)))
+        if self.world.talking_with(self):                         # talking: no heartbeat until the talk is over
+            out.append(("talking", None))
+        return out
+
+    def next_due(self) -> tuple[float | None, str]:
+        """When the next timer tick is due and why then ("timer", or what holds it back), or None when no timer wakes the agent (an
+        on-demand pacing, a talk). Before its first tick one is due as the agent starts. /healthz judges a late tick by this."""
+        due = self.pacing.due(self.last_tick)
+        if due is None:
+            return None, "on_demand"
+        due, why = max(due, self.started), "timer"
+        for what, until in self.holds():
+            if until is None:
+                return None, what
+            if until > due:
+                due, why = until, what
+        return due, why
+
     async def _sleep(self) -> str:
         """Block until the policy says it's time. Returns the wake reason."""
         while True:
-            delay = self.pacing.next_delay(time.time(), self.last_tick)
-            sess = self.state.session()
-            if delay is not None and sess:  # working: no heartbeat until the session ends (events still wake)
-                delay = max(delay, sess["ends_at"] - time.time())
-            if delay is not None and sleepmod.asleep(self.state):  # asleep: nothing until morning
-                delay = max(delay, float(self.state.meta("sleep_until") or 0) - time.time())
-            until = self.state.meta("rest_until")
-            if delay is not None and until and self.state.agent()["activity"] == "resting":  # resting: sleep through (events still wake)
-                delay = max(delay, float(until) - time.time())
-            wait = self.state.meta("wait_until")
-            if delay is not None and wait and self.state.agent()["activity"] == self.state.meta("wait_label"):  # waiting: left to it (events still wake)
-                delay = max(delay, float(wait) - time.time())
-            if delay is not None and self.world.talking_with(self):  # talking: no heartbeat until the talk is over (events still wake)
-                delay = None
+            now = time.time()
+            delay = self.pacing.next_delay(now, self.last_tick)
+            if delay is not None:
+                lets_go = [until for _, until in self.holds()]
+                delay = None if None in lets_go else max([delay, *(until - now for until in lets_go)])
             if self._wake.is_set():
                 self._wake.clear()
                 if self._force:
@@ -387,7 +410,10 @@ class Agent:
         """One wake, as this agent (never while another agent's talk has it)."""
         async with self.talking:
             with self.acting():
-                await self._wake_once(reason)
+                try:
+                    await self._wake_once(reason)
+                finally:
+                    self.last_tick_done = time.time()
 
     async def _wake_once(self, reason: str) -> None:
         """One wake. A visitor message the agent read but never answered gets one more look (see _second_chance)."""

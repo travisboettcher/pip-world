@@ -21,6 +21,8 @@ fixed hour whether or not Pip was ever "asleep". This adds a day/night rhythm an
 - **No ticks while asleep.** The heartbeat sleeps until wake time, which also saves roughly a third of the token
   spend. Alerts, ripe crops, creations and the neighbor's letters do **not** wake Pip; they are there in the
   morning. A visitor's message or gift, or `POST /tick`, wakes it early (it's told so, and can go back to bed).
+  `/healthz` knows this: asleep, the next tick is due at `sleep_until` (`waiting_for: "asleep"`), so a night is not "overdue"; not
+  waking by then is (README "Health").
 - **Reflection happens in sleep.** When Pip falls asleep, the day's reflection runs (once per sleep) and its
   results are what Pip wakes up with. `REFLECT_HOUR` remains only as a fallback when Pip hasn't slept for over a
   day or sleep is off.

@@ -707,3 +707,85 @@ def test_the_seed_packet_for_a_crop_is_the_agents_own_seed_first():
     assert seed_packet_for("tomatoes", [seedling])["name"] == "tomato seeds"                     # else the world's starting seed
     nameless = {"name": "mystery seeds", "kind": "seed", "description": "", "attrs": {}}
     assert seed_packet_for("None", [nameless]) is None                                         # a seed naming no crop is no food's
+
+
+# --- when the next tick is due (what /healthz judges "overdue" by) ---------------------------------------------------------
+def test_pacing_says_when_its_next_wake_is_due(tmp_path):
+    s = Settings(heartbeat_seconds=100, tick_seconds=50)
+    assert HeartbeatEvents(s).due(950) == 1050 and FixedTick(s).due(980) == 1030
+    assert Manual(s).due(950) is None
+
+
+def test_the_next_tick_is_due_a_heartbeat_after_the_last(tmp_path):
+    s, st, _, agent = make(tmp_path, heartbeat_seconds=300)
+    agent.last_tick = agent.started + 10
+    assert agent.next_due() == (agent.started + 310, "timer")
+
+
+def test_before_its_first_tick_one_is_due_at_once(tmp_path):
+    s, st, _, agent = make(tmp_path, heartbeat_seconds=300)
+    assert agent.last_tick == 0 and agent.next_due() == (agent.started, "timer")
+
+
+def test_a_manual_agent_has_no_tick_due(tmp_path):
+    s, st, _, agent = make(tmp_path, pacing="manual")
+    agent.last_tick = time.time()
+    assert agent.next_due() == (None, "on_demand")
+
+
+@pytest.mark.parametrize("why", ["asleep", "resting", "busy", "waiting"])
+def test_what_holds_the_heartbeat_back_puts_the_next_tick_off(tmp_path, why):
+    s, st, _, agent = make(tmp_path, heartbeat_seconds=300)
+    agent.last_tick = now = time.time()
+    later = now + 3 * 3600
+    if why == "asleep":
+        st.update_agent(activity="sleeping")
+        st.set_meta(sleep_until=later)
+    elif why == "resting":
+        st.update_agent(activity="resting")
+        st.set_meta(rest_until=str(later))
+    elif why == "busy":
+        st.start_session(0, 0, 180, later, kind="walk")
+    else:
+        st.update_agent(activity="watching")
+        st.set_meta(wait_until=str(later), wait_label="watching")
+    assert agent.next_due() == (later, why)
+    st.end_session()
+    st.update_agent(activity="idle")                              # nothing holds it any more: the heartbeat again
+    assert agent.next_due() == (now + 300, "timer")
+
+
+def test_a_hold_that_ends_before_the_heartbeat_changes_nothing(tmp_path):
+    s, st, _, agent = make(tmp_path, heartbeat_seconds=300)
+    agent.last_tick = now = time.time()
+    st.update_agent(activity="sleeping")
+    st.set_meta(sleep_until=now + 60)
+    assert agent.next_due() == (now + 300, "timer")
+
+
+def test_in_a_talk_no_tick_is_due(tmp_path, monkeypatch):
+    s, st, _, agent = make(tmp_path)
+    agent.last_tick = time.time()
+    monkeypatch.setattr(agent.world, "talking_with", lambda a: object())
+    assert agent.next_due() == (None, "talking")
+
+
+@pytest.mark.asyncio
+async def test_a_tick_records_when_it_finished(tmp_path):
+    s, st, backend, agent = make(tmp_path, [LLMResponse("hm", [], Usage(1, 1))])
+    assert agent.last_tick_done == 0
+    before = time.time()
+    await agent.tick("test")
+    assert before <= agent.last_tick <= agent.last_tick_done <= time.time()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_tick_still_records_when_it_finished(tmp_path, monkeypatch):
+    s, st, backend, agent = make(tmp_path)
+
+    async def broken(reason):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(agent, "_tick", broken)
+    with pytest.raises(RuntimeError):
+        await agent.tick("test")
+    assert agent.last_tick_done > 0
