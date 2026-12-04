@@ -1,4 +1,9 @@
 """The world manual (the guide) is engine-owned and built from what is enabled; the character is a separate, optional file (DESIGN-extract.md)."""
+import dataclasses
+import json
+import os
+import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -8,6 +13,10 @@ from app import modules as M
 from app import world_pack as W
 from app import tools as T
 from app.config import Settings
+from app.llm.base import LLMResponse, Usage
+from app.loop import Agent
+from app.pacing import get_policy
+from app.state import State
 from tests.test_projects import make
 
 HERE = Path(__file__).resolve()
@@ -251,3 +260,76 @@ def test_the_guidelines_say_only_what_is_in_your_belongings_is_yours():
     text = norm(render())
     assert "not yours until it is in your belongings" in text and "check your belongings before you cross off" in text
     assert "not yours until it is in your belongings" not in norm(render(Settings(tools=ALL, neighbor=False)))
+
+
+# --- what it costs: the prompt budget (docs/AUDIT-test-lattice.md, Performance at Gate 0) ---------------------------------------------
+# Every turn sends the system prompt (persona + guide) and the tool definitions, so their size is what each turn costs before a word of
+# the world is said. Measured for each shipped world's agents on the shipped settings, in a first turn at home: the largest of the world's
+# agents, in characters (about four to a token), with some 15% of headroom over what was measured when the budget was set. A feature that
+# pushes a world past it should make room elsewhere, or raise the budget here on purpose and say why in the commit.
+WORLDS = Path(__file__).resolve().parent.parent / "worlds"
+PROMPT_BUDGET = {                                       # measured 2026-12-04: pip 14,259 / 15,177; ashfall 12,806 / 14,677
+    "pip": {"system": 16_400, "tools": 17_500},
+    "ashfall": {"system": 14_800, "tools": 16_900},
+}
+
+
+class FirstTurn:
+    """A fake model that keeps the size of what the first turn sends it, and says nothing."""
+    name, vision = "first-turn", True
+
+    def __init__(self):
+        self.sent = None
+
+    async def complete(self, system, messages, tools, max_tokens):
+        if self.sent is None:
+            self.sent = {"system": len(system),
+                         "tools": sum(len(f"{t.name}: {t.description} {json.dumps(t.parameters)}") for t in tools)}
+        return LLMResponse(text="...", usage=Usage(1, 1))
+
+
+async def in_process(source: str, hook: str, ctx: dict) -> dict:
+    """The sandbox's answer without its subprocess (the shipped modules only, so nothing to guard against): a world's modules install in
+    well under a second instead of twenty."""
+    ns: dict = {"__name__": "module"}
+    exec(compile(source, "<module>", "exec"), ns)
+    fn = ns.get(hook)
+    if not callable(fn):
+        return {"ok": True, "missing": True}
+    return {"ok": True, "result": json.loads(json.dumps(fn(json.loads(json.dumps(ctx))) or {}))}
+
+
+async def first_turn(tmp_path, monkeypatch, world: Path, key: str) -> dict:
+    from app import sandbox
+    monkeypatch.setattr(sandbox, "run", in_process)
+    with monkeypatch.context() as m:                     # the shipped settings, whatever this shell's environment says
+        m.setattr(os, "environ", {})
+        shipped = Settings.from_env()
+    s = dataclasses.replace(shipped, world_pack=str(world), agent_key=key, db_path=str(tmp_path / f"{key}.db"),
+                            world_db_path=str(tmp_path / "world.db"), persona_path="/nonexistent", pacing="manual", min_tick_interval=0,
+                            module_runner="local")
+    clock = datetime(2026, 6, 10, 10).timestamp()       # mid-morning: awake, at home
+    monkeypatch.setattr(time, "time", lambda: clock)
+    W.set_active(W.load(s))
+    try:
+        model = FirstTurn()
+        agent = Agent(s, State(s), model, get_policy(s), gm_backend=FirstTurn())
+        agent.check_world()
+        await agent.resolve_world()
+        await agent._tick("timer")
+        return model.sent
+    finally:
+        W.set_active(W.load(Settings()))
+
+
+def test_every_shipped_world_has_a_prompt_budget():
+    assert sorted(d.name for d in WORLDS.iterdir() if (d / "world.json").is_file()) == sorted(PROMPT_BUDGET)
+
+
+@pytest.mark.parametrize("world", sorted(PROMPT_BUDGET))
+async def test_each_world_s_prompt_stays_within_its_budget(tmp_path, monkeypatch, world):
+    keys = [a["key"] for a in json.loads((WORLDS / world / "world.json").read_text())["agents"]]
+    sent = [await first_turn(tmp_path, monkeypatch, WORLDS / world, k) for k in keys]
+    biggest = {part: max(x[part] for x in sent) for part in ("system", "tools")}
+    assert min(biggest.values()) > 0                                                 # something was measured
+    assert all(biggest[part] <= PROMPT_BUDGET[world][part] for part in biggest), (world, biggest, PROMPT_BUDGET[world])
