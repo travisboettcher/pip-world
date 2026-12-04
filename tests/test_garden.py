@@ -9,7 +9,7 @@ from app import modules as M
 from app import tools as tools_mod
 from app.config import Settings
 from app.llm.base import ToolCall
-from tests.test_modules import NOW, live, modular, rule
+from tests.test_modules import live, modular
 
 
 def garden(st, **params):

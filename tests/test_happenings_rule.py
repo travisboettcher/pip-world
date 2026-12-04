@@ -6,7 +6,6 @@ import random
 import time
 from pathlib import Path
 
-import pytest
 
 SRC = Path(__file__).resolve().parent.parent / "app" / "module_library" / "happenings.py"
 

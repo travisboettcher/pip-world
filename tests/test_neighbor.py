@@ -5,7 +5,6 @@ import pytest
 from app import memory as mem
 from app import neighbors as nb
 from app.llm.base import LLMResponse, Usage
-from app.text import clip
 from tests.test_creations import build
 from tests.test_projects import FixedRng, call, make, report
 
@@ -901,7 +900,6 @@ async def test_the_agent_loop_tells_her_about_its_library(tmp_path):
 # --- residents: someone met at a place Pip was told about (DESIGN-invented-places.md, owner decision 5) -----------
 import random
 
-from app import places as P
 from tests.test_invented_places import DESIGN, TIP, SALT, TEAGUE
 
 HERE = ("Mr Teague is here (keeps the ironmonger's in Saltholm); talk with them in person using say with to: "

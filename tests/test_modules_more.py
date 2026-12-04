@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 
 from app import modules as M
-from tests.test_modules import BELLS, BELLS_MAN, NOW, clockwork, live, modular, rule
+from tests.test_modules import BELLS, BELLS_MAN, NOW, live, modular, rule
 from tests.test_world_view import clock
 
 

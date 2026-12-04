@@ -1,12 +1,11 @@
 import json
-import time
 from datetime import datetime
 
 import pytest
 
 from app import weather as W
 from app.config import Settings
-from tests.test_projects import call, make
+from tests.test_projects import make
 
 NOW = datetime(2026, 11, 1, 14, 0).timestamp()
 SETS = datetime(2026, 11, 1, 16, 52).timestamp()

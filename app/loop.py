@@ -41,7 +41,7 @@ from .pacing import PacingPolicy
 from .state import State, clean_sender, world_path
 from .text import clip, coins_text, span
 from .toolnames import canonical
-from .tools import SCOPES, ToolContext, enabled_tools, is_here, module_specs, module_tool, specs_for
+from .tools import ToolContext, enabled_tools, module_specs, module_tool, specs_for
 from . import stats as stats_mod
 from . import writing
 from . import leaving

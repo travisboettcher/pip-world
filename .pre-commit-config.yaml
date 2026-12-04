@@ -1,0 +1,29 @@
+# Gate 0 (docs/AUDIT-test-lattice.md): fast checks before a commit, each well inside 30 seconds on the whole repo.
+#   .venv/bin/pip install pre-commit && .venv/bin/pre-commit install     # once: runs on every `git commit`
+#   .venv/bin/pre-commit run --all-files                                 # by hand; CI's lint job runs the same
+# Lint only: there is no formatter here on purpose (the code keeps its own layout).
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check                  # config in ruff.toml
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks                    # secrets in what is staged for this commit; CI's `secrets` job scans the whole history
+
+  - repo: local
+    hooks:
+      - id: eslint                      # web/: JS (ESLint recommended) and HTML (@html-eslint, with its a11y rules); config in eslint.config.mjs
+        name: eslint (web/)
+        language: node
+        entry: eslint --max-warnings 0
+        files: ^web/.*\.(js|html)$
+        exclude: ^web/vendor/
+        additional_dependencies:
+          - eslint@10.16.0
+          - "@eslint/js@10.0.1"
+          - globals@17.15.0
+          - "@html-eslint/eslint-plugin@0.69.0"
+          - "@html-eslint/parser@0.69.0"

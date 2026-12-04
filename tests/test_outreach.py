@@ -1,4 +1,3 @@
-import time
 from datetime import datetime
 
 import pytest
@@ -7,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import tools as T
 from app.channels import FakeChannel
 from app.config import Settings
-from app.llm.base import LLMResponse, ToolCall, Usage
+from app.llm.base import LLMResponse, Usage
 from app.llm.fake import FakeBackend
 from app.main import create_app
 from app.outreach import Outreach

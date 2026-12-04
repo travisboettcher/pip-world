@@ -10,7 +10,6 @@ Pick the provider with `LIBRARY_PROVIDER` (`auto` tries Calibre, then a folder).
 """
 import logging
 import math
-import os
 import posixpath
 import random
 import re

@@ -158,7 +158,6 @@ def test_pip_knows_the_day_and_the_time():
 
 
 def test_the_prompt_carries_the_day(tmp_path):
-    from app.loop import clock_line
     s, st, gm, agent = make(tmp_path)
     p = agent._perception("timer", [])
     assert p.split("\n")[2].startswith("It is ") and p.split("\n")[2].endswith(("am.", "pm."))

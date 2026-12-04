@@ -12,7 +12,6 @@ from . import emotions as emo
 from . import sleep as sleepmod
 from . import stakes
 from .state import SECTIONS
-from .text import span
 from . import world_pack
 from . import stats as stats_mod
 

@@ -11,7 +11,7 @@ from app import library_calibre as calibre_provider
 from app import library_folder as folder_provider
 from app.config import Settings
 from tests.test_library import CH1, CH2, calibre, tiny_epub, tiny_pdf
-from tests.test_projects import FixedRng, make
+from tests.test_projects import make
 
 
 def opf_epub(path, title, author, description, chapters):

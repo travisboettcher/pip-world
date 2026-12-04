@@ -32,7 +32,7 @@ export const tide = (min) => 0.5 + 0.5 * Math.cos((min / 60 - 18) / 12.42 * Math
 // What modules show (docs/DESIGN-modules.md): the server has already placed each object on an anchor, so this only draws it: a picture
 // flat on a wall (facing the way the wall does), or standing up and facing the viewer on anything level. Kept by key, redrawn when it changes.
 export function moduleObjects(kit, art) {
-  const { THREE } = kit, shown = new Map(), motions = [];
+  const shown = new Map(), motions = [];
   kit.every((t) => motions.forEach(({ mesh, motion, base, phase }) => {
     if (motion === "bob") mesh.position.y = base + Math.sin(t * 2 + phase) * 0.04;
     else if (motion === "sway") mesh.rotation.z = Math.sin(t * 1.3 + phase) * 0.08;

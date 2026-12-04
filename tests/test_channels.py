@@ -1,7 +1,6 @@
 import pytest
 
 from app.channels import CHANNELS, ChannelStore, FakeChannel, build_channels
-from app.config import Settings
 from tests.channel_contract import ChannelContract
 from tests.test_projects import make
 

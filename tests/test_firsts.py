@@ -4,9 +4,9 @@ import pytest
 
 from app import firsts as F
 from app.config import Settings
-from app.llm.base import LLMResponse, ToolCall, Usage
+from app.llm.base import ToolCall
 from app.state import State
-from tests.test_projects import call, make, report
+from tests.test_projects import make, report
 
 
 def keys(st):

@@ -1,12 +1,11 @@
 import time
 from datetime import datetime
 
-import pytest
 
 from app import abilities as A
 from app import creations as cr
 from tests.test_creations import DAY, build, project
-from tests.test_projects import FixedRng, call, make, report
+from tests.test_projects import FixedRng, make
 
 RADIO = {"description": "a crystal set", "capabilities": [{"type": "provides", "ability": "news"},
                                                           {"type": "upkeep", "verb": "charge", "hours": 24}]}

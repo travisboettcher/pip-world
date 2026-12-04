@@ -1,6 +1,5 @@
 """State: decay, the event log, firsts, inbox, journal and belongings - the details a refactor could silently change."""
 import json
-import sqlite3
 import time
 
 import pytest

@@ -13,7 +13,7 @@ from app import places as P
 from app import tools as T
 from app import world_view as WV
 from app.llm.base import ToolCall
-from tests.test_projects import FixedRng, make
+from tests.test_projects import make
 
 NOW = time.mktime((2026, 3, 5, 12, 0, 0, 0, 0, -1))      # a Thursday, at noon
 TODAY, DAY, HOUR = "2026-03-05", 86400, 3600

@@ -7,7 +7,7 @@ import pytest
 from app import memory as mem
 from app import sleep as sl
 from app.config import Settings
-from tests.test_projects import FixedRng, call, make, report
+from tests.test_projects import call, make, report
 
 
 def at(hour, day=2):

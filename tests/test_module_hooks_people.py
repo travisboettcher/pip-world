@@ -1,6 +1,5 @@
 """The hooks phase 5b added (docs/DESIGN-world-packs.md, "Phase 5 in detail"): structured asks, and bringing characters into the world
 and asking a neighbour to write."""
-import time
 
 import pytest
 

@@ -744,7 +744,7 @@ def cmd_chat(pip: Pip, a) -> None:
 def build_parser() -> argparse.ArgumentParser:
     def common():  # fresh option objects per parser: set_defaults() mutates them in place
         cp = argparse.ArgumentParser(add_help=False)
-        cp.add_argument("--url", default=argparse.SUPPRESS, help=f"Pip's address (default $PIP_URL or http://localhost:8000)")
+        cp.add_argument("--url", default=argparse.SUPPRESS, help="Pip's address (default $PIP_URL or http://localhost:8000)")
         cp.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output")
         return cp
 

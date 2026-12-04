@@ -100,7 +100,6 @@ def test_an_exhausted_agent_can_only_do_small_things(tmp_path):
 @pytest.mark.asyncio
 async def test_a_talk_ends_when_the_next_to_speak_is_exhausted(tmp_path, restore):
     from app import talk
-    from tests.test_agent_talk import opens, says
     d = two(tmp_path)
     (d / "stats.json").write_text(json.dumps({"energy": {"label": "energy", "start": 0.9, "tires": True, "floor": 0.1, "good": "high"}}))
     os.makedirs(tmp_path / "data")
@@ -304,7 +303,6 @@ def others_say(a, b, text):
 async def test_an_exhausted_agent_who_pushes_on_dozes_off_where_it_is(tmp_path, restore):
     """Wren, exhausted from 15:34, went on taking turns (43 lines, 35 activities, 9 short rests) until her budget ran out at 16:40.
     Exhausted and awake, an agent dozes off where it is, without a call to the model: a nap by day, the night's sleep by night."""
-    from app import sleep as sl
     w = world_of_two(tmp_path)
     wren, _ = w.agents
     wren.state.update_agent(energy=0.1, location="ruins")                                     # away from home: it dozes where it is

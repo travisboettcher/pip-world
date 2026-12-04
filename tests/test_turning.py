@@ -4,7 +4,7 @@ import pytest
 
 from app import turning as T
 from app.memory import STAT_LABELS
-from tests.test_memory import eid, visit
+from tests.test_memory import visit
 from tests.test_projects import call, make, report
 
 TODAY = "2026-11-02"

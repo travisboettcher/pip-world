@@ -6,7 +6,6 @@ import time
 import pytest
 
 from app import modules as M
-from app import places
 from tests.test_modules import NOW, live, modular, rule
 from tests.test_projects import call
 

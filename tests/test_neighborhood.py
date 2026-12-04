@@ -7,7 +7,6 @@ import pytest
 from app import modules as M
 from app import neighbors as nb
 from app.llm.base import LLMResponse, Usage
-from app.text import clip
 from tests.test_neighbor import INVENTED, MENTION, SALTHOLM, neighbor
 from tests.test_projects import make, report
 

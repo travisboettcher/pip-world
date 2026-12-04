@@ -173,7 +173,7 @@ function connect() {
     const past = await api('/events?limit=300'); // newest first
     for (const e of past.reverse()) handleEvent(e, false);
     $('chat').scrollTop = $('chat').scrollHeight;
-  } catch (err) { setConn(false); }
+  } catch { setConn(false); }
   connect();
   setInterval(() => refreshState().catch(() => {}), 10_000);
   for (const k of hooks) if (k.refresh && k.every) setInterval(() => k.refresh().catch(() => {}), k.every);

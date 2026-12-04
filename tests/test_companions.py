@@ -1,10 +1,9 @@
-import time
 
 import pytest
 
 from app import companions as comp
 from tests.test_creations import build
-from tests.test_projects import FixedRng, call, make, report
+from tests.test_projects import FixedRng, call, make
 
 BIRD = {"name": "Wren", "description": "a tin bird", "quirks": ["one wing squeaks"], "capabilities": [
     {"type": "companion", "persona": "A cheeky tin bird who loves shiny things.", "chatter_minutes": 60},

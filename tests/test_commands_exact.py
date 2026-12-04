@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from app import commands
-from tests.test_projects import given, make
+from tests.test_projects import make
 
 
 def at(hour):

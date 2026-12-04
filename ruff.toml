@@ -1,0 +1,16 @@
+# Lint only (no `ruff format`: the code keeps its own layout). Run by pre-commit and CI's lint job.
+# A conservative start: pyflakes (unused imports and names, undefined names, f-strings without fields) and syntax errors. Rules left off
+# for now, and why (docs/AUDIT-test-lattice.md, Gate 0):
+#   E731 lambda-assignment, E741 ambiguous names, E402 late imports, E702 `;`: house style, used on purpose (many `noqa` already say so).
+#   B023 loop variable in a closure: the five hits call the closure inside the same iteration, so all are false positives.
+#   B904 raise-from in `except`, UP (pyupgrade), SIM, RUF: style; worth a pass later, not a gate today.
+target-version = "py312"
+extend-exclude = ["web/vendor", ".venv", "mutants"]
+
+[lint]
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Tests import fixtures that a parameter of the same name then shadows (F811), and call things for their effect while keeping a name for
+# readability (F841). Neither hides a bug there.
+"tests/**" = ["F811", "F841"]

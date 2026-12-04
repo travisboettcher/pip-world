@@ -1,6 +1,4 @@
 """Modules, step 2 (docs/DESIGN-modules.md, "Places and anchors"): what a module shows, where it goes, and how the referee checks it."""
-import json
-import time
 
 import pytest
 

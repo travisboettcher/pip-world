@@ -1,5 +1,4 @@
 """The shipped `happenings` rule (0.28.0): the dice, the slots, the nights and the choosing, as a module on the generic reads and `happen`."""
-import random
 import time
 
 import pytest

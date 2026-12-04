@@ -26,13 +26,13 @@ from . import search
 from . import wishes
 from . import emotions as emo
 from . import sleep as sleepmod
-from .toolnames import ALIASES, canonical
+from .toolnames import canonical
 from .config import Settings
 from .llm.base import ToolSpec
 from .memory import STOP_WORDS
 from . import calendar
 from .state import RESOLVABLE, SECTIONS, State, clamp
-from .text import clip, span
+from .text import clip
 from . import world as world_content
 from . import stats as stats_mod
 from .world import seed_packet_for
@@ -909,7 +909,7 @@ async def where_to(ctx: ToolContext, args: dict) -> ToolResult:
 async def send_postcard(ctx: ToolContext, args: dict) -> ToolResult:
     if not ctx.outreach:
         return ToolResult("you have no way to reach anyone outside right now", followup=True)
-    images, note = [], ""
+    images = []
     if args.get("drawing") not in (None, ""):
         try:
             w = ctx.state.work(int(args["drawing"]))

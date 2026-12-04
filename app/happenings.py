@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import emotions as emo
-from . import creations as cr
 from . import finds
 from . import modules
 from . import sleep as sleepmod
@@ -400,12 +399,11 @@ def _intent(w, tone, severity, i: dict, rng) -> Plan:
             raise ValueError(f"there is no stack of {i['item_kind']} big enough to lose some of (or {world_pack.active().agent.name} is too low for it)")
         return plan
     if kind == "request":                     # a change another module makes to itself, sized by the severity it is given (modules.py)
-        from . import modules
         if not isinstance(i.get("args", {}), dict):
             raise ValueError("`args` is an object")
         target = next((m for m in w.get("answers", {}).items() if m[0] == i.get("module")), None)
         if not target or i.get("what") not in target[1]:
-            raise ValueError(f"`module` is a live module and `what` something it answers: "
+            raise ValueError("`module` is a live module and `what` something it answers: "
                              + ("; ".join(f"{k}: {', '.join(v)}" for k, v in w.get("answers", {}).items()) or "no module answers anything"))
         return Plan([{"kind": "request", "module": i["module"], "what": i["what"], "args": i.get("args", {})}])
     if kind == "stat":

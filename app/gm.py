@@ -341,7 +341,7 @@ class GameMaster:
             f"{name} stays at {at or 'home'} and can't do more than they plausibly could"
             + ("" if can_give else f", and hands {self.agent.name} nothing: nothing changes hands today, so never describe giving, counting out, "
                f"tipping out or letting {self.agent.name} take or help themselves to anything; if {self.agent.name} asks for something, say it isn't to be had "
-               "today") + f". Report the line as `text`, "
+               "today") + ". Report the line as `text`, "
             "and:\n"
             + self._remembering(name, "line") + ("Optional:\n" + self._news("talk") if at else "")
             + (f"- `give`: only if {name} really hands {self.agent.name} something small right now "
@@ -350,7 +350,7 @@ class GameMaster:
                "you do not report here\n" if can_give else "")
             + (f"- {mention}\n" if mention else "")
             + (f"- `goodbye`: true only if this line closes the talk (a farewell, or {name} has things to do)\n" if closing else "")
-            + (f"Your first try said again what had already been said; say something new this time.\n" if again else "")
+            + ("Your first try said again what had already been said; say something new this time.\n" if again else "")
         )
         out = await self.ask(task, {"text": {"type": "string"}, **self._REMEMBERING,
                                     **(self._NEWS if at else {}), **self._mentions(mention),

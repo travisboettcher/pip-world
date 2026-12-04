@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from app import modules as M
 from app import sandbox as S
-from app import creations as cr
 from app.config import Settings
 from app.llm.fake import FakeBackend
 from app.main import create_app
@@ -118,7 +117,6 @@ def test_the_child_starts_isolated_with_its_limits():
     import sys
     args = S.spawn_args()
     assert args[:4] == [sys.executable, "-I", "-S", "-c"] and args[4] == S.CHILD and args[5:] == [",".join(S.IMPORTS), "1", str(512 * 2 ** 20)]
-    import resource
     import subprocess
     probe = S.CHILD.split("def guarded_import")[0] + "\nprint([resource.getrlimit(r)[0] for r in (resource.RLIMIT_CPU, resource.RLIMIT_AS, resource.RLIMIT_FSIZE, resource.RLIMIT_NOFILE)])"
     probe = probe.replace("RLIMIT_NOFILE)]", "RLIMIT_NOFILE, resource.RLIMIT_CORE)]")

@@ -1,16 +1,14 @@
 """Modules, step 3 (docs/DESIGN-modules.md, "Pip's creations as code"): Pip programs its creations; and the owner hears of anything waiting."""
-import time
 
 import pytest
 
-from app import creations as cr
 from app import modules as M
 from app import tools as T
 from app.channels import FakeChannel
 from app.outreach import Outreach
 from tests.test_modules import NOW, live, modular, rule
 from tests.test_projects import call
-from tests.test_world_view import TIMEKEEPER, clock
+from tests.test_world_view import clock
 
 BELL = ('def on_install(ctx):\n    return {"offer": [{"name": "ring", "help": "ring it"}]}\n'
         'def on_action(ctx):\n    return {"reply": "ding", "state": {"rung": ctx["state"].get("rung", 0) + 1}}\n')
@@ -322,7 +320,6 @@ async def test_notices_word_for_word_when_things_go_wrong(tmp_path):
 
 @pytest.mark.asyncio
 async def test_matrix_notice_results_exactly(tmp_path):
-    import httpx
     from app.channels import SendResult
     from tests.test_matrix_channel import MatrixHarness
     from tests.test_projects import make

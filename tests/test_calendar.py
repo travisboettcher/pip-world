@@ -9,7 +9,7 @@ import pytest
 
 from app import calendar as cal, places
 from app import tools as T
-from tests.test_projects import call, make
+from tests.test_projects import make
 
 THU = datetime(2026, 11, 19, 10, 0).timestamp()        # a Thursday morning
 
@@ -64,7 +64,7 @@ def test_what_is_coming_with_when_to_set_off(tmp_path):
     lines = cal.lines(st, s, None, THU)
     walk = round(places.registry(st, s, None)["woods"].walk_minutes)
     assert lines[0] == "Your calendar (what's coming; it will remind you):"
-    assert lines[1].startswith(f"- Thursday 19 November, 4:30 pm (today, in about 6 hours) at the woods: Visit Oriel (#")
+    assert lines[1].startswith("- Thursday 19 November, 4:30 pm (today, in about 6 hours) at the woods: Visit Oriel (#")
     assert lines[1].endswith(f"; a {walk}-minute walk: set off by 4:{30 - walk:02d} pm)") if walk < 30 else True
     assert lines[2].startswith("- Saturday 21 November, 9:00 am (in 2 days): Market day")
     assert len(lines) == 3                                                           # only the next few days

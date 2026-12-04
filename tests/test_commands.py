@@ -5,7 +5,7 @@ import pytest
 
 from app import commands
 from tests.test_outreach import setup
-from tests.test_projects import FixedRng, call, given, make, report
+from tests.test_projects import given, make
 
 
 def ask(st, s, text, now=None):

@@ -5,7 +5,6 @@ running radio brings news. Like `world_effects.py`, this is a small registry: th
 `provides` capability), the engine checks it and owns every limit. A stopped or unwound object provides nothing. Adding an ability is one
 registry entry here plus the place its result shows up.
 """
-import time
 from . import world_pack
 from dataclasses import dataclass
 

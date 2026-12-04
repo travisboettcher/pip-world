@@ -1276,7 +1276,7 @@ def test_the_names_and_instruction_follow_the_settings_and_the_library(tmp_path)
         "characters; `distance`: near, far or very far, as you'd put it; `items`: things you say can be had there). "
         "Not your own home, not landscape you just pass through.")
     assert IP.places_line(st, "Marigold", s, Shelves()) == (
-        f"Places in Pip's world: the library (books); Saltholm, a long walk")
+        "Places in Pip's world: the library (books); Saltholm, a long walk")
 
 
 def test_the_places_line_names_two_finds_or_just_that_pip_has_been(tmp_path):

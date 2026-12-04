@@ -33,8 +33,7 @@ from .config import Settings
 from .llm import get_backend
 from . import loop
 from .loop import Agent
-from .pacing import get_policy
-from .state import SECTIONS, State, clean_sender
+from .state import SECTIONS, clean_sender
 from .stream import event_stream
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")

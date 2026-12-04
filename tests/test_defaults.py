@@ -3,7 +3,6 @@ import importlib.machinery
 import importlib.util
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.channels import FakeChannel

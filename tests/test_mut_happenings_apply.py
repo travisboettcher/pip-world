@@ -6,7 +6,6 @@ import time
 import pytest
 
 from app import happenings as H
-from app import modules as M
 from app.config import Settings
 from tests.test_happen import Writer
 from tests.test_modules import NOW, live, modular, rule
