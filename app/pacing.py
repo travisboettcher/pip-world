@@ -1,6 +1,7 @@
 """Pacing policies decide *when* the agent wakes; the loop never decides timing itself.
 
 next_delay(now, last_tick) -> seconds until the next timer wake, or None for no timer.
+due(last_tick) -> when that timer wake is due (a time, not clamped to now: /healthz tells a late one by it), or None for no timer.
 wakes_on_events -> whether inbox items / stat alerts wake the agent early.
 """
 from typing import Protocol
@@ -14,6 +15,8 @@ class PacingPolicy(Protocol):
 
     def next_delay(self, now: float, last_tick: float) -> float | None: ...
 
+    def due(self, last_tick: float) -> float | None: ...
+
 
 class HeartbeatEvents:
     name = "heartbeat_events"
@@ -22,8 +25,11 @@ class HeartbeatEvents:
     def __init__(self, s: Settings):
         self.interval = s.heartbeat_seconds
 
+    def due(self, last_tick):
+        return last_tick + self.interval
+
     def next_delay(self, now, last_tick):
-        return max(0.0, last_tick + self.interval - now)
+        return max(0.0, self.due(last_tick) - now)
 
 
 class FixedTick:
@@ -33,8 +39,11 @@ class FixedTick:
     def __init__(self, s: Settings):
         self.interval = s.tick_seconds
 
+    def due(self, last_tick):
+        return last_tick + self.interval
+
     def next_delay(self, now, last_tick):
-        return max(0.0, last_tick + self.interval - now)
+        return max(0.0, self.due(last_tick) - now)
 
 
 class Manual:
@@ -45,6 +54,9 @@ class Manual:
 
     def __init__(self, s: Settings):
         pass
+
+    def due(self, last_tick):
+        return None
 
     def next_delay(self, now, last_tick):
         return None

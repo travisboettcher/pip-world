@@ -70,6 +70,12 @@ def test_the_listed_reads_answer_and_are_cacheable(client, path):
     assert "max-age" in r.headers["cache-control"]
 
 
+def test_public_healthz_gives_the_status_and_last_tick_not_each_agent(client):
+    full = client.get("/healthz").json()
+    assert "agents" in full
+    assert client.get("/healthz", headers=PUBLIC).json() == {k: v for k, v in full.items() if k != "agents"}
+
+
 def test_public_state_leaves_out_operations(client):
     """Found 2026-12-04: the public page didn't load at all since Pip's world moved to the engine's dashboard (2026-11-22): the
     dashboard reads who the agent is (`identity`: name, pronoun, home) as it starts, and the public /state left it out. Who the agent

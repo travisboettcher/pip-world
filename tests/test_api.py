@@ -17,7 +17,7 @@ def test_api_roundtrip(tmp_path):
                  pacing="manual", tools=["set_activity"])
     backend = FakeBackend([LLMResponse("hi", [ToolCall("1", "set_activity", {"activity": "Painting", "description": "mixing blues"})], Usage(5, 5))])
     with TestClient(create_app(s, backend)) as c:
-        assert c.get("/healthz").json() == {"ok": True}
+        assert c.get("/healthz").json()["ok"] is True
         assert c.post("/inbox", json={"text": "yo"}).json() == {"queued": True, "id": 1}
         c.post("/tick")
         for _ in range(50):
@@ -74,7 +74,7 @@ def test_ui_is_served_and_root_redirects(tmp_path):
         assert page.status_code == 200 and 'src="dashboard.js"' in page.text                  # the engine's dashboard, named from /state
         assert c.get("/ui/dashboard.js").status_code == 200 and c.get("/ui/dashboard.css").status_code == 200
         # the JSON API is unaffected by the static mount
-        assert c.get("/healthz").json() == {"ok": True}
+        assert c.get("/healthz").json()["ok"] is True
 
 
 def test_gift_inbox_event_is_flagged(tmp_path):
@@ -177,3 +177,25 @@ def test_the_app_is_named_serves_drawings_locked_down_and_mounts_the_web_dir(tmp
         h = c.get(f"/works/{d}.svg").headers
         assert h["content-security-policy"] == "default-src 'none'; style-src 'unsafe-inline'; sandbox"
         assert h["cache-control"] == "no-cache" and h["x-content-type-options"] == "nosniff"
+
+
+def test_healthz_says_when_the_agent_last_ticked_and_whether_it_is_overdue(tmp_path):
+    s = Settings(db_path=str(tmp_path / "t.db"), persona_path="/x", pacing="manual", tick_overdue_seconds=60)
+    with TestClient(create_app(s, FakeBackend())) as c:
+        agent = c.app.state.world.agents[0]
+        r = c.get("/healthz")
+        assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["last_tick_at"] is None
+        assert r.json()["agents"][0]["waiting_for"] == "on_demand"
+        agent.next_due = lambda: (time.time() - 50, "timer")                       # due a little while ago, within the minute's grace
+        assert c.get("/healthz").json()["status"] == "ok"
+        agent.next_due = lambda: (time.time() - 120, "timer")
+        r = c.get("/healthz")
+        assert r.status_code == 200 and r.json()["ok"] is True and r.json()["status"] == "overdue"   # late, but up: no restart
+
+
+def test_healthz_answers_even_when_it_cannot_tell(tmp_path):
+    s = Settings(db_path=str(tmp_path / "t.db"), persona_path="/x", pacing="manual")
+    with TestClient(create_app(s, FakeBackend())) as c:
+        c.app.state.world.agents[0].next_due = None                                   # broken
+        r = c.get("/healthz")
+        assert r.status_code == 200 and r.json() == {"ok": True, "status": "unknown"}

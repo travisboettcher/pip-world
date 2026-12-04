@@ -65,6 +65,7 @@ class Settings:
     tick_seconds: float = 120
     min_tick_interval: float = 15
     monitor_seconds: float = 30
+    tick_overdue_seconds: float = 900   # /healthz: a tick this much later than due is "overdue" (app/health.py)
 
     daily_token_budget: int = 5_000_000
     garden_plots: int = 3               # the shipped garden module's params (module_library/garden.json): plots it starts with,
@@ -219,6 +220,7 @@ class Settings:
             heartbeat_seconds=_float("HEARTBEAT_SECONDS", 300),
             tick_seconds=_float("TICK_SECONDS", 120),
             min_tick_interval=_float("MIN_TICK_INTERVAL", 15),
+            tick_overdue_seconds=_float("TICK_OVERDUE_SECONDS", 900),
             daily_token_budget=_int("DAILY_TOKEN_BUDGET", 5_000_000),
             garden_plots=_int("GARDEN_PLOTS", 3),
             garden_plots_max=_int("GARDEN_PLOTS_MAX", 8),
