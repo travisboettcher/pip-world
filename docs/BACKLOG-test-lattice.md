@@ -13,16 +13,16 @@ Cells: Correctness G0, Security G0, Security G1, Performance G0
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L1.1 | `.pre-commit-config.yaml`: ruff (lint), gitleaks, an HTML/JS linter for `web/`; each hook within the 30 s budget | todo | |
-| L1.2 | CI `lint` job: `pre-commit run --all-files` + mypy (non-strict) on `app/` | todo | |
-| L1.3 | SAST in CI: Semgrep (`p/python`) or CodeQL | todo | |
-| L1.4 | Pin dependencies into a lockfile; Dockerfile and CI install from it | todo | |
-| L1.5 | Dependency audit in CI (pip-audit or OSV Scanner), failing on known vulnerabilities | todo | |
-| L1.6 | Image scan (Trivy) in the `image` job, failing on fixable HIGH/CRITICAL | todo | |
-| L1.7 | Dependabot (pip, GitHub Actions, Docker) | todo | |
-| L1.8 | One full-history secret scan; findings handled | todo | |
+| L1.1 | `.pre-commit-config.yaml`: ruff (lint), gitleaks, an HTML/JS linter for `web/`; each hook within the 30 s budget | done | ruff (F, E9), gitleaks, ESLint + @html-eslint a11y; all < 1 s |
+| L1.2 | CI `lint` job: `pre-commit run --all-files` + mypy (non-strict) on `app/` | done | CI `lint` job; mypy non-strict, real-bug codes on |
+| L1.3 | SAST in CI: Semgrep (`p/python`) or CodeQL | done | Semgrep `p/python` + `p/fastapi` (CI `sast`); 3 false positives suppressed with reasons |
+| L1.4 | Pin dependencies into a lockfile; Dockerfile and CI install from it | done | `requirements*.lock` via `uv pip compile --generate-hashes`; README "Dependencies" |
+| L1.5 | Dependency audit in CI (pip-audit or OSV Scanner), failing on known vulnerabilities | done | pip-audit (CI `audit`); clean |
+| L1.6 | Image scan (Trivy) in the `image` job, failing on fixable HIGH/CRITICAL | done | Trivy in `image`; base pinned by digest + `apt-get upgrade` (7 HIGH fixed) |
+| L1.7 | Dependabot (pip, GitHub Actions, Docker) | done | weekly; pip PRs need the locks regenerated (the lock test says so) |
+| L1.8 | One full-history secret scan; findings handled | done | clean; CI `secrets` job scans full history |
 | L1.9 | GitHub secret scanning + push protection turned on (repo settings: owner) | todo | owner |
-| L1.10 | Prompt-size budget test per world (fake backend) | todo | |
+| L1.10 | Prompt-size budget test per world (fake backend) | done | `tests/test_guide.py`; budgets ≈ +15% over today |
 
 ### 2. Gate 4 quick win: synthetic checks that know whether the agent is thinking
 
@@ -30,11 +30,28 @@ Cells: Correctness G4, partly Observability G4
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L2.1 | `/healthz` (or `/readyz`) reports the last tick time, and whether it's overdue, test-first | todo | |
+| L2.1 | `/healthz` (or `/readyz`) reports the last tick time, and whether it's overdue, test-first | done | `/healthz`: `status` ok/overdue/starting/unknown, per-agent detail on owner host; `TICK_OVERDUE_SECONDS` |
 | L2.2 | Release an image with L2.1 and upgrade `agent_world` / `ashfall` | todo | owner |
-| L2.3 | Uptime Kuma: "ticked within N minutes" JSON monitors for both worlds | todo | |
-| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | todo | |
-| L2.5 | Kuma notifications to Matrix | todo | |
+| L2.3 | Uptime Kuma: "ticked within N minutes" JSON monitors for both worlds | todo | owner, after L2.2; spec below |
+| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | todo | owner; spec below |
+| L2.5 | Kuma notifications to Matrix | todo | owner; spec below |
+
+**Kuma monitor specs** (L2.3–L2.5):
+
+- **L2.3, one per world:** type *HTTP(s) - Json Query*.
+  - URL: `https://agent-world.internal.techdebtor.io/healthz` and `https://ashfall.internal.techdebtor.io/healthz`.
+  - Query `status`, expected value `ok`.
+  - Interval 60 s, retries 2 (retry interval 60 s), timeout 10 s.
+  - The overdue threshold is the app's `TICK_OVERDUE_SECONDS` (default 900), which knows about sleep. Don't use `last_tick_age` in Kuma, or it will alarm every night.
+  - `starting` (a few seconds after a restart) and `unknown` both fail the check; the retries absorb a restart.
+- **L2.4, the public page:**
+  - Type *HTTP(s) - Keyword*, URL `https://pip.techdebtor.io/ui/`, keyword `src="dashboard.js"` (case-sensitive), interval ≥ 60 s (the public host caches and is rate-limited).
+  - A keyword check alone would **not** have caught the 2026-11-22 outage: the HTML loaded and the JS broke. So also add a *Json Query* monitor on `https://pip.techdebtor.io/state` with query `$exists(identity.they) and $exists(agent)`, expected value `true`.
+  - Optionally, `https://pip.techdebtor.io/healthz` with `status` == `ok`, which checks the public route through to the engine.
+- **L2.5, Matrix notifications:**
+  - A dedicated bot account (not the agent's own token) in a dedicated, **unencrypted** room. Kuma's Matrix notifier sends plain events.
+  - Kuma needs the homeserver URL, the room's internal ID (`!…:server`) and the bot's access token.
+  - Apply it to all monitors. Set "resend if down X times" to about 30.
 
 ### 3. Close the coverage contract: high-localisation tests for every integration path
 
@@ -42,12 +59,12 @@ Cells: Contracts G0, Contracts G2, groundwork for Contracts G4
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L3.1 | `BackendContract` suite: `FakeBackend`, `anthropic_backend`, `openai_compat` all pass, real backends via mocked HTTP (no network) | todo | |
-| L3.2 | Re-record the backend fixtures from real responses once (needs API keys: owner) | todo | owner |
-| L3.3 | `RunnerContract` suite: the in-process path and `runner_service` over the socket | todo | |
-| L3.4 | `/openapi.json` snapshot in the repo; a test fails when it changes unreviewed | todo | |
-| L3.5 | Spectral lint + `oasdiff breaking` on the snapshot in CI | todo | |
-| L3.6 | JSON Schemas for world-pack files; every shipped world validates; hook in pre-commit | todo | |
+| L3.1 | `BackendContract` suite: `FakeBackend`, `anthropic_backend`, `openai_compat` all pass, real backends via mocked HTTP (no network) | done | `tests/backend_contract.py`; 29 hand-built fixtures; fixed openai_compat non-object args |
+| L3.2 | Re-record the backend fixtures from real responses once (needs API keys: owner) | todo | owner: `scripts/record_llm_fixtures.py` (see `tests/fixtures/llm/README.md`) |
+| L3.3 | `RunnerContract` suite: the in-process path and `runner_service` over the socket | done | `tests/runner_contract.py`; real `runner_service` on a temp socket; fixed local path running non-`on_` functions |
+| L3.4 | `/openapi.json` snapshot in the repo; a test fails when it changes unreviewed | done | `tests/fixtures/openapi.json`; regenerate with `scripts/update_openapi_snapshot.py` |
+| L3.5 | Spectral lint + `oasdiff breaking` on the snapshot in CI | review | CI `api-contract` job written, not yet run: check it on the first PR |
+| L3.6 | JSON Schemas for world-pack files; every shipped world validates; hook in pre-commit | done | `app/pack_schema/`; pre-commit hook + `tests/test_pack_schema.py` |
 
 ### 4. A Gate 2 job in CI against the built image
 
@@ -99,14 +116,19 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 
 | | Correctness | Contracts | Accessibility | Security | Performance | Observability |
 |---|---|---|---|---|---|---|
-| **G0** | ❌ | ❌ | ❌ | ❌ | ❌ | ⬜ |
-| **G1** | ✅ | ⬜ | ❌ | ❌ | ⬜ | ⬜ |
-| **G2** | 🟡 | 🟡 | ❌ | ❌ | ❌ | ❌ |
+| **G0** | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ |
+| **G1** | ✅ | ⬜ | ❌ | ✅ | ⬜ | ⬜ |
+| **G2** | 🟡 | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **G3** | 🟡 | ⬜ | ❌ | 🟡 | ❌ | ❌ |
 | **G4** | 🟡 | ❌ | ⬜ | 🟡 | 🟡 | 🟡 |
 
-Coverage contract (integration paths with a high-localisation test at ≤ G1): 3 of 7.
+Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (the LLM backends against hand-built fixtures until L3.2).
+
+G4 correctness turns green once L2.2–L2.4 are live.
 
 ## Log
 
 - 2026-12-04: audit written; backlog created; items 1–3 started.
+- 2026-12-04: items 1–3 merged (`feat/lattice-1-3`). Contract tests found and fixed two bugs: openai_compat passed non-object tool
+  arguments to tools, and the in-process runner ran module functions that weren't hooks. Gitleaks over the full history: clean.
+  Owner to-dos: L1.9, L2.2–L2.5, L3.2, and watching the first PR's `api-contract` job (L3.5).
