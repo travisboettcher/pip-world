@@ -56,6 +56,8 @@ def serve_socket(path: str) -> UnixServer:
     if os.path.exists(path):
         os.unlink(path)
     srv = UnixServer(path, Handler)
+    # Open to all on purpose: the engine connects as another user, and the socket lives in a volume only the two containers share.
+    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     os.chmod(path, 0o666)
     return srv
 

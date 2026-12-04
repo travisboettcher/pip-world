@@ -128,7 +128,21 @@ tests; the `.hll` is an alternative, not a requirement. Both run the published i
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q                      # about 1,300 tests, no network, about half a minute
+.venv/bin/pre-commit install             # once: ruff, gitleaks and eslint (web/) on every commit; CI runs the same, plus mypy
 ```
+
+### Dependencies
+
+`requirements.txt` (the app) and `requirements-dev.txt` (the tests and tools) are the files you edit. The image and CI install from
+`requirements.lock` and `requirements-dev.lock`, which pin every package, with hashes, for Python 3.12. After changing a source, or to
+take newer versions, regenerate both (`pip install uv` if you don't have it):
+
+```sh
+uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock
+uv pip compile requirements-dev.txt --universal --python-version 3.12 --generate-hashes -o requirements-dev.lock
+```
+
+A test (`tests/test_public_files.py`) fails while a lock is missing something its source asks for.
 
 Changes are test-driven, and engine code is checked with mutation testing (a 95% cutoff on what you change): the rules, and the one hard-won one about running
 mutation tests, are in [`CLAUDE.md`](CLAUDE.md). The engine stays generic: a feature of the world (a garden, a market, letters, the weather)

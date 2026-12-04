@@ -50,6 +50,7 @@ class Folder(lib.Library):
     def all(self) -> list[dict]:
         books, taken = [], set()
         for rel, ext in self._files():
+            # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 (a stable number from a path, not security)
             n = int(hashlib.sha1(rel.encode()).hexdigest(), 16) % ID_SPACE + 1
             while n in taken:                      # a collision: take the next free number
                 n += 1

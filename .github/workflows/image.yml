@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.lock
       - run: pytest -q --junitxml=junit.xml
       - if: failure()
         run: python scripts/annotate_failures.py junit.xml     # each failing test becomes an annotation: readable without the log

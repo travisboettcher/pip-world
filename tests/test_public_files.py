@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 HERE = Path(__file__).resolve()
 IMAGE = "ghcr.io/travisboettcher/pip-world:latest"
@@ -75,7 +77,7 @@ def test_ci_runs_the_tests_on_pushes_and_pull_requests_and_proves_the_image_buil
     matrix = wf["jobs"]["test"]["strategy"]["matrix"]["tz"]
     assert len(matrix) >= 5 and "UTC" in matrix and wf["jobs"]["test"]["env"]["TZ"] == "${{ matrix.tz }}"     # the suite runs under several local clocks
     run = " ".join(s.get("run", "") for s in steps(wf, "test"))
-    assert "pytest" in run and "requirements-dev.txt" in run
+    assert "pytest" in run and "-r requirements-dev.lock" in run                       # the pinned set, the same every run
     build = steps(wf, "image")
     push = [s for s in build if str(s.get("uses", "")).startswith("docker/build-push-action")]
     assert push and push[0]["with"]["push"] is False                                  # CI only proves it builds
@@ -96,6 +98,69 @@ def test_the_image_workflow_pushes_to_ghcr_on_main_and_on_version_tags():
     assert "type=raw,value=latest,enable={{is_default_branch}}" in meta["with"]["tags"] and "type=semver,pattern={{version}}" in meta["with"]["tags"]
     push = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("docker/build-push-action"))
     assert push["with"]["push"] is True and push["with"]["platforms"] == "linux/amd64"
+
+
+def pinned(lock: str) -> dict:
+    """A lockfile's packages: name -> version (uv pip compile's output, hashes and markers aside)."""
+    out = {}
+    for line in (ROOT / lock).read_text().splitlines():
+        if m := re.match(r"^([A-Za-z0-9][\w.-]*)(\[[^\]]*\])?==([^\s;\\]+)", line):
+            out[canonicalize_name(m.group(1))] = m.group(3)
+    return out
+
+
+def wanted(source: str) -> list[Requirement]:
+    """What a hand-edited requirements file asks for, following `-r` includes."""
+    reqs = []
+    for line in (ROOT / source).read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line.startswith("-r "):
+            reqs += wanted(line[3:].strip())
+        elif line:
+            reqs.append(Requirement(line))
+    return reqs
+
+
+@pytest.mark.parametrize("source,lock", [("requirements.txt", "requirements.lock"), ("requirements-dev.txt", "requirements-dev.lock")])
+def test_each_lock_pins_everything_its_source_asks_for(source, lock):
+    """A dependency added to a source but not locked would never be installed (the image and CI install from the locks)."""
+    locked = pinned(lock)
+    assert locked and (ROOT / lock).read_text().count("--hash=sha256:") >= len(locked)
+    for req in wanted(source):
+        name = canonicalize_name(req.name)
+        assert name in locked, f"{req.name} is in {source} but not in {lock}: regenerate it (see the top of {lock})"
+        assert req.specifier.contains(locked[name], prereleases=True), f"{lock} pins {req.name}=={locked[name]}, outside {req}"
+
+
+def test_the_image_and_every_workflow_install_from_the_hashed_locks():
+    assert re.search(r"^RUN pip install --no-cache-dir --require-hashes -r requirements\.lock$", (ROOT / "Dockerfile").read_text(), re.M)
+    assert "requirements.lock" in {ln[1:] for ln in (ROOT / ".dockerignore").read_text().splitlines() if ln.startswith("!")}
+    for name in ("ci.yml", "image.yml"):
+        for job, spec in workflow(name)["jobs"].items():
+            for s in spec["steps"]:
+                if "pip install" in s.get("run", ""):
+                    assert "requirements.txt" not in s["run"] and "requirements-dev.txt" not in s["run"], (name, job, s["run"])
+
+
+def test_ci_lints_scans_and_audits_every_change():
+    """Gate 0 and the Gate 1 audit (docs/AUDIT-test-lattice.md): the same hooks as pre-commit, types, SAST, the dependencies' known
+    vulnerabilities, secrets in the whole history, and the built image's fixable HIGH/CRITICAL findings, each failing the run."""
+    jobs = workflow("ci.yml")["jobs"]
+    run = lambda job: " ".join(s.get("run", "") for s in jobs[job]["steps"])          # noqa: E731
+    assert "pre-commit run --all-files" in run("lint") and re.search(r"\bmypy\b", run("lint"))
+    assert "semgrep scan" in run("sast") and "--error" in run("sast") and "p/python" in run("sast")
+    assert "pip-audit" in run("audit") and "-r requirements.lock" in run("audit") and "-r requirements-dev.lock" in run("audit")
+    secrets = next(s for s in jobs["secrets"]["steps"] if "gitleaks" in s.get("run", ""))
+    assert " git " in secrets["run"] and any(s.get("with", {}).get("fetch-depth") == 0 for s in jobs["secrets"]["steps"])   # all of history
+    trivy = next(s["run"] for s in jobs["image"]["steps"] if "trivy" in s.get("run", ""))
+    assert "--exit-code 1" in trivy and "--severity HIGH,CRITICAL" in trivy and "--ignore-unfixed" in trivy
+    build = next(s for s in jobs["image"]["steps"] if str(s.get("uses", "")).startswith("docker/build-push-action"))
+    assert build["with"]["load"] is True and build["with"]["tags"] in trivy                       # it scans the image just built
+
+
+def test_dependabot_watches_pip_the_actions_and_the_image():
+    updates = {u["package-ecosystem"]: u for u in load(".github/dependabot.yml")["updates"]}
+    assert set(updates) == {"pip", "github-actions", "docker"} and all(u["directory"] == "/" for u in updates.values())
 
 
 def test_every_action_is_pinned_to_a_major_version():

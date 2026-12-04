@@ -26,10 +26,63 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.lock     # the pinned set (README, "Dependencies")
       - run: pytest -q --junitxml=junit.xml
       - if: failure()
         run: python scripts/annotate_failures.py junit.xml     # each failing test becomes an annotation: readable without the log
+
+  lint:
+    # Gate 0 (docs/AUDIT-test-lattice.md): the pre-commit hooks (ruff, eslint for web/), so a commit made without them installed is
+    # still checked, and mypy, non-strict, on app/ (its settings are in setup.cfg).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - run: pre-commit run --all-files --show-diff-on-failure
+      - run: mypy
+
+  secrets:
+    # Secrets in every commit of the whole history (fetch-depth 0), not only in what a pre-commit hook sees staged.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git --redact --verbose /repo
+
+  sast:
+    # Static analysis for security bugs. Semgrep's public rules need no account or token. A false positive is silenced on the line
+    # before it with `# nosemgrep: <rule>`, and a comment saying why.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep==1.188.0
+      - run: semgrep scan --config p/python --config p/fastapi --error --metrics off app scripts pipchat
+
+  audit:
+    # Gate 1: known vulnerabilities (the PyPI advisory database) in the pinned dependencies, the image's and the tests'.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - run: pip-audit --strict --require-hashes --disable-pip -r requirements.lock -r requirements-dev.lock
 
   browser:
     # The page as a browser sees it (tests/test_public_render.py): each world's dashboard, public and private, every tab, no console
@@ -42,7 +95,8 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt playwright==1.65.2
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - run: pip install playwright==1.65.2
       - run: python -m playwright install --with-deps chromium
       - run: pytest -q -m browser --junitxml=junit.xml
       - if: failure()
@@ -58,3 +112,9 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: pip-world:ci
+      - name: Scan the image (fixable HIGH or CRITICAL findings fail the run)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2
+          image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress pip-world:ci

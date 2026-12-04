@@ -1,7 +1,7 @@
 # Keep the build context to what the Dockerfile copies (see its COPY lines).
 *
 !Dockerfile
-!requirements.txt
+!requirements.lock
 !app
 !web
 !worlds

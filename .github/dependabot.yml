@@ -1,0 +1,20 @@
+# Weekly update PRs (docs/AUDIT-test-lattice.md, Gate 1). For pip, Dependabot raises the floors in requirements*.txt: regenerate the
+# locks in the same PR (README, "Dependencies"), or the lock check in tests/test_public_files.py fails it.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker                 # the base image's digest, so a rebuilt python:3.12-slim arrives as a PR (and is scanned)
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: python               # a new Python is a change of its own, not a weekly update (CI and the locks are 3.12)
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

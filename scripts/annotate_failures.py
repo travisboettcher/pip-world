@@ -14,6 +14,7 @@ def escape(text: str) -> str:
 
 def annotations(path: str) -> list[str]:
     out = []
+    # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse (our own pytest report in CI, not outside input)
     for case in ET.parse(path).getroot().iter("testcase"):
         for bad in [*case.findall("failure"), *case.findall("error")]:
             name = f"{case.get('classname', '')}::{case.get('name', '')}"
