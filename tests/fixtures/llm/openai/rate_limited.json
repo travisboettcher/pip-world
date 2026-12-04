@@ -1,0 +1,15 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 429,
+ "body": {
+  "error": {
+   "message": "Rate limit reached for requests",
+   "type": "requests",
+   "param": null,
+   "code": "rate_limit_exceeded"
+  }
+ },
+ "expect": {
+  "error": true
+ }
+}

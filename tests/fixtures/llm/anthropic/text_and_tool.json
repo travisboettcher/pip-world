@@ -1,0 +1,53 @@
+{
+ "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body": {
+  "id": "msg_01ContractTest",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-model",
+  "content": [
+   {
+    "type": "thinking",
+    "thinking": "Someone asked; answer them.",
+    "signature": "EqQBCkYIBhgCIkBtest"
+   },
+   {
+    "type": "text",
+    "text": "Let me answer that.\n"
+   },
+   {
+    "type": "tool_use",
+    "id": "toolu_01Say",
+    "name": "say",
+    "input": {
+     "text": "Nothing new."
+    }
+   }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+   "input_tokens": 601,
+   "output_tokens": 88,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0
+  }
+ },
+ "expect": {
+  "text": "Let me answer that.",
+  "tool_calls": [
+   {
+    "id": "toolu_01Say",
+    "name": "say",
+    "arguments": {
+     "text": "Nothing new."
+    }
+   }
+  ],
+  "usage": [
+   601,
+   88
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body_text": "<html><body>502 Bad Gateway</body></html>",
+ "expect": {
+  "error": true
+ }
+}

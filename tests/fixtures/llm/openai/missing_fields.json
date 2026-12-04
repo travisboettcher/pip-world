@@ -1,0 +1,11 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body": {
+  "object": "chat.completion",
+  "choices": []
+ },
+ "expect": {
+  "error": true
+ }
+}

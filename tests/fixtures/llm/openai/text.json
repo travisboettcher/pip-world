@@ -1,0 +1,35 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 200,
+ "body": {
+  "id": "chatcmpl-ContractTest",
+  "object": "chat.completion",
+  "created": 1764806400,
+  "model": "test-model",
+  "choices": [
+   {
+    "index": 0,
+    "message": {
+     "role": "assistant",
+     "refusal": null,
+     "content": "All quiet here."
+    },
+    "logprobs": null,
+    "finish_reason": "stop"
+   }
+  ],
+  "usage": {
+   "prompt_tokens": 412,
+   "completion_tokens": 9,
+   "total_tokens": 421
+  }
+ },
+ "expect": {
+  "text": "All quiet here.",
+  "tool_calls": [],
+  "usage": [
+   412,
+   9
+  ]
+ }
+}

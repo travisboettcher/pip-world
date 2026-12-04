@@ -1,0 +1,15 @@
+{
+ "_about": "Hand-built from the documented Chat Completions wire format (POST /v1/chat/completions; platform.openai.com/docs/api-reference/chat/object), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "status": 500,
+ "body": {
+  "error": {
+   "message": "The server had an error while processing your request.",
+   "type": "server_error",
+   "param": null,
+   "code": null
+  }
+ },
+ "expect": {
+  "error": true
+ }
+}
