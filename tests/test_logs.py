@@ -70,3 +70,25 @@ def test_the_format_comes_from_the_environment_and_defaults_to_text(monkeypatch)
     monkeypatch.setenv("LOG_FORMAT", "xml")
     with pytest.raises(ValueError, match="LOG_FORMAT"):
         Settings.from_env()
+
+
+def test_text_outside_ascii_stays_readable_in_json():
+    assert json.loads(line := logs.JsonFormatter().format(record("café %s", ("ünïcode",))))["message"] == "café ünïcode"
+    assert "café" in line                                           # written as itself, not \u escapes
+
+
+def test_setup_leaves_handlers_it_did_not_install():
+    root = logging.getLogger()
+    other = logging.NullHandler()
+    root.addHandler(other)
+    try:
+        logs.setup("text")
+        assert other in root.handlers
+    finally:
+        root.removeHandler(other)
+
+
+def test_text_lines_carry_the_time_logger_and_level():
+    logs.setup("text")
+    mine = next(h for h in logging.getLogger().handlers if getattr(h, logs.MARK, False))
+    assert mine.formatter.format(record()).endswith(" agent WARNING hello there")

@@ -243,3 +243,91 @@ def test_too_many_public_viewers_is_counted(tmp_path):
 def test_metric_names_and_labels_name_no_world():
     names = {s.name for fam in metrics.REGISTRY.collect() for s in fam.samples}
     assert names and all(n.startswith("world_") for n in names)
+
+
+# --- what each count says, exactly (mutation testing, 2026-12-05) ------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_a_backend_without_a_name_is_labelled_unknown():
+    class Nameless:
+        async def complete(self, **kw):
+            return LLMResponse("", [], Usage(1, 1))
+    before = local("world_llm_calls_total", backend="unknown", model="none")
+    await metrics.complete(Nameless(), system="s", messages=[], tools=[], max_tokens=10)
+    assert local("world_llm_calls_total", backend="unknown", model="none") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_a_calls_time_is_its_own_by_backend():
+    backend = FakeBackend([LLMResponse("", [], Usage(1, 1))])
+    backend.model = "m-time"
+    n, total = local("world_llm_call_duration_seconds_count", backend="fake"), local("world_llm_call_duration_seconds_sum", backend="fake")
+    await metrics.complete(backend, system="s", messages=[], tools=[], max_tokens=10)
+    assert local("world_llm_call_duration_seconds_count", backend="fake") == n + 1
+    assert 0 <= local("world_llm_call_duration_seconds_sum", backend="fake") - total < 5          # seconds the call took, not a clock
+    assert local("world_llm_call_duration_seconds_count", backend="m-time") == 0                  # by backend, not by model
+
+
+@pytest.mark.asyncio
+async def test_a_ticks_time_is_how_long_it_took(tmp_path):
+    a = agent(tmp_path)
+    key = a.identity.key
+    total = local("world_tick_duration_seconds_sum", agent=key)
+    await a.tick("event")
+    assert 0 <= local("world_tick_duration_seconds_sum", agent=key) - total < 30
+
+
+def test_a_tool_call_that_went_through_is_no_refusal():
+    calls = local("world_tool_calls_total", tool="t-ok")
+    metrics.tool("t-ok")
+    assert local("world_tool_calls_total", tool="t-ok") == calls + 1
+    assert not [s for f in metrics.REGISTRY.collect() for s in f.samples
+                if s.name == "world_tool_refusals_total" and s.labels.get("tool") == "t-ok"]
+
+
+@pytest.mark.asyncio
+async def test_a_tool_the_agent_is_too_weak_for_is_refused_as_not_allowed(tmp_path, monkeypatch):
+    a = agent(tmp_path, tools=["set_activity"])
+    monkeypatch.setattr("app.loop.stakes.allowed", lambda state, name: False)
+    before = local("world_tool_refusals_total", tool="set_activity", reason="not_allowed")
+    assert (await a._run_tool(ToolCall("1", "set_activity", {}), 0))["is_error"]
+    assert local("world_tool_refusals_total", tool="set_activity", reason="not_allowed") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_a_live_modules_tool_is_counted_under_its_own_name(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    a = agent(tmp_path, tools=["set_activity"])
+
+    async def module_tool(ctx, name, args, engine_has):
+        return SimpleNamespace(text="done", module="m", first=False, noop=False, followup=False)
+    monkeypatch.setattr("app.loop.module_tool", module_tool)
+    before = local("world_tool_calls_total", tool="m_tool")
+    await a._run_tool(ToolCall("1", "m_tool", {}), 0)
+    assert local("world_tool_calls_total", tool="m_tool") == before + 1
+
+
+def test_metrics_render_while_the_world_is_starting():
+    text = metrics.render(None, now=0, grace=60).decode()
+    assert "world_ticks_total" in text or "# HELP world_ticks" in text
+    assert "world_last_tick_timestamp_seconds{" not in text                        # no agents yet, so no per-agent samples
+
+
+def test_each_gauge_says_what_it_is():
+    from types import SimpleNamespace
+    world = SimpleNamespace(agents=[])
+    text = metrics.render(world, now=0, grace=60).decode()
+    for help_line in ("# HELP world_last_tick_timestamp_seconds When the agent's last tick finished (0: none yet)",
+                      "# HELP world_tick_overdue 1 while the agent's tick is overdue (as /healthz says)",
+                      "# HELP world_tokens_today Tokens the agent has spent today",
+                      "# HELP world_token_budget The agent's daily token budget"):
+        assert help_line in text
+
+
+@pytest.mark.asyncio
+async def test_the_narrator_asks_as_the_user(tmp_path):
+    from app.state import State
+    s = settings(tmp_path)
+    backend = FakeBackend([LLMResponse("", [], Usage(1, 1))])
+    await GameMaster(backend, State(s)).ask("what happens?", {"a": {"type": "string"}}, ["a"], "test")
+    assert backend.calls[0]["messages"][0] == {"role": "user", "content": backend.calls[0]["messages"][0]["content"]}
+    assert "what happens?" in str(backend.calls[0]["messages"][0]["content"])

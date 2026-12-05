@@ -57,3 +57,19 @@ def test_the_live_stream_still_streams(client):
     """The headers are added as a response starts, without buffering it: /stream (SSE) is never collected first."""
     with client.stream("GET", "/stream", params={"after_id": 0}) as r:
         assert r.headers["content-type"].startswith("text/event-stream") and r.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.asyncio
+async def test_a_response_that_starts_with_no_headers_still_gets_them():
+    """ASGI lets a response start without a headers list; the middleware adds its own rather than failing."""
+    sent = []
+
+    async def bare(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    async def send(message):
+        sent.append(message)
+    await sh.SecurityHeaders(bare)({"type": "http", "path": "/"}, None, send)
+    names = {k.lower() for k, _ in sent[0]["headers"]}
+    assert b"x-content-type-options" in names and b"content-security-policy" in names
