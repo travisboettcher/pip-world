@@ -212,3 +212,35 @@ def test_the_image_is_checked_every_two_seconds_while_it_starts_so_a_proxy_picks
     line = next(l for l in (ROOT / "Dockerfile").read_text().splitlines() if l.startswith("HEALTHCHECK"))
     opts = dict(re.findall(r"--([a-z-]+)=(\S+)", line))
     assert opts["start-interval"] == "2s" and opts["start-period"] == "30s" and opts["interval"] == "30s"
+
+
+def test_ci_runs_the_built_image_as_a_stack_and_tests_and_scans_it():
+    """Gate 2 (docs/AUDIT-test-lattice.md): the image CI builds, started as it ships, then the service tests and ZAP's baseline scan of
+    the owner's and the public view, and the stack always taken down."""
+    job = workflow("ci.yml")["jobs"]["service"]
+    build = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("docker/build-push-action"))
+    assert build["with"]["load"] is True and build["with"]["push"] is False and build["with"]["tags"] == job["env"]["PIPCI_IMAGE"]
+    runs = [s.get("run", "") for s in job["steps"]]
+    up = next(i for i, r in enumerate(runs) if "-f ci/compose.yml up --wait" in r)
+    tests = next(i for i, r in enumerate(runs) if "pytest" in r and "-m service" in r)
+    scans = [r for r in runs if "ci/zap-baseline.sh" in r]
+    assert up < tests and job["env"]["PIPCI_URL"].startswith("http://127.0.0.1:")
+    assert any("http://engine:8000/" in r for r in scans) and any("http://public.pipci.test:8000/" in r for r in scans)
+    down = job["steps"][-1]
+    assert "-f ci/compose.yml down -v" in down["run"] and down["if"] == "always()"
+    assert all(" -p pipci " in r for r in runs if "ci/compose.yml" in r)            # one project name, nothing shared with a deployment
+
+
+def test_the_ci_stack_runs_the_sandbox_as_shipped_and_names_nothing_on_the_host():
+    ci, shipped = load("ci/compose.yml"), load("docker-compose.yml")["services"]
+    engine, runner = ci["services"]["engine"], ci["services"]["runner"]
+    for key in ("command", "network_mode", "read_only", "tmpfs", "cap_drop", "security_opt", "pids_limit", "mem_limit", "cpus", "user"):
+        assert runner[key] == shipped["pip-runner"][key], key
+    assert engine["image"] == runner["image"] and engine["environment"]["LLM_BACKEND"] == "fake"
+    socket_volume = next(v.split(":")[0] for v in runner["volumes"] if v.endswith(":/run/pip-runner"))
+    assert f"{socket_volume}:/run/pip-runner" in engine["volumes"]
+    assert engine["environment"]["MODULE_RUNNER"] == "unix:///run/pip-runner/runner.sock"
+    assert all(p.startswith("127.0.0.1:") for p in engine["ports"])
+    assert not any("container_name" in s for s in ci["services"].values())
+    assert not set(ci["volumes"]) & set(load("docker-compose.yml")["volumes"])
+    assert "public.pipci.test" in engine["networks"]["default"]["aliases"] and engine["environment"]["PUBLIC_HOSTS"] == "public.pipci.test"

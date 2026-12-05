@@ -64,7 +64,7 @@ class Settings:
     heartbeat_seconds: float = 300
     tick_seconds: float = 120
     min_tick_interval: float = 15
-    monitor_seconds: float = 30
+    monitor_seconds: float = 30         # how often the world steps and each agent's stats are checked (MONITOR_SECONDS; CI's stack shortens it)
     tick_overdue_seconds: float = 900   # /healthz: a tick this much later than due is "overdue" (app/health.py)
 
     daily_token_budget: int = 5_000_000
@@ -220,6 +220,7 @@ class Settings:
             heartbeat_seconds=_float("HEARTBEAT_SECONDS", 300),
             tick_seconds=_float("TICK_SECONDS", 120),
             min_tick_interval=_float("MIN_TICK_INTERVAL", 15),
+            monitor_seconds=_float("MONITOR_SECONDS", 30),
             tick_overdue_seconds=_float("TICK_OVERDUE_SECONDS", 900),
             daily_token_budget=_int("DAILY_TOKEN_BUDGET", 5_000_000),
             garden_plots=_int("GARDEN_PLOTS", 3),

@@ -95,8 +95,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
-      - run: pip install --require-hashes -r requirements-dev.lock
-      - run: pip install playwright==1.65.2
+      - run: pip install --require-hashes -r requirements-dev.lock     # Playwright and axe-core (bundled) are in it
       - run: python -m playwright install --with-deps chromium
       - run: pytest -q -m browser --junitxml=junit.xml
       - if: failure()
@@ -118,6 +117,54 @@ jobs:
         run: >-
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2
           image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress pip-world:ci
+
+  service:
+    # Gate 2 (docs/AUDIT-test-lattice.md): the built image, running as it ships (the engine and its pip-runner sandbox, ci/compose.yml)
+    # with the fake model. Every unit test can pass while the container doesn't: the service tests (tests/test_service.py) check that it
+    # is up, ticks, runs a module's hook through the runner's socket and that its public host refuses writes; then ZAP's baseline scan
+    # (passive) reads the owner's and the public view, failing on any alert ci/zap-rules.tsv doesn't ignore.
+    runs-on: ubuntu-latest
+    env:
+      PIPCI_IMAGE: pip-world:ci
+      PIPCI_URL: http://127.0.0.1:18765
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: pip-world:ci
+      - name: Start the stack
+        run: docker compose -p pipci -f ci/compose.yml up --wait --wait-timeout 120
+      - name: Service tests
+        run: pytest -q -m service --junitxml=junit.xml
+      - if: failure()
+        run: python scripts/annotate_failures.py junit.xml
+      - name: ZAP baseline, the owner's view
+        if: ${{ !cancelled() }}
+        run: ci/zap-baseline.sh http://engine:8000/ui/ owner
+      - name: ZAP baseline, the public view
+        if: ${{ !cancelled() }}
+        run: ci/zap-baseline.sh http://public.pipci.test:8000/ui/ public
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: zap-reports
+          path: zap-reports/
+      - name: The stack's logs
+        if: failure()
+        run: docker compose -p pipci -f ci/compose.yml logs --no-color
+      - name: Stop the stack
+        if: always()
+        run: docker compose -p pipci -f ci/compose.yml down -v
 
   api-contract:
     # The API's schema (tests/fixtures/openapi.json; the test suite fails when it and the app disagree) is linted, and on a pull request

@@ -169,3 +169,12 @@ async def test_a_loop_that_just_ends_is_started_again_and_a_failing_step_is_logg
             await task
     assert next(e["data"] for e in a.state.events(10) if e["kind"] == "error")["error"] == "the agent's loop stopped; started again"
     assert "world step failed" in caplog.messages
+
+
+def test_the_beat_of_the_worlds_steps_comes_from_the_environment(monkeypatch):
+    """MONITOR_SECONDS: how often the world steps (modules, places, post) and each agent's stats are checked; CI's service stack
+    (ci/compose.yml) shortens it so a module is live within seconds of starting."""
+    monkeypatch.delenv("MONITOR_SECONDS", raising=False)
+    assert Settings.from_env().monitor_seconds == 30
+    monkeypatch.setenv("MONITOR_SECONDS", "2.5")
+    assert Settings.from_env().monitor_seconds == 2.5

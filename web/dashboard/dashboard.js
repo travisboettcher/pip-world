@@ -68,7 +68,7 @@ function picker() {
   const pick = h('select', { class: 'picker', 'aria-label': 'Whose page' },
     ...ctx.agents.map((a) => h('option', { value: a.key, selected: a.key === (agentKey || ctx.agents[0].key) }, a.name)));
   pick.addEventListener('change', () => { location.search = `?agent=${encodeURIComponent(pick.value)}`; });
-  $('name').replaceWith(pick);
+  $('name').replaceChildren(pick);                 // inside the heading: the page keeps its h1 (axe, 2026-12-05)
 }
 
 // ---- tabs and their cards -----------------------------------------------------------------------------------------------------------

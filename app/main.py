@@ -31,6 +31,7 @@ from . import projects as proj
 from . import worldmap
 from . import world_view
 from .config import Settings
+from .security_headers import SecurityHeaders
 from .llm import get_backend
 from . import loop
 from .loop import Agent
@@ -504,6 +505,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         def root():
             return RedirectResponse("/ui/")
 
+    app.add_middleware(SecurityHeaders)                 # added last, so outermost: every response gets them, a refusal too
     return app
 
 
