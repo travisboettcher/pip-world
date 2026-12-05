@@ -8,6 +8,7 @@ readably; they are not what keeps the world safe.
 """
 import ast
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -122,7 +123,8 @@ async def run(source: str, hook: str, ctx: dict) -> dict:
     try:
         out, _ = await asyncio.wait_for(proc.communicate(payload), WALL_SECONDS)
     except asyncio.TimeoutError:
-        proc.kill()
+        with contextlib.suppress(ProcessLookupError):           # it may have ended just as the clock ran out
+            proc.kill()
         await proc.wait()
         return {"ok": False, "error": f"it took longer than {WALL_SECONDS:g} seconds", "timeout": True}
     if len(out) > OUTPUT_MAX:

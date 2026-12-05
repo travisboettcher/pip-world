@@ -1,4 +1,5 @@
 """Modules, step 1 (docs/DESIGN-modules.md): the sandbox, the referee, the lifecycle, and the clock's workings as a module."""
+import asyncio
 import json
 import threading
 import time
@@ -166,6 +167,20 @@ async def test_a_child_that_misbehaves_is_described(monkeypatch):
     child("import sys, time; sys.stdin.read(); time.sleep(10)")
     monkeypatch.setattr(S, "WALL_SECONDS", 0.3)
     assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it took longer than 0.3 seconds", "timeout": True}
+
+
+@pytest.mark.asyncio
+async def test_a_hook_that_ends_just_as_its_time_runs_out_is_still_a_timeout(monkeypatch):
+    """Found in the Ashfall day on a loaded host: the clock ran out as the hook finished, killing the ended process raised
+    ProcessLookupError, and the hook's error escaped the runner instead of coming back as a result."""
+    real = asyncio.wait_for
+
+    async def too_late(aw, timeout):
+        await real(aw, 10)                                   # the hook finishes...
+        raise asyncio.TimeoutError                           # ...but the clock had already run out
+    monkeypatch.setattr(S.asyncio, "wait_for", too_late)
+    assert await S.run("def on_tick(ctx):\n    return {}\n", "on_tick", {}) == \
+        {"ok": False, "error": f"it took longer than {S.WALL_SECONDS:g} seconds", "timeout": True}
 
 
 @pytest.mark.asyncio
