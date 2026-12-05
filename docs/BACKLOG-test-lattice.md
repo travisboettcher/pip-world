@@ -72,11 +72,11 @@ Cells: Correctness G2, Accessibility G1/G2, Security G2, Observability G2
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L4.1 | `ci/compose.yml`: engine + runner from the CI-built image, `LLM_BACKEND=fake` | todo | |
-| L4.2 | `service` pytest marker: health, a fake tick lands, a hook runs through the real socket, public host refuses writes | todo | |
-| L4.3 | axe-core in the browser test, failing on serious/critical | todo | |
-| L4.4 | ZAP baseline against the container, owner and public modes | todo | |
-| L4.5 | (optional) axe per dashboard panel, for high localisation | todo | |
+| L4.1 | `ci/compose.yml`: engine + runner from the CI-built image, `LLM_BACKEND=fake` | done | `ci/compose.yml`: engine + runner from the built image, fake backend, project `pipci`, public host via a network alias |
+| L4.2 | `service` pytest marker: health, a fake tick lands, a hook runs through the real socket, public host refuses writes | done | `tests/test_service.py` (`-m service`, skipped without `PIPCI_URL`): ticks land, a hook runs through the real socket, public refuses 7 writes |
+| L4.3 | axe-core in the browser test, failing on serious/critical | done | `axe-playwright-python` (bundles axe-core); no serious/critical; fixed 2 moderate (tablist landmark, missing h1) |
+| L4.4 | ZAP baseline against the container, owner and public modes | done | `ci/zap-baseline.sh` + `ci/zap-rules.tsv` (4 ignores with reasons); found missing security headers, fixed in `app/security_headers.py` |
+| L4.5 | (optional) axe per dashboard panel, for high localisation | dropped | needs a fixture page per panel; axe reports per tab instead |
 
 ### 5. Observability foundation
 
@@ -84,10 +84,10 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L5.1 | JSON log formatter | todo | |
-| L5.2 | `/metrics` (owner host only): ticks, tick duration, tokens by backend, refusals, runner failures, LLM parse errors, public refusals | todo | |
-| L5.3 | `~/docker/observability/`: Prometheus, Grafana, Loki, Alloy, Alertmanager → Matrix | todo | |
-| L5.4 | SLOs: ticks on schedule, public page up; token-spend alert | todo | |
+| L5.1 | JSON log formatter | done | `LOG_FORMAT=json` (`app/logs.py`); default `text` |
+| L5.2 | `/metrics` (owner host only): ticks, tick duration, tokens by backend, refusals, runner failures, LLM parse errors, public refusals | done | `app/metrics.py`, `world_*` names; owner host only; see `docs/DESIGN-observability.md` |
+| L5.3 | `~/docker/observability/`: Prometheus, Grafana, Loki, Alloy, Alertmanager → Matrix | review | `~/docker/observability/` written and validated (promtool, amtool, alloy, loki, hllc), not started: owner |
+| L5.4 | SLOs: ticks on schedule, public page up; token-spend alert | review | alert rules + SLO recording rules with `promtool test rules`; public-page uptime stays with Kuma |
 
 ## Next: staging and Gate 3
 
@@ -112,7 +112,11 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 - CrowdSec + Traefik bouncer on the edge
 - Tempo/Jaeger, LHCI server, Dependency-Track, Falco: only when a need shows up
 - Pact Broker: only if an API consumer leaves this repo
-- Clear Spectral's warnings on the OpenAPI snapshot (operation tags, an info description): after items 4 and 5 merge
+- Clear Spectral's warnings on the OpenAPI snapshot (operation tags, an info description)
+- 97 older surviving mutants in large functions items 4 and 5 touched by a line or two (`GameMaster.ask`, `Agent._tick`,
+  `_scene_line`, `_converse`, `_run_tool`, `layouts.build_part`'s params default): gaps that predate this work
+- Decide whether anything should frame the dashboard: `frame-ancestors 'self'` / `X-Frame-Options: SAMEORIGIN` now forbid it
+  (nothing in `~/docker` does today; widen it in `app/security_headers.py`)
 
 ## Scorecard
 
@@ -121,8 +125,8 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 | | Correctness | Contracts | Accessibility | Security | Performance | Observability |
 |---|---|---|---|---|---|---|
 | **G0** | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ |
-| **G1** | ✅ | ⬜ | ❌ | ✅ | ⬜ | ⬜ |
-| **G2** | 🟡 | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **G1** | ✅ | ⬜ | 🟡 | ✅ | ⬜ | ⬜ |
+| **G2** | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | **G3** | 🟡 | ⬜ | ❌ | 🟡 | ❌ | ❌ |
 | **G4** | 🟡 | ❌ | ⬜ | 🟡 | 🟡 | 🟡 |
 
@@ -142,3 +146,9 @@ G4 correctness turns green once L2.2–L2.4 are live.
 - 2026-12-05: fixed a flaky test (`test_meeting.py` compared rounded timestamps across a second boundary; it failed PR #20).
   Dependabot grouped to one PR per ecosystem (the first run opened 14). Nightly scoped mutation in CI. The old `_sleep`/`tick`
   survivors handled. Items 4 and 5 started.
+- 2026-12-05: items 4 and 5 merged. ZAP found no security headers (now a middleware with a CSP; inline styles moved to the CSSOM
+  so the CSP needs no `unsafe-inline`). axe found two moderate issues, fixed. A flake in the Ashfall day was a real sandbox race:
+  a hook ending just as its time ran out raised ProcessLookupError out of the runner; fixed with a regression test.
+  Owner to deploy the observability stack (`~/docker/observability/README.md`) and set `LOG_FORMAT=json` on the deployments.
+  Mutation over the changed code: at least 98.7% (460+ killed in the new modules and the hook/sandbox code; 6 survivors in changed
+  lines, 4 equivalent and 2 in an older expression). Whole functions: ~92.8%, the rest older gaps (see Later).
