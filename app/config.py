@@ -36,6 +36,14 @@ def _approval(raw: str) -> str:
     return ",".join(names)
 
 
+def _log_format(raw: str) -> str:
+    """LOG_FORMAT: text (readable, the default) or json (one object per line, for a log collector: app/logs.py)."""
+    fmt = (raw or "text").strip().lower()
+    if fmt not in ("text", "json"):
+        raise ValueError(f"LOG_FORMAT is text or json, not {raw!r}")
+    return fmt
+
+
 def _float(name: str, default: float) -> float:
     return float(os.environ.get(name) or default)
 
@@ -159,6 +167,7 @@ class Settings:
     # What is running: set by the image build (VERSION and REVISION build args), shown on the dashboard
     version: str = "dev"
     revision: str = ""
+    log_format: str = "text"                # LOG_FORMAT: text, or json for a log collector (app/logs.py)
 
     # The public, read-only view (docs/DESIGN-public-view.md): requests whose Host is listed are served the scrubbed, read-only surface
     public_hosts: list = field(default_factory=list)
@@ -203,6 +212,7 @@ class Settings:
             wish_share=(e("WISH_SHARE") or "on").lower() if (e("WISH_SHARE") or "on").lower() in ("on", "off") else "on",
             version=e("PIP_VERSION") or "dev",
             revision=(e("PIP_REVISION") or "")[:7],
+            log_format=_log_format(e("LOG_FORMAT") or ""),
             public_hosts=[h.split(":")[0].strip().lower() for h in (e("PUBLIC_HOSTS") or "").split(",") if h.strip()],
             public_redact=[n.strip() for n in (e("PUBLIC_REDACT") or "").split(",") if n.strip()],
             persona_path=e("PERSONA_PATH", "/srv/persona.md"),

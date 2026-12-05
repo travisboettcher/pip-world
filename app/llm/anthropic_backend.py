@@ -3,7 +3,7 @@ import base64
 from anthropic import AsyncAnthropic
 
 from ..config import Settings
-from .base import LLMResponse, ToolCall, ToolSpec, Usage
+from .base import LLMResponse, ToolCall, ToolSpec, UnparseableResponse, Usage
 
 
 def _to_api(m: dict) -> dict:
@@ -46,7 +46,7 @@ class AnthropicBackend:
         kwargs = {}
         if self.effort:
             kwargs["extra_body"] = {"output_config": {"effort": self.effort}}
-        resp = await self.client.messages.create(
+        request = dict(
             model=self.model,
             max_tokens=max_tokens,
             system=system,
@@ -57,15 +57,22 @@ class AnthropicBackend:
             ],
             **kwargs,
         )
-        text, calls = [], []
-        for block in resp.content:
-            if block.type == "text":
-                text.append(block.text)
-            elif block.type == "tool_use":
-                calls.append(ToolCall(block.id, block.name, dict(block.input)))
-        return LLMResponse(
-            text="".join(text).strip(),
-            tool_calls=calls,
-            usage=Usage(resp.usage.input_tokens, resp.usage.output_tokens),
-            raw=resp.content,
-        )
+        try:
+            return _read(await self.client.messages.create(**request))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:      # an answer not in the shape the SDK knows
+            raise UnparseableResponse(f"{type(e).__name__}: {e}") from e
+
+
+def _read(resp) -> LLMResponse:
+    text, calls = [], []
+    for block in resp.content:
+        if block.type == "text":
+            text.append(block.text)
+        elif block.type == "tool_use":
+            calls.append(ToolCall(block.id, block.name, dict(block.input)))
+    return LLMResponse(
+        text="".join(text).strip(),
+        tool_calls=calls,
+        usage=Usage(resp.usage.input_tokens, resp.usage.output_tokens),
+        raw=resp.content,
+    )

@@ -5,7 +5,7 @@ import json
 import httpx
 
 from ..config import Settings
-from .base import LLMResponse, ToolCall, ToolSpec, Usage
+from .base import LLMResponse, ToolCall, ToolSpec, UnparseableResponse, Usage
 
 
 def _to_api(m: dict) -> list[dict]:
@@ -54,19 +54,28 @@ class OpenAICompatBackend:
         }
         r = await self.http.post(self.url, json=body, headers=self.headers)
         r.raise_for_status()
-        data = r.json()
-        msg = data["choices"][0]["message"]
-        calls = []
-        for tc in msg.get("tool_calls") or []:
-            args = tc["function"].get("arguments") or "{}"
-            try:
-                parsed = json.loads(args) if isinstance(args, str) else args
-            except json.JSONDecodeError:              # cut off at max_tokens, or not JSON at all
-                parsed = {}
-            calls.append(ToolCall(tc.get("id", ""), tc["function"]["name"], parsed if isinstance(parsed, dict) else {}))
-        u = data.get("usage") or {}
-        return LLMResponse(
-            text=(msg.get("content") or "").strip(),
-            tool_calls=calls,
-            usage=Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0)),
-        )
+        try:
+            return _read(r.json())
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:      # not JSON, or not the shape we know
+            raise UnparseableResponse(f"{type(e).__name__}: {e}") from e
+
+
+def _read(data: dict) -> LLMResponse:
+    msg = data["choices"][0]["message"]
+    calls, unparsed = [], 0
+    for tc in msg.get("tool_calls") or []:
+        args = tc["function"].get("arguments") or "{}"
+        try:
+            parsed = json.loads(args) if isinstance(args, str) else args
+        except json.JSONDecodeError:              # cut off at max_tokens, or not JSON at all
+            parsed = None
+        if not isinstance(parsed, dict):
+            parsed, unparsed = {}, unparsed + 1
+        calls.append(ToolCall(tc.get("id", ""), tc["function"]["name"], parsed))
+    u = data.get("usage") or {}
+    return LLMResponse(
+        text=(msg.get("content") or "").strip(),
+        tool_calls=calls,
+        usage=Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0)),
+        unparsed=unparsed,
+    )

@@ -14,6 +14,7 @@ from . import guide
 from . import world_pack
 from . import library as lib
 from . import memory as mem
+from . import metrics
 from . import builder
 from . import calendar
 from . import becoming
@@ -405,10 +406,13 @@ class Agent:
         """One wake, as this agent (never while another agent's talk has it)."""
         async with self.talking:
             with self.acting():
+                started, ok = time.monotonic(), False
                 try:
                     await self._wake_once(reason)
+                    ok = True
                 finally:
                     self.last_tick_done = time.time()
+                    metrics.tick(self.identity.key, reason, ok, time.monotonic() - started)
 
     async def _wake_once(self, reason: str) -> None:
         """One wake. A visitor message the agent read but never answered gets one more look (see _second_chance)."""
@@ -484,7 +488,7 @@ class Agent:
             self._budget_logged = False
 
             await self.outreach.typing([m["id"] for m in inbox])  # "typing..." wherever the agent is about to answer
-            resp = await self.backend.complete(
+            resp = await metrics.complete(self.backend,
                 system=self._system_prompt(), messages=messages, tools=specs,
                 max_tokens=self.s.llm_max_tokens,
             )
@@ -518,17 +522,22 @@ class Agent:
         """Execute one tool call. Always returns a result dict (errors are results too)."""
         out = {"id": call.id, "name": call.name, "followup": False, "is_error": False}
         entry = self.tools.get(canonical(call.name))
+        named = canonical(call.name) if entry else "unknown"            # /metrics: a tool's own name, never one the model made up
         if index >= MAX_TOOL_CALLS:
             out.update(content="skipped: too many tool calls this turn", is_error=True)
+            metrics.tool(named, "too_many")
         elif not stakes.allowed(self.state, canonical(call.name)):
             out.update(content="you're too weak for that; eat, rest or sleep until you recover", is_error=True, followup=True)
+            metrics.tool(named, "not_allowed")
         elif (mod := await module_tool(self.ctx, call.name, call.arguments, engine_has=bool(entry))) is not None:
             self.state.log("tool", tool=call.name, args=call.arguments, result=mod.text, module=mod.module, **({"first": mod.first} if mod.first else {}),
                            **({"noop": True} if mod.noop else {}))
             out.update(content=mod.text, followup=mod.followup)
+            metrics.tool(call.name)                                     # a live module's tool: its name is the module's, not the model's
         elif not entry:
             self.state.log("tool_error", tool=call.name, error="unknown or disabled tool")
             out.update(content=f"error: unknown or disabled tool {call.name!r}", is_error=True, followup=True)
+            metrics.tool(named, "unknown_tool")
         else:
             try:
                 result = await entry[1](self.ctx, call.arguments)
@@ -536,7 +545,9 @@ class Agent:
                 self.state.log("tool_error", tool=call.name, args=call.arguments,
                                error=f"{type(e).__name__}: {e}")
                 out.update(content=f"error: {type(e).__name__}: {e}", is_error=True, followup=True)
+                metrics.tool(named, "error")
             else:
+                metrics.tool(named)
                 self.state.log("tool", tool=call.name, args=call.arguments, result=result.text,
                                **({"noop": True} if result.noop else {}))
                 out.update(content=result.text, followup=result.followup,
@@ -566,7 +577,7 @@ class Agent:
                     ended = "budget"
                     break
                 on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), ch), time.time(), 1)
-                resp = await self.backend.complete(system=talk.system(self._persona(), ch),
+                resp = await metrics.complete(self.backend, system=talk.system(self._persona(), ch),
                                                    messages=[{"role": "user", "content": talk.prompt(self.state, ch, clock_line(time.time()), time.time(), on_mind)}],
                                                    tools=talk.specs(self.tools), max_tokens=self.s.llm_max_tokens)
                 self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
@@ -669,7 +680,7 @@ class Agent:
                                   and m.get("sender") == listener.identity.name])
         partner = {"name": listener.identity.name, "about": listener.identity.kind}
         on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), partner), time.time(), 1)
-        resp = await self.backend.complete(system=talk.system(self._persona(), partner),
+        resp = await metrics.complete(self.backend, system=talk.system(self._persona(), partner),
                                            messages=[{"role": "user", "content": talk.prompt(self.state, partner, clock_line(time.time()), time.time(), on_mind)}],
                                            tools=talk.specs(self.tools), max_tokens=self.s.llm_max_tokens)
         self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)

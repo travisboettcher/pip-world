@@ -17,6 +17,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from . import metrics
 from . import public_view as pv
 from . import sandbox
 from . import world_pack
@@ -1414,7 +1415,7 @@ async def call(state, settings, runner, m: dict, hook: str, now: float, trial: b
         state.add_module_call(m["id"], now, hook, True, 0, "misfired (the work is rough)")
         return {"ok": True, "error": "", "refused": "", "wake": False, "reply": "", "misfired": True, "changed": False}
     t0 = time.monotonic()
-    res = await runner.run(m["source"], hook.split(":")[0], context(state, settings, m, now, **extra))
+    res = await metrics.run_hook(runner, m["source"], hook.split(":")[0], context(state, settings, m, now, **extra))
     ms = round((time.monotonic() - t0) * 1000)
     changes, refused, out = None, "", {"wake": False, "reply": ""}
     if res.get("ok") and not res.get("missing"):

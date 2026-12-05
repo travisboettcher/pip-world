@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app.config import Settings
-from app.llm.base import LLMResponse, ToolCall, Usage
+from app.llm.base import LLMResponse, ToolCall, UnparseableResponse, Usage
 from app.llm.fake import FakeBackend
 from tests.backend_contract import BackendContract
 
@@ -173,3 +173,21 @@ async def test_the_recorder_keeps_the_vendors_body_and_hands_the_backend_the_sam
     assert [c.arguments for c in resp.tool_calls] == [c["arguments"] for c in expect["tool_calls"]]
     assert seen[0][0] == 200 and json.loads(seen[0][1]) == fixture(h.vendor, "tool_call")["body"]
     assert set(rec.SCENARIOS) <= {f.stem for f in (FIXTURES / h.vendor).glob("*.json")}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("make", [AnthropicHarness, OpenAIHarness])
+@pytest.mark.parametrize("scenario", ["not_json", "missing_fields"])
+async def test_an_answer_the_backend_cannot_read_raises_unparseable_so_metrics_can_tell_it_from_an_outage(make, scenario):
+    h = make()
+    h.answer(scenario)
+    with pytest.raises(UnparseableResponse):
+        await h.backend.complete("s", [{"role": "user", "content": "hi"}], [], 16)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario,unparsed", [("tool_call", 0), ("truncated_tool_call", 1), ("arguments_not_object", 1)])
+async def test_tool_arguments_that_are_not_json_are_counted_on_the_response(scenario, unparsed):
+    h = OpenAIHarness()
+    h.answer(scenario)
+    assert (await h.backend.complete("s", [{"role": "user", "content": "hi"}], [], 16)).unparsed == unparsed

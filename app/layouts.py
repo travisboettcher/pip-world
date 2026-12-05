@@ -13,6 +13,7 @@ import json
 import time
 
 from . import geometry
+from . import metrics
 from .geometry import Bad
 
 PLACE_SHAPES_MAX = 3000
@@ -49,7 +50,7 @@ def part_named(state, name: str, waiting: bool = False) -> dict | None:
 
 async def build_part(runner, m: dict, params: dict, season_: str, seed: int) -> dict:
     """One part, built with these params (over its manifest's defaults). Raises Bad with what went wrong."""
-    res = await runner.run(m["source"], "on_build", {"params": {**m["manifest"].get("params", {}), **params}, "season": season_, "seed": seed})
+    res = await metrics.run_hook(runner, m["source"], "on_build", {"params": {**m["manifest"].get("params", {}), **params}, "season": season_, "seed": seed})
     if not res.get("ok"):
         raise Bad(f"part {m['name']}: {res.get('error', 'it failed')}")
     if res.get("missing"):
@@ -100,7 +101,7 @@ async def build_place(state, settings, runner, m: dict, now: float, waiting: boo
     s = season(state)
     key = key or m["manifest"]["place"]
     details = details or {"key": key}
-    res = await runner.run(m["source"], "on_build", {"params": {}, "season": s, "seed": seed_of(key), "place": key, "details": details})
+    res = await metrics.run_hook(runner, m["source"], "on_build", {"params": {}, "season": s, "seed": seed_of(key), "place": key, "details": details})
     if not res.get("ok"):
         raise Bad(f"{m['name']}: {res.get('error', 'it failed')}")
     plan = _plan(res.get("result"))

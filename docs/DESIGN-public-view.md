@@ -32,7 +32,8 @@ replaced `/projects` in 0.48.0), `/abilities`, `/creations`, `/works` (+ `/works
 `people`). `/state` carries the agent's `session` (what it is busy with) in both views.
 
 Owner-only: `POST /inbox`, `/items`, `/tick`, `/reflect`; `PATCH`/`DELETE /places/{key}`; `/letters`, `/characters`, `/outreach`, `/recall`,
-`/library/*`, the API docs.
+`/library/*`, the API docs, `/metrics` (docs/DESIGN-observability.md). Each refusal is counted in `/metrics`
+(`world_public_refusals_total`, by reason: `not_allowed`, or `too_many_streams` for a 503 from `/stream`).
 
 Event kinds dropped from the public feed: `say`, `inbox`, `inbox_read`, `gift`, `outreach`, `letter_sent`, `letter_read`, `companion`
 (they can quote a visitor or a real person), `start`, `error`, `tool_error`, `gm_error`, `reflection_error`, `budget_exceeded`,

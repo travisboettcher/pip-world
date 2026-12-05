@@ -13,6 +13,7 @@ import re
 
 from .llm.base import LLMBackend, ToolSpec
 from . import invented_places
+from . import metrics
 from . import place_kinds
 from . import world_pack
 from .state import State
@@ -50,7 +51,7 @@ class GameMaster:
         spec = ToolSpec("report", "Report your answer.", {"type": "object", "properties": properties,
                                                             "required": required})
         try:
-            resp = await self.backend.complete(system=system or self.system, messages=[{"role": "user", "content": task}],
+            resp = await metrics.complete(self.backend, system=system or self.system, messages=[{"role": "user", "content": task}],
                                                tools=[spec], max_tokens=max_tokens or self.max_tokens)
         except Exception as e:
             log.warning("gm %s failed: %s", purpose, e)
@@ -65,6 +66,7 @@ class GameMaster:
             except json.JSONDecodeError:
                 out = None
         if not isinstance(out, dict) or any(k not in out for k in required):
+            metrics.unusable(self.backend)
             self.state.log("gm_error", purpose=purpose, error="no usable report")
             return None
         return out

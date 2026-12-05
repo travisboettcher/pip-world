@@ -124,11 +124,13 @@ async def run(source: str, hook: str, ctx: dict) -> dict:
     except asyncio.TimeoutError:
         proc.kill()
         await proc.wait()
-        return {"ok": False, "error": f"it took longer than {WALL_SECONDS:g} seconds"}
+        return {"ok": False, "error": f"it took longer than {WALL_SECONDS:g} seconds", "timeout": True}
     if len(out) > OUTPUT_MAX:
         return {"ok": False, "error": f"it returned too much ({len(out)} bytes; at most {OUTPUT_MAX})"}
     if not out:
-        return {"ok": False, "error": "it used more than its share of time" if proc.returncode in (-24, -9) else "it stopped without answering"}
+        if proc.returncode in (-24, -9):                             # killed at its CPU limit (SIGXCPU, then SIGKILL)
+            return {"ok": False, "error": "it used more than its share of time", "timeout": True}
+        return {"ok": False, "error": "it stopped without answering"}
     try:
         res = json.loads(out)
     except ValueError:
