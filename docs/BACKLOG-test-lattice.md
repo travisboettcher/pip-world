@@ -63,7 +63,7 @@ Cells: Contracts G0, Contracts G2, groundwork for Contracts G4
 | L3.2 | Re-record the backend fixtures from real responses once (needs API keys: owner) | todo | owner: `scripts/record_llm_fixtures.py` (see `tests/fixtures/llm/README.md`) |
 | L3.3 | `RunnerContract` suite: the in-process path and `runner_service` over the socket | done | `tests/runner_contract.py`; real `runner_service` on a temp socket; fixed local path running non-`on_` functions |
 | L3.4 | `/openapi.json` snapshot in the repo; a test fails when it changes unreviewed | done | `tests/fixtures/openapi.json`; regenerate with `scripts/update_openapi_snapshot.py` |
-| L3.5 | Spectral lint + `oasdiff breaking` on the snapshot in CI | review | CI `api-contract` job written, not yet run: check it on the first PR |
+| L3.5 | Spectral lint + `oasdiff breaking` on the snapshot in CI | done | Spectral green on main (warnings only); `oasdiff breaking` ran on the first Dependabot PRs: no breaking changes |
 | L3.6 | JSON Schemas for world-pack files; every shipped world validates; hook in pre-commit | done | `app/pack_schema/`; pre-commit hook + `tests/test_pack_schema.py` |
 
 ### 4. A Gate 2 job in CI against the built image
