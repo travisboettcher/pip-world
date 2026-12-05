@@ -246,13 +246,15 @@ async def test_what_a_villager_heard_from_one_agent_waits_for_them_whatever_the_
     at(wren, "ruins")
     at(ivo, "lockup")
     wren.state.add_character("Marta", "villager", None, "x", 60, 0, place="ruins")
+    before = time.time()
     r = await use(wren, "say", to="Marta", text="What does the gate pay for?")
     assert r.text.startswith("said it to Marta")
     with ivo.acting():
         await nb._visits(ivo.state, ivo.s, None, time.time())                     # Ivo's beat, far from her
     with wren.acting():
         heard = wren.state.find_character("Marta")["heard"]
-    assert [(h["text"], h["by"], round(h["ts"])) for h in heard] == [("What does the gate pay for?", "wren", round(time.time()))]
+    assert [(h["text"], h["by"]) for h in heard] == [("What does the gate pay for?", "wren")]
+    assert before <= heard[0]["ts"] <= time.time()        # (not round(ts) == round(now): that flakes across a second boundary)
     at(ivo, "ruins")
     with ivo.acting():
         assert "hasn't answered yet" not in ivo._perception("timer", [])                  # not his question
