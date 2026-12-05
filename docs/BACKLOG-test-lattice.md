@@ -103,14 +103,16 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 
 ## Later / deferred
 
-- Kill 12 old surviving mutants in `Agent._sleep` and 1 in `Agent.tick`, in lines this work didn't change: resetting the `_force` and
+- ~~Kill 12 old surviving mutants in `Agent._sleep` and 1 in `Agent.tick`~~: done 2026-12-05. 6 were on a flag nothing read
+  (`_urgent`, removed); the rest have tests in `tests/test_mut_loop_sleep.py`. Originally:, in lines this work didn't change: resetting the `_force` and
   `_urgent` flags, the `min_tick_interval` wait after an event, and the wake reason passed on. Found by the 2026-12-04 scoped run.
-- Nightly diff-scoped mutation run in CI (GitHub's runners, never the homelab)
+- ~~Nightly diff-scoped mutation run in CI~~: done 2026-12-05 (`.github/workflows/mutation.yml`, `scripts/mutation_scope.py`)
 - Lighthouse CI on the dashboard and public page
 - Plausible on the public page
 - CrowdSec + Traefik bouncer on the edge
 - Tempo/Jaeger, LHCI server, Dependency-Track, Falco: only when a need shows up
 - Pact Broker: only if an API consumer leaves this repo
+- Clear Spectral's warnings on the OpenAPI snapshot (operation tags, an info description): after items 4 and 5 merge
 
 ## Scorecard
 
@@ -137,3 +139,6 @@ G4 correctness turns green once L2.2–L2.4 are live.
 - 2026-12-04: mutation on the changed functions: 96.0% (335 of 349 caught). The 14 left are 1 equivalent (`holds`: a missing
   sleep time read as 0 or 1) and 13 older ones (see Later). `scripts` added to mutmut's `also_copy`: the new tests read it.
   Clear `mutants/` after deleting or renaming a test, or mutmut keeps running the stale copy.
+- 2026-12-05: fixed a flaky test (`test_meeting.py` compared rounded timestamps across a second boundary; it failed PR #20).
+  Dependabot grouped to one PR per ecosystem (the first run opened 14). Nightly scoped mutation in CI. The old `_sleep`/`tick`
+  survivors handled. Items 4 and 5 started.
