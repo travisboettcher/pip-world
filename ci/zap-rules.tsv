@@ -1,0 +1,7 @@
+# ZAP baseline rules for CI's service job (ci/compose.yml; zap-baseline.py -c). A rule not listed here is WARN, and the job runs the
+# scan without -I, so any alert not ignored below fails it: a new finding is fixed (security headers live in app/security_headers.py)
+# or, if it is acceptable, added here as IGNORE with the reason. Columns: rule id, IGNORE, (the reason). Tab-separated.
+10027	IGNORE	(Suspicious Comments: the page's comments are pointers to the docs of an open-source repository; the code is public anyway)
+10049	IGNORE	(Content Cacheability: informational; the page is no-cache on purpose (NoCacheStaticFiles), the public view is cacheable on purpose (public_view.CACHE_SECONDS))
+10109	IGNORE	(Modern Web Application: informational; the page is a script-built dashboard, so the spider sees few links)
+90004	IGNORE	(Site isolation: CORP is sent (same-site); COEP would add nothing (no cross-origin isolation is needed, no SharedArrayBuffer), and COOP is ignored by browsers over plain HTTP with a console error, so a proxy serving HTTPS adds it (app/security_headers.py))

@@ -1,0 +1,64 @@
+# Gate 2 (docs/AUDIT-test-lattice.md): the image CI just built, run as it ships (the engine and its pip-runner sandbox) with the fake
+# model, for the service tests (tests/test_service.py, `pytest -m service`) and the ZAP baseline scans. CI's `service` job runs it:
+#   PIPCI_IMAGE=pip-world:ci docker compose -p pipci -f ci/compose.yml up --wait
+# No container names and no named host resources: everything is scoped to the compose project (-p), so it can't clash with a deployment
+# on the same machine. The engine is published on 127.0.0.1 only (PIPCI_PORT); on the project's network it is `engine` (the owner) and
+# `public.pipci.test` (a host in PUBLIC_HOSTS: the public view).
+services:
+  engine:
+    image: ${PIPCI_IMAGE:-pip-world:ci}
+    environment:
+      LLM_BACKEND: fake
+      MODULE_RUNNER: unix:///run/pip-runner/runner.sock
+      PUBLIC_HOSTS: public.pipci.test
+      # Tick and step the world every two seconds and keep ticking (no bedtime), and reach for nothing outside the stack.
+      PACING: fixed_tick
+      TICK_SECONDS: "2"
+      MIN_TICK_INTERVAL: "1"
+      MONITOR_SECONDS: "2"
+      SLEEP: "0"
+      OUTREACH: "off"
+      MODULES_NOTIFY: "off"
+      WEATHER: "0"
+    ports:
+      - "127.0.0.1:${PIPCI_PORT:-18765}:8000"
+    volumes:
+      - data:/data
+      - runner-socket:/run/pip-runner
+    networks:
+      default:
+        aliases: [public.pipci.test]
+    depends_on:
+      runner:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  # The sandbox for modules, isolated as docker-compose.yml runs it: no network, read-only, unprivileged, limited.
+  runner:
+    image: ${PIPCI_IMAGE:-pip-world:ci}
+    command: ["python", "-m", "app.runner_service"]
+    environment:
+      - RUNNER_SOCKET=/run/pip-runner/runner.sock
+    volumes:
+      - runner-socket:/run/pip-runner
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    user: "65534:65534"
+    healthcheck:   # its own /healthz, over the socket the engine uses
+      test: ["CMD", "python", "-c", "import socket; s = socket.socket(socket.AF_UNIX); s.connect('/run/pip-runner/runner.sock'); s.sendall(b'GET /healthz HTTP/1.0\\r\\n\\r\\n'); assert b' 200 ' in s.recv(64)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  data:
+  runner-socket:

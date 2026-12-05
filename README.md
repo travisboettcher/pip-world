@@ -93,6 +93,7 @@ Everything is an environment variable, listed with comments in [`.env.example`](
 | `GROW_SPEED`, `WORK_SPEED` | make crops (which take about a day) and work sessions pass faster than real time (handy for testing) |
 | `OUTREACH_CHANNELS`, `MATRIX_*` | let Pip write to a chat room |
 | `TICK_OVERDUE_SECONDS` | how late a tick may be before `/healthz` says `"status": "overdue"` (default 900; see [Health](#health)) |
+| `MONITOR_SECONDS` | how often the world steps (its modules, places and post) and each agent's stats are checked (default 30; CI's service stack uses 2) |
 
 ## Health
 
