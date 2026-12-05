@@ -1,0 +1,51 @@
+name: Mutation
+
+# The 95% mutation gate (CLAUDE.md; docs/AUDIT-test-lattice.md, Gate 1) in CI. A full run is ~20k mutants, too slow for every PR,
+# so this runs nightly and on demand, scoped to the engine modules changed since the last night (scripts/mutation_scope.py).
+# It runs on GitHub's runners, never on the shared host, with mutmut's workers capped as CLAUDE.md asks.
+
+on:
+  schedule:
+    - cron: "17 7 * * *"          # 07:17 UTC, after the evening's pushes
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Mutate the engine modules changed since (git log --since)"
+        default: "25 hours ago"
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                    # the history the scope is taken from
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.lock
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - id: scope
+        name: Which modules changed
+        env:
+          SINCE: ${{ inputs.since || '25 hours ago' }}
+        run: |
+          targets="$(git log --since="$SINCE" --name-only --format= | python scripts/mutation_scope.py)"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Mutating: ${targets:-nothing (no engine module changed)}"
+      - name: Mutate
+        if: steps.scope.outputs.targets != ''
+        env:
+          TARGETS: ${{ steps.scope.outputs.targets }}
+        run: mutmut run --max-children 4 $TARGETS          # (unquoted on purpose: one argument per module)
+      - name: Gate (95%)
+        if: steps.scope.outputs.targets != ''
+        run: scripts/mutation-gate.sh
+      - name: Survivors
+        if: failure() && steps.scope.outputs.targets != ''
+        run: mutmut results

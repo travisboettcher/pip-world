@@ -135,7 +135,7 @@ def test_each_lock_pins_everything_its_source_asks_for(source, lock):
 def test_the_image_and_every_workflow_install_from_the_hashed_locks():
     assert re.search(r"^RUN pip install --no-cache-dir --require-hashes -r requirements\.lock$", (ROOT / "Dockerfile").read_text(), re.M)
     assert "requirements.lock" in {ln[1:] for ln in (ROOT / ".dockerignore").read_text().splitlines() if ln.startswith("!")}
-    for name in ("ci.yml", "image.yml"):
+    for name in ("ci.yml", "image.yml", "mutation.yml"):
         for job, spec in workflow(name)["jobs"].items():
             for s in spec["steps"]:
                 if "pip install" in s.get("run", ""):
@@ -158,13 +158,26 @@ def test_ci_lints_scans_and_audits_every_change():
     assert build["with"]["load"] is True and build["with"]["tags"] in trivy                       # it scans the image just built
 
 
+def test_mutation_testing_runs_nightly_on_what_changed_and_is_gated():
+    """The 95% mutation gate (CLAUDE.md) in CI: too slow for every PR, so nightly and on demand, on GitHub's runners (never the
+    shared host), scoped to the engine modules changed since the last run, with mutmut's workers capped."""
+    wf = workflow("mutation.yml")
+    on = wf.get("on", wf.get(True))                                                      # (YAML 1.1 reads a bare `on:` as true)
+    assert "schedule" in on and "workflow_dispatch" in on and "push" not in on and "pull_request" not in on
+    (job,) = wf["jobs"].values()
+    run = " ".join(s.get("run", "") for s in job["steps"])
+    assert "scripts/mutation_scope.py" in run and "--max-children" in run and "mutmut run" in run
+    assert "scripts/mutation-gate.sh" in run and "-r requirements-dev.lock" in run
+    assert any(s.get("with", {}).get("fetch-depth") == 0 for s in job["steps"])            # the history it scopes by
+
+
 def test_dependabot_watches_pip_the_actions_and_the_image():
     updates = {u["package-ecosystem"]: u for u in load(".github/dependabot.yml")["updates"]}
     assert set(updates) == {"pip", "github-actions", "docker"} and all(u["directory"] == "/" for u in updates.values())
 
 
 def test_every_action_is_pinned_to_a_major_version():
-    for name in ("ci.yml", "image.yml"):
+    for name in ("ci.yml", "image.yml", "mutation.yml"):
         for job in workflow(name)["jobs"].values():
             for s in job["steps"]:
                 if "uses" in s:
