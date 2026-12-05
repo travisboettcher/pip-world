@@ -23,7 +23,7 @@ async def test_a_wait_leaves_the_heartbeat_alone_until_it_is_over(tmp_path):
     agent.pacing.next_delay = lambda now, last: 1.0
     with pytest.raises(asyncio.TimeoutError):                            # the 1 s heartbeat is stretched to the wait's end
         await asyncio.wait_for(agent._sleep(), timeout=0.3)
-    agent.request_wake(urgent=True)                                      # a visitor, a ripe crop or an alert still gets through
+    agent.request_wake()                                                 # a visitor, a ripe crop or an alert still gets through
     assert await asyncio.wait_for(agent._sleep(), timeout=3) == "event"
     st.update_agent(activity="tinkering")                                # a different activity is the end of the wait
     assert await asyncio.wait_for(agent._sleep(), timeout=3) == "timer"

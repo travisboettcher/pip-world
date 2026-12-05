@@ -196,7 +196,6 @@ class Agent:
         self._wake = asyncio.Event()
         self.talking = asyncio.Lock()                        # held for a turn, or while another agent talks with this one
         self._force = False
-        self._urgent = False
         self._shown_inbox: list[int] = []
         self._budget_logged = False
         self.ticks = 0
@@ -224,13 +223,12 @@ class Agent:
                                                                           if source != "web" else {}))
         invented.from_chat(self.state, sender, text)  # a visitor can point the agent somewhere new, like a character
         if wake:
-            self.request_wake(urgent=True)
+            self.request_wake()
         return inbox_id
 
-    def request_wake(self, force: bool = False, urgent: bool = False) -> None:
-        """Ask for an early tick. While the agent sleeps only urgent wakes (a visitor) or a forced tick get through."""
+    def request_wake(self, force: bool = False) -> None:
+        """Ask for an early tick. While the agent sleeps only a forced tick gets through: nothing else wakes a sleeper (_sleep)."""
         self._force = self._force or force
-        self._urgent = self._urgent or urgent
         self._wake.set()
 
     def holds(self) -> list[tuple[str, float | None]]:
@@ -275,13 +273,10 @@ class Agent:
                 self._wake.clear()
                 if self._force:
                     self._force = False
-                    self._urgent = False
                     return "forced"
                 if self.pacing.wakes_on_events:
                     if sleepmod.asleep(self.state):
-                        self._urgent = False
                         continue  # nothing wakes a sleeper, a visitor's message included (the owner, 2026-11-24): it waits for the morning
-                    self._urgent = False
                     wait = self.last_tick + self.s.min_tick_interval - time.time()
                     if wait > 0:
                         await asyncio.sleep(wait)

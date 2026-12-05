@@ -50,7 +50,7 @@ async def test_the_worlds_steps_run_once_and_wake_every_agent(tmp_path, monkeypa
     monkeypatch.setattr(loop.modules, "step", step)
     woke = []
     for x in (a, b):
-        monkeypatch.setattr(x, "request_wake", lambda force=False, urgent=False, x=x: woke.append(x))
+        monkeypatch.setattr(x, "request_wake", lambda force=False, x=x: woke.append(x))
     await a.world.step()
     assert ran == [(a.state, "world")] and woke == [a, b]                           # the world's modules, once
 

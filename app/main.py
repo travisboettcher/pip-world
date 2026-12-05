@@ -304,7 +304,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         inbox_id = agent.state.add_inbox(text, sender, gift=True)
         agent.state.log("gift", sender=sender, item=item["name"], qty=g.qty, item_kind=item["kind"])
         agent.state.log("inbox", id=inbox_id, text=text, gift=True, sender=sender)
-        agent.request_wake(urgent=True)
+        agent.request_wake()
         return {"queued": True, "id": inbox_id, "item": item}
 
     @app.get("/works")

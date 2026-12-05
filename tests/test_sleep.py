@@ -111,7 +111,7 @@ async def test_nothing_but_a_forced_tick_wakes_a_sleeper(tmp_path):
     agent.request_wake()  # a ripe crop, a letter, a hunger alert...
     with pytest.raises(asyncio.TimeoutError):  # ...and the heartbeat is stretched to the morning
         await asyncio.wait_for(agent._sleep(), timeout=0.3)
-    agent.request_wake(urgent=True)  # a visitor
+    agent.request_wake()  # a visitor
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(agent._sleep(), timeout=0.3)
     agent.request_wake(force=True)  # POST /tick
