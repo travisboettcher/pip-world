@@ -37,6 +37,12 @@ class LLMResponse:
     tool_calls: list[ToolCall] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     raw: Any = None
+    unparsed: int = 0   # tool calls whose arguments the backend couldn't read (kept, with empty arguments); counted in /metrics
+
+
+class UnparseableResponse(Exception):
+    """The vendor answered, but not in a shape the backend can read (a body that isn't JSON, fields missing): the vendor's API may have
+    changed under us. A backend raises this rather than a bare KeyError, so /metrics can count it apart from an outage."""
 
 
 class LLMBackend(Protocol):

@@ -93,6 +93,7 @@ Everything is an environment variable, listed with comments in [`.env.example`](
 | `GROW_SPEED`, `WORK_SPEED` | make crops (which take about a day) and work sessions pass faster than real time (handy for testing) |
 | `OUTREACH_CHANNELS`, `MATRIX_*` | let Pip write to a chat room |
 | `TICK_OVERDUE_SECONDS` | how late a tick may be before `/healthz` says `"status": "overdue"` (default 900; see [Health](#health)) |
+| `LOG_FORMAT` (`text`, `json`) | `json` writes one JSON object per line (`time`, `level`, `logger`, `message`, `exception`, and any structured extras), the web server's lines included, for a log collector (see [Metrics and logs](#metrics-and-logs)) |
 
 ## Health
 
@@ -114,6 +115,18 @@ whether the world is still *thinking*:
   reads the body instead (an Uptime Kuma JSON-query monitor on `status` == `ok`).
 
 On a public host (`PUBLIC_HOSTS`) the same report comes without `agents`.
+
+### Metrics and logs
+
+`GET /metrics` serves Prometheus's text format on the owner host (a public host gets a 404): ticks by agent, wake reason and outcome,
+tick and model-call durations, model calls, errors by kind (`unparseable` is an answer the backend couldn't read: the vendor's API may
+have changed) and tokens by backend and model, tool calls and refusals by tool, module hook runs by outcome, the public view's refusals,
+and each agent's last tick, whether it is overdue (as `/healthz` says), its tokens today and its budget. The list and the alerts built on
+it are in [docs/DESIGN-observability.md](docs/DESIGN-observability.md). `LOG_FORMAT=json` makes the logs one JSON object per line:
+
+```json
+{"time": "2026-12-05T10:15:02.114Z", "level": "ERROR", "logger": "agent", "message": "tick failed", "exception": "Traceback (most recent call last): ..."}
+```
 
 ## Pluggable parts
 

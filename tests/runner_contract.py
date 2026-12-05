@@ -20,13 +20,15 @@ TICK = "def on_tick(ctx):\n    return {'state': {'seen': ctx['n'] + 1}, 'events'
 
 def answer_shape(res) -> None:
     """The answer the engine reads (modules.call): {"ok": True, "result": {...}} or {"ok": True, "missing": True}, or {"ok": False,
-    "error": "..."} (plus "runner_down": True when nothing answered)."""
+    "error": "..."} (plus "runner_down": True when nothing answered, or "timeout": True when the hook was stopped at its time or CPU limit,
+    which /metrics counts apart from other failures)."""
     assert isinstance(res, dict) and isinstance(res.get("ok"), bool), res
     if res["ok"]:
         assert set(res) in ({"ok", "result"}, {"ok", "missing"}), res
         assert isinstance(res.get("result", {}), dict) and res.get("missing", True) is True
     else:
-        assert set(res) <= {"ok", "error", "runner_down"} and isinstance(res["error"], str) and res["error"], res
+        assert set(res) <= {"ok", "error", "runner_down", "timeout"} and isinstance(res["error"], str) and res["error"], res
+        assert res.get("timeout", True) is True, res
 
 
 class RunnerContract:
@@ -72,7 +74,7 @@ class RunnerContract:
     @pytest.mark.asyncio
     async def test_a_hook_that_runs_too_long_is_stopped(self, harness):
         res = await self.run(harness, "def on_tick(ctx):\n    while True:\n        pass\n")
-        assert res["ok"] is False and ("time" in res["error"] or "longer" in res["error"])
+        assert res["ok"] is False and ("time" in res["error"] or "longer" in res["error"]) and res["timeout"] is True
 
     @pytest.mark.asyncio
     async def test_a_hook_that_takes_too_much_memory_is_stopped(self, harness):

@@ -104,8 +104,8 @@ async def test_a_hook_runs_in_a_limited_subprocess_and_answers_in_json():
 @pytest.mark.asyncio
 async def test_runaway_code_is_stopped():
     spin = await S.run("def on_tick(ctx):\n    while True:\n        pass", "on_tick", {})
-    assert spin in ({"ok": False, "error": "it used more than its share of time"},                       # the CPU limit, usually;
-                    {"ok": False, "error": f"it took longer than {S.WALL_SECONDS:g} seconds"})           # the clock, on a very busy machine
+    assert spin in ({"ok": False, "error": "it used more than its share of time", "timeout": True},                       # the CPU limit, usually;
+                    {"ok": False, "error": f"it took longer than {S.WALL_SECONDS:g} seconds", "timeout": True})           # the clock, on a very busy machine
     assert await S.run("def on_tick(ctx):\n    x = [0] * (10 ** 9)", "on_tick", {}) == {"ok": False, "error": "line 2: MemoryError: "}
     assert (await S.run("def on_tick(ctx):\n    x = [0] * (10 ** 7)\n    return {'n': len(x)}", "on_tick", {}))["result"] == {"n": 10 ** 7}
     size = S.OUTPUT_MAX - len('{"ok": true, "result": {"a": ""}}')
@@ -158,14 +158,14 @@ async def test_a_child_that_misbehaves_is_described(monkeypatch):
     child("import sys; sys.stdin.read(); sys.exit(3)")
     assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it stopped without answering"}
     child("import os, signal, sys; sys.stdin.read(); os.kill(os.getpid(), signal.SIGKILL)")
-    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it used more than its share of time"}
+    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it used more than its share of time", "timeout": True}
     child("import os, resource, signal, sys; resource.setrlimit(resource.RLIMIT_CORE, (0, 0)); sys.stdin.read(); os.kill(os.getpid(), signal.SIGXCPU)")
-    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it used more than its share of time"}
+    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it used more than its share of time", "timeout": True}
     child("import os, signal, sys; sys.stdin.read(); os.kill(os.getpid(), signal.SIGTERM)")
     assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it stopped without answering"}
     child("import sys, time; sys.stdin.read(); time.sleep(10)")
     monkeypatch.setattr(S, "WALL_SECONDS", 0.3)
-    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it took longer than 0.3 seconds"}
+    assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it took longer than 0.3 seconds", "timeout": True}
 
 
 @pytest.mark.asyncio

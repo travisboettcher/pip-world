@@ -20,6 +20,8 @@ from . import emotions as emo
 from . import invented_places as invented
 from . import happenings
 from . import health
+from . import logs
+from . import metrics
 from . import modules
 from . import places
 from . import stakes
@@ -37,7 +39,6 @@ from .loop import Agent
 from .state import SECTIONS, clean_sender
 from .stream import event_stream
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
 
 class InboxItem(BaseModel):
@@ -95,6 +96,7 @@ class AskedAgent:
 
 def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
     settings = settings or Settings.from_env()
+    logs.setup(settings.log_format)                                        # LOG_FORMAT: text, or one JSON object a line (app/logs.py)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -153,6 +155,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         if not request.state.public:
             return await call_next(request)
         if not pv.allowed(request.method, request.url.path):
+            metrics.public_refused("not_allowed")
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         response = await call_next(request)
         if response.headers.get("content-type", "").startswith("application/json") and response.status_code == 200:
@@ -174,6 +177,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         transform = None
         if request.state.public:
             if app.state.public_streams >= pv.MAX_PUBLIC_STREAMS:
+                metrics.public_refused("too_many_streams")
                 return JSONResponse({"detail": "Too many viewers right now"}, status_code=503)
             transform = pv.public_events(state, settings)
         if after_id is None:
@@ -196,6 +200,12 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         """Up (`ok`, a 200 whenever the process answers), and thinking: `status` is "overdue" once a tick is late (app/health.py)."""
         r = health.safe_report(getattr(app.state, "world", None), time.time(), settings.tick_overdue_seconds)
         return health.public(r) if request.state.public else r
+
+    @app.get("/metrics", include_in_schema=False)
+    def get_metrics():
+        """Prometheus's text format (app/metrics.py), for the owner's scraper: never public (not on the public view's list)."""
+        body = metrics.render(getattr(app.state, "world", None), time.time(), settings.tick_overdue_seconds)
+        return Response(body, media_type=metrics.CONTENT_TYPE)
 
     @app.get("/state")
     def get_state(request: Request):
