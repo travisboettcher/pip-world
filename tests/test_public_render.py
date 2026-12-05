@@ -3,7 +3,9 @@ engine's dashboard (2026-11-22) the page read who the agent is (`identity`) and 
 /state left them out: every status code was 200, the page itself threw. Nothing but loading it in a browser would have caught it.
 
 Each world's page, as a public visitor (by a host in PUBLIC_HOSTS) and as the owner, loads every tab without a console error, an
-uncaught exception or a failed request. Runs where Playwright and Chromium are installed (CI's `browser` job); skipped elsewhere."""
+uncaught exception or a failed request, and every tab passes axe-core's accessibility rules with nothing serious or critical (Gate 2,
+docs/AUDIT-test-lattice.md; axe's script comes bundled with axe-playwright-python, so nothing is fetched). Runs where Playwright and
+Chromium are installed (CI's `browser` job); skipped elsewhere."""
 import os
 import socket
 import threading
@@ -19,6 +21,10 @@ from app.llm.fake import FakeBackend  # noqa: E402
 
 pytestmark = pytest.mark.browser
 PUBLIC_HOST = "pip.local"
+SERIOUS = ("serious", "critical")                                              # axe's impacts that fail the test
+# Moderate rules the page once broke and now passes, held to as well (2026-12-05): the tab list was a <nav> whose role it replaced, so
+# it sat outside every landmark, and the owner's page lost its h1 to the agent picker.
+HELD = ("region", "page-has-heading-one")
 
 
 def free_port() -> int:
@@ -65,10 +71,20 @@ def browser():
         b.close()
 
 
-def problems_loading(browser, url: str) -> tuple[list[str], list[str]]:
-    """Load the dashboard and visit every tab: (what went wrong, the tabs it saw)."""
+def axe_problems(page, where: str) -> list[str]:
+    """axe-core's serious and critical violations on the page as it is now, each naming the rule, where, and the first elements."""
+    from axe_playwright_python.sync_playwright import Axe
+    found = Axe().run(page).response["violations"]
+    return [f"{where}: {v['id']} ({v['impact']}): {v['help']} at {[n['target'] for n in v['nodes'][:3]]}"
+            for v in found if v["impact"] in SERIOUS or v["id"] in HELD]
+
+
+def problems_loading(browser, url: str, accessibility: bool = False) -> tuple[list[str], list[str]]:
+    """Load the dashboard and visit every tab: (what went wrong, the tabs it saw). With `accessibility`, what went wrong is instead what
+    axe found on each tab."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     wrong: list[str] = []
+    seen: list[str] = []
     page.on("console", lambda m: wrong.append(f"console: {m.text}") if m.type == "error" else None)
     page.on("pageerror", lambda e: wrong.append(f"page error: {e}"))
     page.on("response", lambda r: wrong.append(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
@@ -79,9 +95,11 @@ def problems_loading(browser, url: str) -> tuple[list[str], list[str]]:
     for i in range(tabs.count()):
         tabs.nth(i).click()
         page.wait_for_load_state("networkidle")
+        if accessibility:
+            seen += axe_problems(page, f"the {names[i]!r} tab")
     page.wait_for_timeout(500)
     page.close()
-    return wrong, names
+    return (seen if accessibility else wrong), names
 
 
 @pytest.mark.parametrize("pack", [None, W.DEFAULT.parent / "ashfall"], ids=["pips-world", "ashfall"])
@@ -91,3 +109,11 @@ def test_the_page_renders_publicly_and_privately_with_every_tab(served, browser,
         wrong, tabs = problems_loading(browser, url)
         assert wrong == [], f"{who}: {wrong}"
         assert len(tabs) >= 3, f"{who} saw only the tabs {tabs}"
+
+
+@pytest.mark.parametrize("pack", [None, W.DEFAULT.parent / "ashfall"], ids=["pips-world", "ashfall"])
+def test_every_tab_has_no_serious_accessibility_problem(served, browser, pack):
+    public, private = served(pack)
+    for who, url in (("a public visitor", public), ("the owner", private)):
+        wrong, _ = problems_loading(browser, url, accessibility=True)
+        assert wrong == [], f"{who}: " + "\n".join(wrong)
