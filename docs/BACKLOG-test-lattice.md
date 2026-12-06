@@ -33,7 +33,7 @@ Cells: Correctness G4, partly Observability G4
 | L2.1 | `/healthz` (or `/readyz`) reports the last tick time, and whether it's overdue, test-first | done | `/healthz`: `status` ok/overdue/starting/unknown, per-agent detail on owner host; `TICK_OVERDUE_SECONDS` |
 | L2.2 | Release an image with L2.1 and upgrade `agent_world` / `ashfall` | done | v0.70.0 released 2026-12-05; agent_world, ashfall, pip_runner on 0.70.0 |
 | L2.3 | Uptime Kuma: "ticked within N minutes" JSON monitors for both worlds | dropped | Prometheus's `WorldTickOverdue` (from `world_tick_overdue`, the same verdict as `/healthz`) covers it |
-| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | todo | owner, in Kuma's UI: still the only production check of the public page; spec below |
+| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | done | Kuma 32 "Pip public page" (keyword) and 33 "Pip public state" (JSON query), 120 s, Email + Matrix; created 2026-12-06 |
 | L2.5 | Kuma notifications to Matrix | done | Kuma and Alertmanager both post to the Matrix "Alerts" room as @uptime-kuma (separate tokens) |
 
 **Kuma monitor specs** (L2.3–L2.5):
@@ -138,7 +138,7 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 
 Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (the LLM backends against hand-built fixtures until L3.2).
 
-G4 correctness turns green once L2.4 (the public page in Kuma) and L7.1 (a talk scene that never ends) are done. G4 performance
+G4 correctness turns green once L7.1 (a talk scene that never ends) is done; the public page is watched (L2.4). G4 performance
 has token spend; real-user monitoring (Plausible on the public page) is still open.
 
 ## Log
@@ -161,3 +161,4 @@ has token spend; real-user monitoring (Plausible on the public page) is still op
   lines, 4 equivalent and 2 in an older expression). Whole functions: ~92.8%, the rest older gaps (see Later).
 - 2026-12-06: the observability stack is running and v0.70.0 is deployed; every target up, no alerts. Alerts share Kuma's Matrix
   room. Left at Gate 4: the public page in Kuma (L2.4) and the talk-scene blind spot (L7.1).
+- 2026-12-06: the public page's Kuma monitors created (L2.4); Dependabot's Actions group merged.
