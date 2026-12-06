@@ -31,10 +31,10 @@ Cells: Correctness G4, partly Observability G4
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
 | L2.1 | `/healthz` (or `/readyz`) reports the last tick time, and whether it's overdue, test-first | done | `/healthz`: `status` ok/overdue/starting/unknown, per-agent detail on owner host; `TICK_OVERDUE_SECONDS` |
-| L2.2 | Release an image with L2.1 and upgrade `agent_world` / `ashfall` | todo | owner |
-| L2.3 | Uptime Kuma: "ticked within N minutes" JSON monitors for both worlds | todo | owner, after L2.2; spec below |
-| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | todo | owner; spec below |
-| L2.5 | Kuma notifications to Matrix | todo | owner; spec below |
+| L2.2 | Release an image with L2.1 and upgrade `agent_world` / `ashfall` | done | v0.70.0 released 2026-12-05; agent_world, ashfall, pip_runner on 0.70.0 |
+| L2.3 | Uptime Kuma: "ticked within N minutes" JSON monitors for both worlds | dropped | Prometheus's `WorldTickOverdue` (from `world_tick_overdue`, the same verdict as `/healthz`) covers it |
+| L2.4 | Uptime Kuma: keyword monitor on the public page (`pip.techdebtor.io`) | todo | owner, in Kuma's UI: still the only production check of the public page; spec below |
+| L2.5 | Kuma notifications to Matrix | done | Kuma and Alertmanager both post to the Matrix "Alerts" room as @uptime-kuma (separate tokens) |
 
 **Kuma monitor specs** (L2.3–L2.5):
 
@@ -86,8 +86,14 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 |---|---|---|---|
 | L5.1 | JSON log formatter | done | `LOG_FORMAT=json` (`app/logs.py`); default `text` |
 | L5.2 | `/metrics` (owner host only): ticks, tick duration, tokens by backend, refusals, runner failures, LLM parse errors, public refusals | done | `app/metrics.py`, `world_*` names; owner host only; see `docs/DESIGN-observability.md` |
-| L5.3 | `~/docker/observability/`: Prometheus, Grafana, Loki, Alloy, Alertmanager → Matrix | review | `~/docker/observability/` written and validated (promtool, amtool, alloy, loki, hllc), not started: owner |
-| L5.4 | SLOs: ticks on schedule, public page up; token-spend alert | review | alert rules + SLO recording rules with `promtool test rules`; public-page uptime stays with Kuma |
+| L5.3 | `~/docker/observability/`: Prometheus, Grafana, Loki, Alloy, Alertmanager → Matrix | done | running since 2026-12-05; all targets up; committed in ~/docker (749127a) |
+| L5.4 | SLOs: ticks on schedule, public page up; token-spend alert | done | alerts route to the Alerts room; Kuma watches Prometheus, Alertmanager and Grafana |
+
+## Found in production
+
+| ID | Task | Status | Branch / notes |
+|---|---|---|---|
+| L7.1 | A talk scene that runs past a limit counts as overdue in `/healthz` (and so in `world_tick_overdue` and `WorldTickOverdue`): today `talking` is never overdue, so a hung scene goes unnoticed | todo | seen 2026-12-06: four agents `talking`, last tick ~9 min earlier |
 
 ## Next: staging and Gate 3
 
@@ -128,11 +134,12 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 | **G1** | ✅ | ⬜ | 🟡 | ✅ | ⬜ | ⬜ |
 | **G2** | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | **G3** | 🟡 | ⬜ | ❌ | 🟡 | ❌ | ❌ |
-| **G4** | 🟡 | ❌ | ⬜ | 🟡 | 🟡 | 🟡 |
+| **G4** | 🟡 | ✅ | ⬜ | 🟡 | 🟡 | ✅ |
 
 Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (the LLM backends against hand-built fixtures until L3.2).
 
-G4 correctness turns green once L2.2–L2.4 are live.
+G4 correctness turns green once L2.4 (the public page in Kuma) and L7.1 (a talk scene that never ends) are done. G4 performance
+has token spend; real-user monitoring (Plausible on the public page) is still open.
 
 ## Log
 
@@ -152,3 +159,5 @@ G4 correctness turns green once L2.2–L2.4 are live.
   Owner to deploy the observability stack (`~/docker/observability/README.md`) and set `LOG_FORMAT=json` on the deployments.
   Mutation over the changed code: at least 98.7% (460+ killed in the new modules and the hook/sandbox code; 6 survivors in changed
   lines, 4 equivalent and 2 in an older expression). Whole functions: ~92.8%, the rest older gaps (see Later).
+- 2026-12-06: the observability stack is running and v0.70.0 is deployed; every target up, no alerts. Alerts share Kuma's Matrix
+  room. Left at Gate 4: the public page in Kuma (L2.4) and the talk-scene blind spot (L7.1).
