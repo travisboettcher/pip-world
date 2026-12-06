@@ -1,35 +1,51 @@
 {
- "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "_about": "Recorded from anthropic (claude-haiku-5-5) on 2026-12-06 by scripts/record_llm_fixtures.py; check `expect` by hand before committing.",
  "status": 200,
  "body": {
-  "id": "msg_01ContractTest",
+  "model": "claude-haiku-5-5",
+  "id": "msg_011ChkyaZtqHJPYeWrhtN4N4",
   "type": "message",
   "role": "assistant",
-  "model": "claude-test-model",
   "content": [
    {
     "type": "tool_use",
-    "id": "toolu_01Say",
+    "id": "toolu_019bDTNA4pzWtEYLepHH3uTs",
     "name": "say",
     "input": {
      "text": "Hello."
+    },
+    "caller": {
+     "type": "direct"
     }
    }
   ],
+  "container": null,
   "stop_reason": "tool_use",
   "stop_sequence": null,
+  "stop_details": null,
   "usage": {
-   "input_tokens": 530,
-   "output_tokens": 41,
+   "input_tokens": 437,
    "cache_creation_input_tokens": 0,
-   "cache_read_input_tokens": 0
-  }
+   "cache_read_input_tokens": 0,
+   "cache_creation": {
+    "ephemeral_5m_input_tokens": 0,
+    "ephemeral_1h_input_tokens": 0
+   },
+   "output_tokens": 48,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "service_tier": "standard",
+   "inference_geo": "global",
+   "speed": "standard"
+  },
+  "diagnostics": null
  },
  "expect": {
   "text": "",
   "tool_calls": [
    {
-    "id": "toolu_01Say",
+    "id": "toolu_019bDTNA4pzWtEYLepHH3uTs",
     "name": "say",
     "arguments": {
      "text": "Hello."
@@ -37,8 +53,8 @@
    }
   ],
   "usage": [
-   530,
-   41
+   437,
+   48
   ]
  }
 }

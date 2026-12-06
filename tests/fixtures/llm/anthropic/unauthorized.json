@@ -1,13 +1,13 @@
 {
- "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "_about": "Recorded from anthropic (claude-haiku-5-5) on 2026-12-06 by scripts/record_llm_fixtures.py; check `expect` by hand before committing.",
  "status": 401,
  "body": {
   "type": "error",
   "error": {
    "type": "authentication_error",
-   "message": "invalid x-api-key"
+   "message": "Invalid bearer token"
   },
-  "request_id": "req_01ContractTest"
+  "request_id": "req_011ChkyaxeZYkadysBEz7meg"
  },
  "expect": {
   "error": true

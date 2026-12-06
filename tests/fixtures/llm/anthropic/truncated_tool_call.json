@@ -1,44 +1,56 @@
 {
- "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "_about": "Recorded from anthropic (claude-haiku-5-5) on 2026-12-06 by scripts/record_llm_fixtures.py; check `expect` by hand before committing.",
  "status": 200,
  "body": {
-  "id": "msg_01ContractTest",
+  "model": "claude-haiku-5-5",
+  "id": "msg_011ChkyauMcubsK1C4KVV2de",
   "type": "message",
   "role": "assistant",
-  "model": "claude-test-model",
   "content": [
    {
-    "type": "text",
-    "text": "Saying it now."
-   },
-   {
     "type": "tool_use",
-    "id": "toolu_01Cut",
+    "id": "toolu_01PGB23ypAxMpG8EHA6Q4rb3",
     "name": "say",
-    "input": {}
+    "input": {},
+    "caller": {
+     "type": "direct"
+    }
    }
   ],
+  "container": null,
   "stop_reason": "max_tokens",
   "stop_sequence": null,
+  "stop_details": null,
   "usage": {
-   "input_tokens": 412,
-   "output_tokens": 8,
+   "input_tokens": 432,
    "cache_creation_input_tokens": 0,
-   "cache_read_input_tokens": 0
-  }
+   "cache_read_input_tokens": 0,
+   "cache_creation": {
+    "ephemeral_5m_input_tokens": 0,
+    "ephemeral_1h_input_tokens": 0
+   },
+   "output_tokens": 24,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "service_tier": "standard",
+   "inference_geo": "global",
+   "speed": "standard"
+  },
+  "diagnostics": null
  },
  "expect": {
-  "text": "Saying it now.",
+  "text": "",
   "tool_calls": [
    {
-    "id": "toolu_01Cut",
+    "id": "toolu_01PGB23ypAxMpG8EHA6Q4rb3",
     "name": "say",
     "arguments": {}
    }
   ],
   "usage": [
-   412,
-   8
+   432,
+   24
   ]
  }
 }

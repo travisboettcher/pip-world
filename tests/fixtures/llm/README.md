@@ -13,11 +13,15 @@ One file per scenario, per vendor (`anthropic/` for `app/llm/anthropic_backend.p
 `body_text` replaces `body` for an answer that isn't JSON. `expect` is what the engine should see once the backend has read the body
 (`{"error": true}`: the call must raise).
 
-## Hand-built, for now
+## Recorded and hand-built
 
-Every file here is **hand-built** from the vendors' documented wire formats (the `_about` line says which), not recorded. They follow the
-documented shapes, but a real vendor may differ in ways the documentation doesn't show, so re-record them once (L3.2 in the testing
-backlog), and again whenever a backend or the vendor's SDK changes in a way that matters.
+- **`anthropic/`**: the seven scenarios the recorder can ask for were **recorded** from `claude-haiku-5-5` (what the deployments run) on
+  2026-12-06 (`_about` says so). The real bodies only add fields to the documented ones (`container`, `stop_details`, a richer `usage`, a
+  `caller` on tool calls); nothing the backend reads differs. The others (refusals, server errors, overload, rate limits) stay
+  hand-built.
+- **`openai/`**: still **hand-built** from the documented wire format, until an OpenAI-compatible endpoint is recorded.
+
+Re-record whenever a backend, the vendor's SDK or the deployed model changes in a way that matters.
 
 ## Re-recording (needs an API key; costs a few cents)
 

@@ -60,7 +60,7 @@ Cells: Contracts G0, Contracts G2, groundwork for Contracts G4
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
 | L3.1 | `BackendContract` suite: `FakeBackend`, `anthropic_backend`, `openai_compat` all pass, real backends via mocked HTTP (no network) | done | `tests/backend_contract.py`; 29 hand-built fixtures; fixed openai_compat non-object args |
-| L3.2 | Re-record the backend fixtures from real responses once (needs API keys: owner) | todo | owner: `scripts/record_llm_fixtures.py` (see `tests/fixtures/llm/README.md`) |
+| L3.2 | Re-record the backend fixtures from real responses once (needs API keys: owner) | done | Anthropic recorded from claude-haiku-5-5, 2026-12-06 (key from bws `CLAUDE_API_KEY`): additive drift only, contract green. OpenAI-compatible still hand-built |
 | L3.3 | `RunnerContract` suite: the in-process path and `runner_service` over the socket | done | `tests/runner_contract.py`; real `runner_service` on a temp socket; fixed local path running non-`on_` functions |
 | L3.4 | `/openapi.json` snapshot in the repo; a test fails when it changes unreviewed | done | `tests/fixtures/openapi.json`; regenerate with `scripts/update_openapi_snapshot.py` |
 | L3.5 | Spectral lint + `oasdiff breaking` on the snapshot in CI | done | Spectral green on main (warnings only); `oasdiff breaking` ran on the first Dependabot PRs: no breaking changes |
@@ -136,7 +136,8 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 | **G3** | 🟡 | ⬜ | ❌ | 🟡 | ❌ | ❌ |
 | **G4** | 🟡 | ✅ | ⬜ | 🟡 | 🟡 | ✅ |
 
-Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (the LLM backends against hand-built fixtures until L3.2).
+Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (Anthropic against recorded responses; the
+OpenAI-compatible backend against hand-built ones).
 
 G4 correctness turns green once L7.1 (a talk scene that never ends) is done; the public page is watched (L2.4). G4 performance
 has token spend; real-user monitoring (Plausible on the public page) is still open.
@@ -162,3 +163,4 @@ has token spend; real-user monitoring (Plausible on the public page) is still op
 - 2026-12-06: the observability stack is running and v0.70.0 is deployed; every target up, no alerts. Alerts share Kuma's Matrix
   room. Left at Gate 4: the public page in Kuma (L2.4) and the talk-scene blind spot (L7.1).
 - 2026-12-06: the public page's Kuma monitors created (L2.4); Dependabot's Actions group merged.
+- 2026-12-06: Anthropic fixtures recorded from the deployed model (L3.2); the vendor's bodies only added fields.

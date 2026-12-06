@@ -1,32 +1,45 @@
 {
- "_about": "Hand-built from the documented Messages API wire format (POST /v1/messages; docs.anthropic.com/en/api/messages and /en/api/errors), not recorded. See tests/fixtures/llm/README.md to re-record it.",
+ "_about": "Recorded from anthropic (claude-haiku-5-5) on 2026-12-06 by scripts/record_llm_fixtures.py; check `expect` by hand before committing.",
  "status": 200,
  "body": {
-  "id": "msg_01ContractTest",
+  "model": "claude-haiku-5-5",
+  "id": "msg_011ChkyaVxTDpTg4aWPiJGX6",
   "type": "message",
   "role": "assistant",
-  "model": "claude-test-model",
   "content": [
    {
     "type": "text",
-    "text": "All quiet here."
+    "text": "Understood, I won't use any tools and will keep my reply to one short sentence."
    }
   ],
+  "container": null,
   "stop_reason": "end_turn",
   "stop_sequence": null,
+  "stop_details": null,
   "usage": {
-   "input_tokens": 412,
-   "output_tokens": 9,
+   "input_tokens": 429,
    "cache_creation_input_tokens": 0,
-   "cache_read_input_tokens": 0
-  }
+   "cache_read_input_tokens": 0,
+   "cache_creation": {
+    "ephemeral_5m_input_tokens": 0,
+    "ephemeral_1h_input_tokens": 0
+   },
+   "output_tokens": 27,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "service_tier": "standard",
+   "inference_geo": "global",
+   "speed": "standard"
+  },
+  "diagnostics": null
  },
  "expect": {
-  "text": "All quiet here.",
+  "text": "Understood, I won't use any tools and will keep my reply to one short sentence.",
   "tool_calls": [],
   "usage": [
-   412,
-   9
+   429,
+   27
   ]
  }
 }
