@@ -136,6 +136,18 @@ def test_a_pack_without_a_page_gets_the_whole_dashboard(app):
     assert "dashboard.js" in app.get("/ui/").text and app.get("/ui/pack/dashboard.json").json() == {}   # no config: an empty one, not a 404
 
 
+def test_the_page_describes_itself_and_has_an_icon_it_serves(app):
+    """Lighthouse at Gate 2 (ci/lighthouserc.json) found a console error on every load (the browser's /favicon.ico, a 404) and no
+    description for a search result. The icon is the page's own file (the CSP allows only 'self' and data: images)."""
+    import re
+    page = app.get("/ui/").text
+    assert re.search(r'<meta name="description" content="[^"]{20,}">', page)
+    icon = re.search(r'<link rel="icon" href="([^"]+)"', page)
+    assert icon and not icon.group(1).startswith(("http", "/", "data:"))
+    served = app.get(f"/ui/{icon.group(1)}")
+    assert served.status_code == 200 and served.headers["content-type"].startswith("image/")
+
+
 def test_the_world_view_at_its_edges(app):
     wren, ivo = agents(app)
     ivo.state.update_agent(activity="sleeping")

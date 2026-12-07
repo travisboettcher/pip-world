@@ -401,7 +401,8 @@ const modules = {
 const doings = {
   title: () => "The world's doings", wide: true, owner: true,
   build(card) {
-    const failing = h('div'), list = h('ul', { class: 'plain doings' });
+    // a long list scrolls, so it takes the keyboard's focus to scroll by (axe: scrollable-region-focusable)
+    const failing = h('div'), list = h('ul', { class: 'plain doings', tabindex: '0', 'aria-label': "The world's doings" });
     card.append(failing, list);
     return {
       async refresh() {
