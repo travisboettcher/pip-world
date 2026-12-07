@@ -48,6 +48,19 @@ def _float(name: str, default: float) -> float:
     return float(os.environ.get(name) or default)
 
 
+# The settings that hold credentials (docs/DESIGN-security.md). Their values never enter a prompt, an event, a page or a message: they are
+# left out of a Settings' repr, and `scrub` hides them in any text that came back from a service (an error that quotes its own URL).
+SECRET_SETTINGS = ("llm_api_key", "hass_token", "tavily_api_key", "matrix_access_token")
+HIDDEN = "[hidden]"
+
+
+def scrub(settings, text: str) -> str:
+    """`text` with every secret setting's value replaced by [hidden]."""
+    for secret in settings.secrets():
+        text = text.replace(secret, HIDDEN)
+    return text
+
+
 @dataclass
 class Settings:
     db_path: str = "/data/agent.db"
@@ -61,7 +74,7 @@ class Settings:
     llm_backend: str = "anthropic"
     llm_model: str = "claude-haiku-5-5"
     llm_base_url: str = ""
-    llm_api_key: str = ""
+    llm_api_key: str = field(default="", repr=False)
     llm_vision: str = ""              # '' = the backend's default; '0' off, '1' on (can the model look at pictures?)
     looks_per_day: int = 20
     llm_effort: str = "low"
@@ -106,7 +119,7 @@ class Settings:
     weather: bool = False              # real weather and daylight (DESIGN-weather.md); needs a provider that is set up
     weather_provider: str = "homeassistant"  # which source: see weather.py (providers register by name)
     hass_url: str = "http://homeassistant.local:8123"            # the Home Assistant provider's settings
-    hass_token: str = ""               # a long-lived access token; only weather and sun.sun are ever read, read-only
+    hass_token: str = field(default="", repr=False)               # a long-lived access token; only weather and sun.sun are ever read, read-only
     weather_entity: str = "weather.forecast_home"
     emotions: str = "on"               # on = tracked and shown to the agent | quiet = tracked only | off (see DESIGN-emotions.md)
     emotion_settle_per_day: int = 3    # times the agent may settle a strong feeling per local day
@@ -127,7 +140,7 @@ class Settings:
     read_chars_per_minute: int = 700   # how much text a reading session covers
     tools: list[str] = field(default_factory=list)
     search_provider: str = "tavily"    # which web search source: see search.py (providers register by name)
-    tavily_api_key: str = ""     # the Tavily provider's key
+    tavily_api_key: str = field(default="", repr=False)     # the Tavily provider's key
     # Matrix channel (see matrix.py): the homeserver, the agent's account and token, the one room, and who may talk to the agent
     matrix_homeserver: str = ""
     matrix_user_id: str = ""
@@ -176,6 +189,10 @@ class Settings:
     # The agent's stats are its world's (the pack's stats.json); this overrides any of a stat's numbers: {"hunger": {"per_hour": 0.1}}
     # (or, naming one the world hasn't, adds it)
     stats: dict | None = None
+
+    def secrets(self) -> list[str]:
+        """The values of the secret settings that are set (longest first, so one that contains another is hidden whole)."""
+        return sorted({v for v in (getattr(self, k) for k in SECRET_SETTINGS) if v}, key=len, reverse=True)
 
     @classmethod
     def from_env(cls) -> "Settings":

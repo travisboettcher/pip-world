@@ -12,6 +12,7 @@ import pytest
 from app import modules as M
 from tests.runner_contract import RunnerContract
 
+pytestmark = pytest.mark.security
 ROOT = Path(__file__).resolve().parent.parent
 
 

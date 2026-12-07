@@ -10,6 +10,7 @@ from app.llm.fake import FakeBackend
 from app.main import create_app
 from app.stream import event_stream
 
+pytestmark = pytest.mark.security
 PUBLIC = {"host": "pip.example.org"}
 
 
