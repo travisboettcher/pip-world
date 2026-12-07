@@ -157,3 +157,43 @@ async def test_the_public_view_hides_a_visitor_the_model_was_talked_into_quoting
     assert not any(re.search("mallory|quince", p, re.I) for p in pages)
     events = json.loads(pages[0])
     assert {"inbox", "say", "outreach"}.isdisjoint(e["kind"] for e in events) and any(e["kind"] == "tick" for e in events)
+
+
+def test_a_secret_inside_another_is_hidden_whole():
+    """Longest first: replacing the short one first would leave the rest of the long one in the text."""
+    s = Settings(llm_api_key="tok999", tavily_api_key="Xtok999Y")                  # the short one also sorts first by its letters
+    assert s.secrets() == ["Xtok999Y", "tok999"]
+    assert config.scrub(s, "calling ?key=Xtok999Y and tok999") == "calling ?key=[hidden] and [hidden]"
+
+
+class Raising(FakeChannel):
+    async def send(self, out, conversation=None):
+        raise RuntimeError("boom " + "x" * 300)
+
+
+class Undelivered(FakeChannel):
+    async def send(self, out, conversation=None):
+        return SendResult(False, conversation="somewhere")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("channel,error", [(Raising, ("RuntimeError: boom " + "x" * 300)[:200]), (Undelivered, "not delivered")])
+async def test_a_failed_send_is_recorded_as_failed_with_its_reason_and_no_conversation(tmp_path, channel, error):
+    from tests.test_projects import make
+    s, st, gm, agent = make(tmp_path)
+    s.outreach = "on"
+    daytime(s)
+    out = Outreach(s, st, [channel()])
+    await out.start()
+    ok, _ = await out.send_postcard("a plain card from here")
+    row = st.outreach_rows(1)[0]
+    assert not ok and (row["status"], row["error"], row["conversation"]) == ("failed", error, "")
+
+
+@pytest.mark.asyncio
+async def test_a_channel_that_fails_to_start_says_how(tmp_path):
+    from tests.test_projects import make
+    s, st, gm, agent = make(tmp_path, **CANARIES)
+    out = Outreach(s, st, [Failing(CANARIES["matrix_access_token"])])
+    await out.start()
+    assert out.status()[0]["error"].startswith("RuntimeError: login to https://chat.example/?access_token=[hidden] failed")
