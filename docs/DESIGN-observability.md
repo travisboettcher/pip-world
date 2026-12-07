@@ -55,3 +55,12 @@ hook stopped at its time or CPU limit with `"timeout": true`.
 `LOG_FORMAT=json` (default `text`) installs one handler on the root logger with `app/logs.py`'s `JsonFormatter`: one object per line with
 `time` (UTC, milliseconds), `level`, `logger`, `message`, `exception` when there is one, and any extras a call passes with `extra=`. The web
 server's own loggers send their lines through the same handler, so every line is parseable.
+
+## Checked at Gate 3
+
+The engine has no tracing: no spans, no trace ids. What the Testing Lattice calls Gate 3's "trace + log verification"
+(docs/AUDIT-test-lattice.md) is therefore these two signals read together. The Gate 3 workflow (`.github/workflows/gate3.yml`) runs both
+worlds with `LOG_FORMAT=json`, puts them through the end-to-end tests, the axe audit, ZAP's full scan and a load test, then
+`tests/test_stack_logs.py` reads the stack's logs and each world's `/metrics`: every engine line is a JSON record, nothing is logged at
+ERROR or above, every agent's ticks are counted and none raised, no model call failed (but the narrator's `unusable` answers, which the
+fake model gives by construction), every module hook ran `ok`, and the public view counted at least the refusals the tests made.

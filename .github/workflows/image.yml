@@ -2,7 +2,9 @@ name: Publish image
 
 # Builds the container image and pushes it to GitHub's container registry (ghcr.io/<owner>/<repo>):
 #   main -> :latest and :sha-<commit>;  a tag like v1.2.3 -> :1.2.3, :1.2 and :sha-<commit>.
-# docker-compose.yml and pip-world.hll run this image. The tests must pass first.
+# docker-compose.yml and pip-world.hll run this image. The tests must pass first, and for a version tag Gate 3 too (gate3.yml: the
+# image as a stack, end to end, axe, ZAP's full scan, load, logs and metrics), so a release is never published unchecked. main publishes
+# :latest without waiting for Gate 3: CI's Gate 2 covers every change, and Gate 3 runs nightly.
 
 on:
   push:
@@ -26,8 +28,19 @@ jobs:
       - if: failure()
         run: python scripts/annotate_failures.py junit.xml     # each failing test becomes an annotation: readable without the log
 
+  gate3:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/gate3.yml
+    permissions:
+      contents: read
+
   publish:
-    needs: test
+    needs: [test, gate3]
+    # A tag publishes only once Gate 3 passed; main, where Gate 3 is skipped, once the tests did. (!cancelled() lets this job run with
+    # gate3 skipped, which would otherwise skip it too; the conditions after it decide.)
+    if: >-
+      ${{ !cancelled() && needs.test.result == 'success' && (needs.gate3.result == 'success'
+      || (needs.gate3.result == 'skipped' && !startsWith(github.ref, 'refs/tags/'))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

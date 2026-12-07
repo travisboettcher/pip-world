@@ -122,7 +122,8 @@ jobs:
     # Gate 2 (docs/AUDIT-test-lattice.md): the built image, running as it ships (the engine and its pip-runner sandbox, ci/compose.yml)
     # with the fake model. Every unit test can pass while the container doesn't: the service tests (tests/test_service.py) check that it
     # is up, ticks, runs a module's hook through the runner's socket and that its public host refuses writes; then ZAP's baseline scan
-    # (passive) reads the owner's and the public view, failing on any alert ci/zap-rules.tsv doesn't ignore.
+    # (passive) reads the owner's and the public view, failing on any alert ci/zap-rules.tsv doesn't ignore; and Lighthouse audits both
+    # pages against ci/lighthouserc.json's budgets.
     runs-on: ubuntu-latest
     env:
       PIPCI_IMAGE: pip-world:ci
@@ -154,11 +155,20 @@ jobs:
       - name: ZAP baseline, the public view
         if: ${{ !cancelled() }}
         run: ci/zap-baseline.sh http://public.pipci.test:8000/ui/ public
+      - name: Lighthouse, the owner's dashboard and the public page
+        # Budgets in ci/lighthouserc.json, from measured runs (docs/AUDIT-test-lattice.md, "Gate 2: Lighthouse CI")
+        if: ${{ !cancelled() }}
+        run: ci/lighthouse.sh
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: zap-reports
           path: zap-reports/
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: lighthouse-reports
+          path: lighthouse-reports/
       - name: The stack's logs
         if: failure()
         run: docker compose -p pipci -f ci/compose.yml logs --no-color

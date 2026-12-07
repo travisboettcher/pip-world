@@ -19,3 +19,9 @@ mutants/
 *.sqlite
 *.sqlite3
 junit.xml
+
+# what CI's stack checks leave behind when run by hand (ci/*.sh)
+zap-reports/
+lighthouse-reports/
+gate3-reports/
+k6-reports/

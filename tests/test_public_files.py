@@ -1,5 +1,6 @@
 """The files a stranger starts from agree with each other: the compose file and the hll both run the *published image*, building from source is an explicit
 override, and CI builds that image and pushes it to GHCR (DESIGN-extract.md)."""
+import json
 import re
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from packaging.utils import canonicalize_name
 
 HERE = Path(__file__).resolve()
 IMAGE = "ghcr.io/travisboettcher/pip-world:latest"
+WORKFLOWS = ("ci.yml", "image.yml", "mutation.yml", "gate3.yml")
 
 
 def find_root() -> Path | None:
@@ -88,7 +90,7 @@ def test_the_image_workflow_pushes_to_ghcr_on_main_and_on_version_tags():
     assert wf["on"]["push"]["branches"] == ["main"] and wf["on"]["push"]["tags"] == ["v*"]
     assert "pytest" in " ".join(s.get("run", "") for s in steps(wf, "test"))             # the tests gate the push
     job = wf["jobs"]["publish"]
-    assert job["needs"] == "test" and job["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["needs"] == ["test", "gate3"] and job["permissions"] == {"contents": "read", "packages": "write"}
     uses = [str(s.get("uses", "")) for s in job["steps"]]
     assert any(u.startswith("docker/login-action") for u in uses) and any(u.startswith("docker/build-push-action") for u in uses)
     login = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("docker/login-action"))
@@ -135,9 +137,9 @@ def test_each_lock_pins_everything_its_source_asks_for(source, lock):
 def test_the_image_and_every_workflow_install_from_the_hashed_locks():
     assert re.search(r"^RUN pip install --no-cache-dir --require-hashes -r requirements\.lock$", (ROOT / "Dockerfile").read_text(), re.M)
     assert "requirements.lock" in {ln[1:] for ln in (ROOT / ".dockerignore").read_text().splitlines() if ln.startswith("!")}
-    for name in ("ci.yml", "image.yml", "mutation.yml"):
+    for name in WORKFLOWS:
         for job, spec in workflow(name)["jobs"].items():
-            for s in spec["steps"]:
+            for s in spec.get("steps", []):
                 if "pip install" in s.get("run", ""):
                     assert "requirements.txt" not in s["run"] and "requirements-dev.txt" not in s["run"], (name, job, s["run"])
 
@@ -177,9 +179,9 @@ def test_dependabot_watches_pip_the_actions_and_the_image():
 
 
 def test_every_action_is_pinned_to_a_major_version():
-    for name in ("ci.yml", "image.yml", "mutation.yml"):
+    for name in WORKFLOWS:
         for job in workflow(name)["jobs"].values():
-            for s in job["steps"]:
+            for s in job.get("steps", []):
                 if "uses" in s:
                     assert re.fullmatch(r"[\w./-]+@v\d+", s["uses"]), s["uses"]
 
@@ -244,3 +246,72 @@ def test_the_ci_stack_runs_the_sandbox_as_shipped_and_names_nothing_on_the_host(
     assert not any("container_name" in s for s in ci["services"].values())
     assert not set(ci["volumes"]) & set(load("docker-compose.yml")["volumes"])
     assert "public.pipci.test" in engine["networks"]["default"]["aliases"] and engine["environment"]["PUBLIC_HOSTS"] == "public.pipci.test"
+
+
+def test_a_release_is_published_only_after_gate_3_passes_and_main_does_not_wait_for_it():
+    """Gate 3 (docs/AUDIT-test-lattice.md) is pre-production: a v* tag's image is published only once Gate 3 passed on it; main's
+    :latest publishes once the tests pass (Gate 2 in CI covers every change)."""
+    jobs = workflow("image.yml")["jobs"]
+    gate3, publish = jobs["gate3"], jobs["publish"]
+    assert gate3["uses"] == "./.github/workflows/gate3.yml" and gate3["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    cond = " ".join(publish["if"].split())
+    assert "needs.test.result == 'success'" in cond and "!cancelled()" in cond
+    assert "needs.gate3.result == 'success'" in cond                                   # a tag: Gate 3 passed
+    assert "needs.gate3.result == 'skipped' && !startsWith(github.ref, 'refs/tags/')" in cond    # skipped only counts off a tag
+    assert "failure" not in cond and "always()" not in cond
+
+
+def test_gate_3_runs_nightly_on_demand_and_for_a_release_within_its_budget():
+    wf = workflow("gate3.yml")
+    assert {"schedule", "workflow_dispatch", "workflow_call"} <= set(wf["on"]) and "push" not in wf["on"]
+    (job,) = wf["jobs"].values()
+    assert job["timeout-minutes"] <= 30 and job["env"]["PIPCI_IMAGE"] == "pip-world:ci"
+    build = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("docker/build-push-action"))
+    assert build["with"]["load"] is True and build["with"]["push"] is False and build["with"]["tags"] == job["env"]["PIPCI_IMAGE"]
+    runs = [s.get("run", "") for s in job["steps"]]
+    compose = job["env"]["COMPOSE"]
+    assert compose == "docker compose -p pipci3 -f ci/compose.yml -f ci/compose.gate3.yml"       # its own project: nothing shared
+    order = [next(i for i, r in enumerate(runs) if needle in r) for needle in
+             ("$COMPOSE up --wait", "ci/gate3-tests.sh", "ci/zap-full-scan.sh", "ci/k6-load.sh", "$COMPOSE logs")]
+    assert order == sorted(order), order                                                 # the stack, then each cell, then the logs
+    verify = next(s for s in job["steps"] if s.get("env", {}).get("GATE3_MARK") == "verify")
+    assert job["steps"].index(verify) > order[-1] and verify["run"] == "ci/gate3-tests.sh" and verify["if"] == "${{ !cancelled() }}"
+    scans = " ".join(r for r in runs if "ci/zap-full-scan.sh" in r)
+    assert "http://engine:8000/" in scans and "http://public.pipci.test:8000/" in scans
+    upload = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert "gate3-reports/" in upload["with"]["path"] and upload["if"] == "${{ !cancelled() }}"
+    down = job["steps"][-1]
+    assert down["run"] == "$COMPOSE down -v" and down["if"] == "always()"
+
+
+def test_the_gate_3_stack_adds_the_second_world_with_json_logs_and_names_nothing_on_the_host():
+    base, extra = load("ci/compose.yml"), load("ci/compose.gate3.yml")
+    ashfall, engine = extra["services"]["ashfall-engine"], base["services"]["engine"]
+    assert extra["services"]["engine"]["environment"]["LOG_FORMAT"] == "json" and ashfall["environment"]["LOG_FORMAT"] == "json"
+    assert ashfall["image"] == engine["image"] and ashfall["environment"]["WORLD_PACK"] == "/srv/worlds/ashfall"
+    first = {**engine["environment"], **extra["services"]["engine"]["environment"]}
+    assert {k: v for k, v in ashfall["environment"].items() if k not in ("WORLD_PACK", "PUBLIC_HOSTS")} == \
+        {k: v for k, v in first.items() if k != "PUBLIC_HOSTS"}                                   # paced and sealed off as the first
+    assert "runner-socket:/run/pip-runner" in ashfall["volumes"]                                  # the one sandbox, as deployed
+    assert all(p.startswith("127.0.0.1:") for p in ashfall["ports"]) and "container_name" not in ashfall
+    assert ashfall["environment"]["PUBLIC_HOSTS"] in ashfall["networks"]["default"]["aliases"]
+    assert not set(extra["volumes"]) & set(load("docker-compose.yml")["volumes"])
+
+
+def test_lighthouse_audits_the_owner_and_the_public_page_at_gate_2_and_asserts_its_budgets():
+    """Gate 2's Lighthouse CI (docs/AUDIT-test-lattice.md): in the service job, on the stack it already runs, failing on a missed budget."""
+    job = workflow("ci.yml")["jobs"]["service"]
+    runs = [s.get("run", "") for s in job["steps"]]
+    lh = next(i for i, r in enumerate(runs) if "ci/lighthouse.sh" in r)
+    up = next(i for i, r in enumerate(runs) if "-f ci/compose.yml up --wait" in r)
+    assert up < lh < len(runs) - 1
+    assert "patrickhulce/lhci-client:" in (ROOT / "ci/lighthouse.sh").read_text()
+    rc = json.loads((ROOT / "ci/lighthouserc.json").read_text())["ci"]
+    assert set(rc["collect"]["url"]) == {"http://engine:8000/ui/", "http://public.pipci.test:8000/ui/"}
+    matrix = rc["assert"]["assertMatrix"]
+    assert {m["matchingUrlPattern"] for m in matrix} == {"^http://engine:8000/", r"^http://public\.pipci\.test:8000/"}
+    for m in matrix:                                                                               # each page, every category
+        budgets = m["assertions"]
+        assert {f"categories:{c}" for c in ("accessibility", "performance", "best-practices", "seo")} <= set(budgets)
+        assert all(level == "error" for level, _ in budgets.values())                             # asserted, not only reported
+        assert budgets["categories:accessibility"][1]["minScore"] >= 0.9
