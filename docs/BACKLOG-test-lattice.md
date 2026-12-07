@@ -93,19 +93,30 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L7.1 | A talk scene that runs past a limit counts as overdue in `/healthz` (and so in `world_tick_overdue` and `WorldTickOverdue`): today `talking` is never overdue, so a hung scene goes unnoticed | todo | seen 2026-12-06: four agents `talking`, last tick ~9 min earlier |
+| L7.1 | A talk scene that runs past a limit counts as overdue in `/healthz` (and so in `world_tick_overdue` and `WorldTickOverdue`): today `talking` is never overdue, so a hung scene goes unnoticed | done | talks record their start (`World.talks_since`); `next_due` gives a talk start + `STRETCH_MINUTES`, so a hung one turns overdue |
+| L7.2 | `/metrics` names and labels are a reviewed snapshot (`tests/fixtures/metrics.json`), checked against the homelab's rules and dashboard where present | done | the metrics became an integration path with consumers outside the repo |
+| L7.3 | D1: frame untrusted text so it can't pass for the engine's own lines (visitor messages and tool results keep line breaks; a book's `>>>` closes the narrator's quote) | todo | owner decision; options in `docs/DESIGN-security.md`; held by strict xfails |
+| L7.4 | D2: bound how much of the inbox one turn shows (200 messages make one ~400k-character prompt) | todo | owner decision; options in `docs/DESIGN-security.md`; held by a strict xfail |
+| L7.5 | Confirm the public view should list module source (`/modules`); ZAP flags it (10099), ignored as intended for now | todo | owner |
+| L7.6 | The page's layout shift (CLS 0.38–0.64) costs most of its Lighthouse performance score | todo | |
+| L7.7 | A tick does ~0.1 s of synchronous work, so visitors stall while all agents tick at once (seen under Gate 3's load) | todo | |
+| L7.8 | In one fresh stack Pip's world had no 3D layout for its agent's place after 10+ minutes (Ashfall's had one): maybe an engine bug | todo | seen in Gate 3's local run |
+| L7.9 | Gate 3 allows module hook timeouts up to 1% of runs (11 in ~1,900 under ZAP and load 15): revisit if it's noise or a real runner limit | todo | |
 
-## Next: staging and Gate 3
+## Gate 3 (an ephemeral stack in CI, not a staging server)
+
+Decided 2026-12-06: Gate 3 runs nightly and on release tags against the built image as a two-world stack on GitHub's runners
+(`.github/workflows/gate3.yml`, `ci/compose.gate3.yml`); a `v*` tag publishes only after it passes. No long-running staging on the host.
 
 | ID | Task | Status | Branch / notes |
 |---|---|---|---|
-| L6.1 | `~/docker/pip_staging/`: fake backend, own runner and socket volume, resource limits, fixture DB | todo | |
-| L6.2 | n8n flow: redeploy staging when `image.yml` publishes a `sha-` tag | todo | |
-| L6.3 | Playwright E2E critical paths against staging (in the Playwright image) | todo | |
-| L6.4 | Staged axe audit, ZAP full scan, Nuclei | todo | |
-| L6.5 | `@pytest.mark.security` on the public-view and sandbox tests; prompt-injection fixtures | todo | |
-| L6.6 | Trace + log verification against staging | todo | |
-| L6.7 | Nightly k6 load run, off-hours | todo | |
+| L6.1 | `~/docker/pip_staging/`: fake backend, own runner and socket volume, resource limits, fixture DB | dropped | Gate 3 runs on an ephemeral stack in CI instead |
+| L6.2 | n8n flow: redeploy staging when `image.yml` publishes a `sha-` tag | dropped | nothing long-running to redeploy |
+| L6.3 | Playwright E2E critical paths against staging (in the Playwright image) | done | `tests/test_e2e.py` (`-m e2e`): chat, a tick on the page, every tab, the public page, health, writes refused |
+| L6.4 | Staged axe audit, ZAP full scan, Nuclei | done | staged axe (incl. the 3D scene and map; fixed 3 issues), ZAP full scan with the OpenAPI imported; Nuclei not added |
+| L6.5 | `@pytest.mark.security` on the public-view and sandbox tests; prompt-injection fixtures | done | 40 tests, `pytest -m security` (166); fixed 4 weaknesses; D1/D2 open (L7.3, L7.4) |
+| L6.6 | Trace + log verification against staging | done | `tests/test_stack_logs.py` (`-m verify`): JSON logs, no ERROR, ticks, LLM errors, hooks, refusals; no tracing in the app |
+| L6.7 | Nightly k6 load run, off-hours | done | k6 50 VUs / 60 s in CI: errors < 1%, page p95 < 500 ms |
 
 ## Later / deferred
 
@@ -113,7 +124,7 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
   (`_urgent`, removed); the rest have tests in `tests/test_mut_loop_sleep.py`. Originally:, in lines this work didn't change: resetting the `_force` and
   `_urgent` flags, the `min_tick_interval` wait after an event, and the wake reason passed on. Found by the 2026-12-04 scoped run.
 - ~~Nightly diff-scoped mutation run in CI~~: done 2026-12-05 (`.github/workflows/mutation.yml`, `scripts/mutation_scope.py`)
-- Lighthouse CI on the dashboard and public page
+- ~~Lighthouse CI on the dashboard and public page~~: done 2026-12-06, in Gate 2's `service` job (a11y and SEO ≥ 0.95)
 - Plausible on the public page
 - CrowdSec + Traefik bouncer on the edge
 - Tempo/Jaeger, LHCI server, Dependency-Track, Falco: only when a need shows up
@@ -132,14 +143,15 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 |---|---|---|---|---|---|---|
 | **G0** | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ |
 | **G1** | ✅ | ⬜ | 🟡 | ✅ | ⬜ | ⬜ |
-| **G2** | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
-| **G3** | 🟡 | ⬜ | ❌ | 🟡 | ❌ | ❌ |
-| **G4** | 🟡 | ✅ | ⬜ | 🟡 | 🟡 | ✅ |
+| **G2** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **G3** | ✅ | ⬜ | ✅ | ✅ | ✅ | ✅ |
+| **G4** | ✅ | ✅ | ⬜ | 🟡 | 🟡 | ✅ |
 
-Coverage contract (integration paths with a high-localisation test at ≤ G1): 7 of 7 (Anthropic against recorded responses; the
-OpenAI-compatible backend against hand-built ones).
+Coverage contract (integration paths with a high-localisation test at ≤ G1): 8 of 8, with /metrics → the homelab's rules and
+dashboard (L7.2). Anthropic against recorded responses; the OpenAI-compatible backend against hand-built ones.
 
-G4 correctness turns green once L7.1 (a talk scene that never ends) is done; the public page is watched (L2.4). G4 performance
+G3 is green on its first GitHub run of `gate3.yml`. G4 security (runtime: CrowdSec on the edge) and performance (real-user monitoring)
+are partial. G4 performance
 has token spend; real-user monitoring (Plausible on the public page) is still open.
 
 ## Log
@@ -164,3 +176,6 @@ has token spend; real-user monitoring (Plausible on the public page) is still op
   room. Left at Gate 4: the public page in Kuma (L2.4) and the talk-scene blind spot (L7.1).
 - 2026-12-06: the public page's Kuma monitors created (L2.4); Dependabot's Actions group merged.
 - 2026-12-06: Anthropic fixtures recorded from the deployed model (L3.2); the vendor's bodies only added fields.
+- 2026-12-06: L7.1 (a hung talk is overdue), the /metrics snapshot, Gate 3 as an ephemeral CI stack gating releases, Lighthouse at
+  Gate 2, and the prompt-injection suite (4 weaknesses fixed; D1 and D2 need the owner). Every lattice cell but G3 contracts (not
+  needed), G4 security and G4 performance is now green.
