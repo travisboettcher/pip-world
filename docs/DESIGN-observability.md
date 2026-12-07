@@ -41,6 +41,11 @@ A backend raises `UnparseableResponse` (`app/llm/base.py`) for an answer it cann
 whose arguments it had to drop, so a vendor's API drifting shows as `kind="unparseable"` rather than as an outage. The sandbox marks a
 hook stopped at its time or CPU limit with `"timeout": true`.
 
+The names and labels are a contract with consumers outside this repo, so they are a reviewed snapshot (`tests/fixtures/metrics.json`,
+regenerated with `scripts/update_metrics_snapshot.py`): `tests/test_metrics_snapshot.py` fails on an unreviewed rename, and where the
+homelab's stack is on the machine (`~/docker/observability`, or `OBSERVABILITY_DIR`) it also checks that every `world_*` series its rules
+and dashboards name is one the engine serves.
+
 ## Alerts (in the deployment's Prometheus rules)
 
 - **Ticks on schedule**: `world_tick_overdue == 1` for 15 minutes.

@@ -1,0 +1,141 @@
+{
+ "world_last_tick_timestamp_seconds": {
+  "type": "gauge",
+  "labels": [
+   "agent"
+  ],
+  "exposed_as": [
+   "world_last_tick_timestamp_seconds"
+  ]
+ },
+ "world_llm_call_duration_seconds": {
+  "type": "histogram",
+  "labels": [
+   "backend"
+  ],
+  "exposed_as": [
+   "world_llm_call_duration_seconds_bucket",
+   "world_llm_call_duration_seconds_count",
+   "world_llm_call_duration_seconds_sum"
+  ]
+ },
+ "world_llm_calls": {
+  "type": "counter",
+  "labels": [
+   "backend",
+   "model"
+  ],
+  "exposed_as": [
+   "world_llm_calls_total"
+  ]
+ },
+ "world_llm_errors": {
+  "type": "counter",
+  "labels": [
+   "backend",
+   "model",
+   "kind"
+  ],
+  "exposed_as": [
+   "world_llm_errors_total"
+  ]
+ },
+ "world_llm_tokens": {
+  "type": "counter",
+  "labels": [
+   "backend",
+   "model",
+   "direction"
+  ],
+  "exposed_as": [
+   "world_llm_tokens_total"
+  ]
+ },
+ "world_module_hook_calls": {
+  "type": "counter",
+  "labels": [
+   "hook",
+   "outcome"
+  ],
+  "exposed_as": [
+   "world_module_hook_calls_total"
+  ]
+ },
+ "world_public_refusals": {
+  "type": "counter",
+  "labels": [
+   "reason"
+  ],
+  "exposed_as": [
+   "world_public_refusals_total"
+  ]
+ },
+ "world_tick_duration_seconds": {
+  "type": "histogram",
+  "labels": [
+   "agent"
+  ],
+  "exposed_as": [
+   "world_tick_duration_seconds_bucket",
+   "world_tick_duration_seconds_count",
+   "world_tick_duration_seconds_sum"
+  ]
+ },
+ "world_tick_overdue": {
+  "type": "gauge",
+  "labels": [
+   "agent"
+  ],
+  "exposed_as": [
+   "world_tick_overdue"
+  ]
+ },
+ "world_ticks": {
+  "type": "counter",
+  "labels": [
+   "agent",
+   "reason",
+   "outcome"
+  ],
+  "exposed_as": [
+   "world_ticks_total"
+  ]
+ },
+ "world_token_budget": {
+  "type": "gauge",
+  "labels": [
+   "agent"
+  ],
+  "exposed_as": [
+   "world_token_budget"
+  ]
+ },
+ "world_tokens_today": {
+  "type": "gauge",
+  "labels": [
+   "agent"
+  ],
+  "exposed_as": [
+   "world_tokens_today"
+  ]
+ },
+ "world_tool_calls": {
+  "type": "counter",
+  "labels": [
+   "tool"
+  ],
+  "exposed_as": [
+   "world_tool_calls_total"
+  ]
+ },
+ "world_tool_refusals": {
+  "type": "counter",
+  "labels": [
+   "tool",
+   "reason"
+  ],
+  "exposed_as": [
+   "world_tool_refusals_total"
+  ]
+ }
+}
