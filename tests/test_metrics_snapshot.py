@@ -34,8 +34,9 @@ def test_every_family_in_the_snapshot_is_what_a_scrape_serves(tmp_path):
     from app.main import create_app
     with TestClient(create_app(Settings(db_path=str(tmp_path / "t.db"), persona_path="/x", pacing="manual"), FakeBackend())) as c:
         text = c.get("/metrics").text
-    served = dict(re.findall(r"^# TYPE (world_\w+) (\w+)$", text, re.M))
     kept = json.loads(_script().SNAPSHOT.read_text())
+    served = {name: kind for name, kind in re.findall(r"^# TYPE (world_\w+) (\w+)$", text, re.M)
+              if not (name.endswith("_created") and name.removesuffix("_created") in kept)}     # the client's own per-series start times
     assert served == {name + ("_total" if f["type"] == "counter" else ""): f["type"] for name, f in kept.items()}   # a counter's is _total
 
 
