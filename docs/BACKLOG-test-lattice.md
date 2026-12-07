@@ -102,6 +102,7 @@ Cells: Observability G4, Performance G4, Contracts G4, prerequisite for Observab
 | L7.7 | A tick does ~0.1 s of synchronous work, so visitors stall while all agents tick at once (seen under Gate 3's load) | todo | |
 | L7.8 | In one fresh stack Pip's world had no 3D layout for its agent's place after 10+ minutes (Ashfall's had one): maybe an engine bug | todo | seen in Gate 3's local run |
 | L7.9 | Gate 3 allows module hook timeouts up to 1% of runs (11 in ~1,900 under ZAP and load 15): revisit if it's noise or a real runner limit | todo | |
+| L7.10 | Gate 1 is over its budget: the unit-test jobs take 11–20 min on GitHub (budget < 5 min; CLAUDE.md still says ~15 s). Profile with `--durations`, then parallelise (`pytest-xdist`) and/or move the slowest to a later gate | todo | every CI run since at least 2026-12-05 |
 
 ## Gate 3 (an ephemeral stack in CI, not a staging server)
 

@@ -6,6 +6,8 @@
 #   6 (Path Traversal) and 43 (File Inclusion) on /modules/<id>?calls=N: `calls` is how many of the module's calls to list, so the page
 #     differs for "10" and for a random word, which is all these rules saw (no file content, no traversal; ZAP's confidence: low/medium);
 #   43 on /world/scene?place=: `place` picks the place drawn, and an unknown one draws where the agent is; the same reason.
+#   43 on /recall?q= (a search of the agent's memories: another query finds other memories) and on POST /items (a 422 echoes the
+#     rejected body back): neither reads a file. Seen only on GitHub's first run (2026-12-07), as it depends on what was remembered.
 10027	IGNORE	(Suspicious Comments: the page's comments are pointers to the docs of an open-source repository; the code is public anyway)
 10049	IGNORE	(Content Cacheability: informational; the page is no-cache on purpose (NoCacheStaticFiles), the public view is cacheable on purpose (public_view.CACHE_SECONDS))
 10109	IGNORE	(Modern Web Application: informational; the page is a script-built dashboard, so the spider sees few links)
@@ -16,3 +18,5 @@
 6	OUTOFSCOPE	.*/modules/\d+\?calls=.*
 43	OUTOFSCOPE	.*/modules/\d+\?calls=.*
 43	OUTOFSCOPE	.*/world/scene\?place=.*
+43	OUTOFSCOPE	.*/recall\?.*
+43	OUTOFSCOPE	.*/items(\?.*)?$
