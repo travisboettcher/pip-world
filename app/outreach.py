@@ -16,6 +16,8 @@ from . import commands
 from . import matrix  # noqa: F401  (registers the 'matrix' channel)
 from . import sleep as sleepmod
 from .channels import Inbound, Outbound, SendResult, build_channels
+from .config import scrub
+from .state import INBOX_MAX
 from .text import clip
 
 log = logging.getLogger("outreach")
@@ -62,7 +64,7 @@ class Outreach:
                 try:
                     await ch.start(self._handler(ch))
                 except Exception as e:  # a broken channel must not stop the agent
-                    self.errors[ch.name] = f"{type(e).__name__}: {e}"
+                    self.errors[ch.name] = scrub(self.s, f"{type(e).__name__}: {e}")
                     log.exception("channel %s failed to start", ch.name)
 
     async def stop(self) -> None:
@@ -81,7 +83,7 @@ class Outreach:
             if reply is not None:       # a slash command: answered from state, never the agent's inbox
                 await self._deliver(ch, Outbound(reply[:2000], "reply"), m.conversation)
                 return
-            iid = self.receive(str(m.text)[:2000], sender, ch.name, m.conversation, m.message_id)
+            iid = self.receive(str(m.text)[:INBOX_MAX], sender, ch.name, m.conversation, m.message_id)
             if iid and "receipts" in ch.capabilities:
                 try:
                     await ch.read(m.conversation, m.message_id)
@@ -150,10 +152,10 @@ class Outreach:
             return True, "", conversation or "", "logged"
         try:
             res = await asyncio.wait_for(ch.send(out, conversation), timeout=SEND_TIMEOUT)
-        except Exception as e:
-            return False, f"{type(e).__name__}: {e}"[:200], "", "failed"
+        except Exception as e:                                       # a transport's error can quote its own token: hidden
+            return False, scrub(self.s, f"{type(e).__name__}: {e}")[:200], "", "failed"
         if not res.delivered:
-            return False, res.error or "not delivered", "", "failed"
+            return False, scrub(self.s, res.error or "not delivered"), "", "failed"
         return True, "", res.conversation or conversation or "", "sent"
 
     def _record(self, kind: str, ch, conversation: str, text: str, status: str, error: str = "") -> dict:
@@ -178,7 +180,8 @@ class Outreach:
             res = await asyncio.wait_for(ch.notice(text, room), timeout=SEND_TIMEOUT)
         except Exception as e:
             res = SendResult(False, error=f"{type(e).__name__}: {e}"[:200])
-        self.state.log("owner_notice", channel=ch.name, text=text, status="sent" if res.delivered else "failed", **({"error": res.error} if res.error else {}))
+        error = scrub(self.s, res.error)
+        self.state.log("owner_notice", channel=ch.name, text=text, status="sent" if res.delivered else "failed", **({"error": error} if error else {}))
         return res.delivered
 
     async def send_postcard(self, text: str, now: float | None = None, images=()) -> tuple[bool, str]:

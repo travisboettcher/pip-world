@@ -8,6 +8,7 @@ from app.config import Settings
 from app.llm.fake import FakeBackend
 from app.main import create_app
 
+pytestmark = pytest.mark.security
 PUBLIC = {"host": "pip.example.org"}
 
 

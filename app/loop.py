@@ -35,11 +35,11 @@ from . import worldmap
 from . import emotions as emo
 from . import sleep as sleepmod
 from . import stakes
-from .config import Settings
+from .config import Settings, scrub
 from .gm import GameMaster
 from .llm.base import LLMBackend, assistant_message
 from .pacing import PacingPolicy
-from .state import State, clean_sender, world_path
+from .state import INBOX_MAX, State, clean_sender, world_path
 from .text import clip, coins_text, span
 from .toolnames import canonical
 from .tools import ToolContext, enabled_tools, module_specs, module_tool, specs_for
@@ -224,7 +224,7 @@ class Agent:
         waits for the agent's next turn). A channel message already seen (same source and id) is ignored, so a replay can't answer twice."""
         if external_id and self.state.inbox_has(source, external_id):
             return None
-        sender = clean_sender(sender)
+        sender, text = clean_sender(sender), str(text)[:INBOX_MAX]
         inbox_id = self.state.add_inbox(text, sender, source=source, conversation=conversation, external_id=external_id)
         self.state.log("inbox", id=inbox_id, text=text, sender=sender, **({"source": source, "conversation": conversation}
                                                                           if source != "web" else {}))
@@ -552,9 +552,9 @@ class Agent:
             try:
                 result = await entry[1](self.ctx, call.arguments)
             except Exception as e:
-                self.state.log("tool_error", tool=call.name, args=call.arguments,
-                               error=f"{type(e).__name__}: {e}")
-                out.update(content=f"error: {type(e).__name__}: {e}", is_error=True, followup=True)
+                error = scrub(self.s, f"{type(e).__name__}: {e}")      # a service's error can quote its own key (docs/DESIGN-security.md)
+                self.state.log("tool_error", tool=call.name, args=call.arguments, error=error)
+                out.update(content=f"error: {error}", is_error=True, followup=True)
                 metrics.tool(named, "error")
             else:
                 metrics.tool(named)

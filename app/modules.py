@@ -67,6 +67,7 @@ READ_TEXT, READ_FEEL_MOST, READ_FIRSTS, READ_TALLY, READ_COUNTS = 1_200, 20, 8, 
 TALLY_GROUPS, TALLY_OUTCOMES = ("craft", "ability", "tool"), ("good", "neutral", "bad")
 EXPECT_KINDS, EVENT_MAX = ("session", "step", "experiment"), 4_000  # the expectations an event may settle; an event's size
 REPLY_MAX, LOG_MAX = 1_500, 1_200                     # what a tool says back (a shop's shelves); a moment (what was read)
+LINE_BREAK = re.compile("[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")   # what splits a line, to str.splitlines() and to a model alike
 PER_DAY = {"calls": 600, "source": 60, "event": 24, "creation": 2, "perceive": 12, "log": 24, "wake": 4, "affect": 6, "ask": 12, "speak": 24, "happen": 2,
            "take": 24, "give": 24, "request": 24, "character": 1, "letter": 2}
 SHIPPED_PER_DAY = {**PER_DAY, "calls": 3000, "source": 600, "event": 200, "creation": 6, "perceive": 100, "log": 100, "wake": 12, "ask": 150, "speak": 150, "happen": 8, "take": 200, "give": 200,
@@ -463,11 +464,14 @@ def context(state, settings, m: dict, now: float, **extra) -> dict:
 
 
 # --- the referee -----------------------------------------------------------------------------------------------------------------
-def _text(v, what: str, most: int = TEXT_MAX) -> str:
+def _text(v, what: str, most: int = TEXT_MAX, lines: bool = False) -> str:
+    """A line of text (or, `lines`, a few): a line break inside a line could pass for the engine's own framing (docs/DESIGN-security.md)."""
     if not isinstance(v, str) or not v.strip():
         raise Refused(f"`{what}` is a line of text")
     if len(v) > most:
         raise Refused(f"`{what}` is at most {most} characters")
+    if not lines and LINE_BREAK.search(v.strip()):
+        raise Refused(f"`{what}` is one line of text")
     return v.strip()
 
 
@@ -623,7 +627,7 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
             raise Refused(f"it has used today's {cap[key]} `{key}`")
     changes += legacy
     if "reply" in result:
-        changes.append(("reply", _text(result["reply"], "reply", REPLY_MAX)))
+        changes.append(("reply", _text(result["reply"], "reply", REPLY_MAX, lines=True)))
     return changes
 
 

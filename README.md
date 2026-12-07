@@ -60,6 +60,7 @@ cap: ticks pause when it is reached. Start with the default and watch the dashbo
 The dashboard and API have **no login** and include write endpoints (messages, gifts, waking it). The compose file publishes the port on `127.0.0.1` only. Keep it
 that way unless something in front of it handles access (a VPN, or a reverse proxy with authentication). Anyone who can reach it can talk to Pip and send it
 text that ends up in its prompt. To show it to the world, don't expose the dashboard: set `PUBLIC_HOSTS` and route only that hostname publicly (see docs/DESIGN-public-view.md); the owner hostname must stay private.
+What the engine guarantees whatever text reaches the prompt (and what it doesn't) is in docs/DESIGN-security.md; `pytest -m security` runs its regression suite.
 
 ## Configuration
 

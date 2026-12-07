@@ -55,6 +55,7 @@ async def shipped_layouts(st, s, *places, now=NOW):
 
 
 # --- the sandbox ------------------------------------------------------------------------------------------------------------
+@pytest.mark.security
 @pytest.mark.parametrize("source,why", [
     ("", "the code is empty"),
     ("x" * (S.SOURCE_MAX + 1), "too long"),
@@ -80,11 +81,13 @@ def test_the_source_is_read_before_it_runs_and_problems_are_named(source, why):
     assert why in str(e.value)
 
 
+@pytest.mark.security
 def test_allowed_code_passes_the_check():
     tree = S.check("import math\nfrom collections import Counter\ndef on_tick(ctx):\n    return {'state': {'n': math.floor(2.5)}}")
     assert len(tree.body) == 3 and S.check("import datetime\nfrom json import dumps")
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_a_hook_runs_in_a_limited_subprocess_and_answers_in_json():
     r = await S.run("import math\nfrom dataclasses import dataclass\n@dataclass\nclass P:\n    x: int\n"
@@ -102,6 +105,7 @@ async def test_a_hook_runs_in_a_limited_subprocess_and_answers_in_json():
     assert (await S.run("def on_tick(ctx):\n    return {'a': open}", "on_tick", {}))["error"] == "line 2: `open` isn't allowed"
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_runaway_code_is_stopped():
     spin = await S.run("def on_tick(ctx):\n    while True:\n        pass", "on_tick", {})
@@ -114,6 +118,7 @@ async def test_runaway_code_is_stopped():
     assert await S.run(f"def on_tick(ctx):\n    return {{'a': 'x' * {size + 1}}}", "on_tick", {}) == {"ok": False, "error": f"it returned too much ({S.OUTPUT_MAX + 1} bytes; at most {S.OUTPUT_MAX})"}
 
 
+@pytest.mark.security
 def test_the_child_starts_isolated_with_its_limits():
     import sys
     args = S.spawn_args()
@@ -125,6 +130,7 @@ def test_the_child_starts_isolated_with_its_limits():
     assert out.strip() == f"[1, {512 * 2 ** 20}, 0, 64, 0]"                                     # and no core dumps
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_the_child_gets_only_a_path_and_runs_from_the_root(monkeypatch):
     import asyncio
@@ -144,6 +150,7 @@ async def test_the_child_gets_only_a_path_and_runs_from_the_root(monkeypatch):
     assert seen["env"] == {"PATH": ""}
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_a_child_that_misbehaves_is_described(monkeypatch):
     import sys
@@ -169,6 +176,7 @@ async def test_a_child_that_misbehaves_is_described(monkeypatch):
     assert await S.run("x = 1", "on_tick", {}) == {"ok": False, "error": "it took longer than 0.3 seconds", "timeout": True}
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_a_hook_that_ends_just_as_its_time_runs_out_is_still_a_timeout(monkeypatch):
     """Found in the Ashfall day on a loaded host: the clock ran out as the hook finished, killing the ended process raised
@@ -183,6 +191,7 @@ async def test_a_hook_that_ends_just_as_its_time_runs_out_is_still_a_timeout(mon
         {"ok": False, "error": f"it took longer than {S.WALL_SECONDS:g} seconds", "timeout": True}
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_only_a_hook_is_run_as_the_runner_service_would(monkeypatch):
     """The in-process runner refuses what runner_service refuses (tests/runner_contract.py): a module's other functions aren't calls."""
@@ -193,6 +202,7 @@ async def test_only_a_hook_is_run_as_the_runner_service_would(monkeypatch):
     assert await S.run(src, "xon_tick", {}) == {"ok": False, "error": "'xon_tick' isn't a hook (a hook's name starts with on_)"}
 
 
+@pytest.mark.security
 @pytest.mark.asyncio
 async def test_the_runner_service_runs_hooks_over_http_and_a_unix_socket(tmp_path):
     from http.server import ThreadingHTTPServer
@@ -279,6 +289,7 @@ def test_a_manifest_is_held_to_what_the_engine_offers(tmp_path):
 
 
 # --- the referee ------------------------------------------------------------------------------------------------------------
+@pytest.mark.security
 def test_proposals_are_checked_together_and_refused_with_a_reason(tmp_path):
     s, st, agent = modular(tmp_path)
     m = live(st, rule(proposes=list(M.PROPOSES_V1[:6])), "x")
@@ -309,6 +320,7 @@ def test_proposals_are_checked_together_and_refused_with_a_reason(tmp_path):
     assert M.plan(st, m, {"wake": True, "perceive": "x"}, NOW, "on_tick") == [("perceive", "x"), ("wake", True)]
 
 
+@pytest.mark.security
 def test_consuming_and_runtime_are_limited_to_what_the_thing_may_touch(tmp_path):
     s, st, agent = modular(tmp_path)
     clock(st)

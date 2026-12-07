@@ -228,6 +228,9 @@ RESOLVABLE = ("todo", "wishlist", "ambitions", "calendar")  # sections whose ite
 EDITABLE = tuple(sec for sec in SECTIONS if sec != "diary")  # the diary is a record: never rewritten
 
 
+INBOX_MAX = 2000   # the most of one visitor's message that is kept, whichever door it came in by (docs/DESIGN-security.md)
+
+
 def clean_sender(name) -> str:
     return " ".join(str(name or "").split())[:40] or "A visitor"
 
