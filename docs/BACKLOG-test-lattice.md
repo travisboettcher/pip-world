@@ -151,7 +151,7 @@ Update as cells turn green. ✅ in place · 🟡 partial · ❌ missing · ⬜ e
 Coverage contract (integration paths with a high-localisation test at ≤ G1): 8 of 8, with /metrics → the homelab's rules and
 dashboard (L7.2). Anthropic against recorded responses; the OpenAI-compatible backend against hand-built ones.
 
-G3 is green on its first GitHub run of `gate3.yml`. G4 security (runtime: CrowdSec on the edge) and performance (real-user monitoring)
+G3 confirmed on GitHub 2026-12-07 (`gate3.yml`, 8 min; the first run caught a ZAP false positive, scoped out). G4 security (runtime: CrowdSec on the edge) and performance (real-user monitoring)
 are partial. G4 performance
 has token spend; real-user monitoring (Plausible on the public page) is still open.
 
@@ -180,3 +180,4 @@ has token spend; real-user monitoring (Plausible on the public page) is still op
 - 2026-12-06: L7.1 (a hung talk is overdue), the /metrics snapshot, Gate 3 as an ephemeral CI stack gating releases, Lighthouse at
   Gate 2, and the prompt-injection suite (4 weaknesses fixed; D1 and D2 need the owner). Every lattice cell but G3 contracts (not
   needed), G4 security and G4 performance is now green.
+- 2026-12-07: Gate 3 green on GitHub in 8 min; Gate 1 found over budget (L7.10).
