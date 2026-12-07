@@ -471,3 +471,49 @@ async def test_one_who_has_spent_the_days_tokens_is_too_worn_out_to_talk(world, 
     await turn(wren)
     assert not [e for e in wren.state.events(20) if e["kind"] == "talk"] and world.talks == {}
     assert "Woke because" in wren.backend.calls[-1]["messages"][0]["content"]                  # a turn of her own instead
+
+
+@pytest.mark.asyncio
+async def test_a_talk_records_when_it_began_until_it_is_over(world, monkeypatch):
+    """/healthz judges a talk by how long it has gone on (a hung one must not look like one still talking)."""
+    wren, ivo = world.agents
+    go_on = asyncio.Event()
+
+    async def held(seconds):
+        await go_on.wait()
+    monkeypatch.setattr(talk, "wait", held)
+    wren.backend.script = [says("Morning."), says("Bye.", goodbye=True)]
+    opens(ivo, wren, "Morning, Wren.")
+    before = time.time()
+    with wren.acting():
+        await wren.tick("event")
+    await asyncio.sleep(0.05)
+    assert world.talking_with(wren) is ivo
+    since = world.talk_since(wren)
+    assert since is not None and before <= since <= time.time() and world.talk_since(ivo) == since
+    go_on.set()
+    await asyncio.gather(*world.talks.values())
+    assert world.talk_since(wren) is None and world.talk_since(ivo) is None
+
+
+@pytest.mark.asyncio
+async def test_a_talk_that_runs_past_its_stretch_is_overdue(world):
+    """Found in production (2026-12-06): `talking` was never overdue, so a talk that hung would never be noticed. A talk lasts a stretch
+    (talk.STRETCH_MINUTES) and then each has a world turn, so one going on well past that is as late as a missed tick."""
+    from app import health
+    wren, ivo = world.agents
+    going = asyncio.Future()
+    pair = frozenset(("wren", "ivo"))
+    now, grace, stretch = time.time(), 900, talk.STRETCH_MINUTES * 60
+    from types import SimpleNamespace
+    for a in (wren, ivo):                                                                 # a heartbeat, so a tick is ever due
+        a.pacing = SimpleNamespace(due=lambda last: last + 300, next_delay=lambda now, last: 300, wakes_on_events=True)
+        a.started = a.last_tick = now - 3600                                             # running for an hour
+    world.talks = {pair: going}
+    world.talks_since = {pair: now - 60}                                                 # just begun: due to end with its stretch
+    r = health.agent_report(wren, now, grace)
+    assert (r["status"], r["waiting_for"]) == ("ok", "talking") and wren.next_due() == (now - 60 + stretch, "talking")
+    world.talks_since = {pair: now - stretch - grace - 1}                                # long past its stretch and the grace
+    assert health.agent_report(wren, now, grace)["status"] == "overdue"
+    assert health.agent_report(ivo, now, grace)["status"] == "overdue"                   # for both of them
+    going.cancel()

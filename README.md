@@ -109,8 +109,9 @@ whether the world is still *thinking*:
 
 - `last_tick_at` / `last_tick_age`: when the latest tick of any agent finished (UTC), and how many seconds ago; `null` before the first.
 - `next_tick_due`: when the agent's next tick is due by its pacing, put off by whatever holds its heartbeat back, named in `waiting_for`:
-  `timer` (just the heartbeat), `asleep` (until it wakes), `resting`, `busy` (a walk or a session), `waiting`; or `null` with
-  `talking` (in a talk scene) or `on_demand` (`PACING=manual`).
+  `timer` (just the heartbeat), `asleep` (until it wakes), `resting`, `busy` (a walk or a session), `waiting`, `talking` (in a talk
+  scene with another agent: due to be over a stretch after it began, so a talk that hangs turns overdue); or `null` with `on_demand`
+  (`PACING=manual`).
 - `status`: `"overdue"` once any agent's tick is more than `TICK_OVERDUE_SECONDS` later than due, else `"ok"`; `"starting"` (and no other
   fields) while the world is still being built at startup; `"unknown"` (and no other fields) if the report itself failed. An overdue tick never makes `/healthz` fail: a restart wouldn't make the agent think, so a monitor
   reads the body instead (an Uptime Kuma JSON-query monitor on `status` == `ok`).

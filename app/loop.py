@@ -82,6 +82,7 @@ class World:
         self.runner = modules.runner_for(settings)
         self.agents: list["Agent"] = []
         self.talks: dict[frozenset, asyncio.Task] = {}          # the talks between its agents going on now (Agent._hold_talk), by the pair's keys
+        self.talks_since: dict[frozenset, float] = {}           # ...and when each began (/healthz: a talk going on far past its stretch is late)
         others.use(self)                                       # who else lives here, for code acting as one of them
         sources.wire(self)                                     # the books and the like modules may ask (sources.py)
 
@@ -93,6 +94,11 @@ class World:
         """Who the agent is in a talk with just now, if anyone."""
         pair = next((p for p, t in self.talks.items() if agent.identity.key in p and not t.done()), None)
         return next((a for a in self.agents if pair and a is not agent and a.identity.key in pair), None)
+
+    def talk_since(self, agent: "Agent") -> float | None:
+        """When the talk the agent is in just now began, if it is in one (and its start is known)."""
+        pair = next((p for p, t in self.talks.items() if agent.identity.key in p and not t.done()), None)
+        return self.talks_since.get(pair) if pair else None
 
     def check(self) -> None:
         for a in self.agents:                                 # a new place gets its spot on the map as soon as it exists, whoever's it is
@@ -250,12 +256,16 @@ class Agent:
 
     def next_due(self) -> tuple[float | None, str]:
         """When the next timer tick is due and why then ("timer", or what holds it back), or None when no timer wakes the agent (an
-        on-demand pacing, a talk). Before its first tick one is due as the agent starts. /healthz judges a late tick by this."""
+        on-demand pacing, a talk whose start isn't known). A talk is due to be over by its start and a stretch (talk.STRETCH_MINUTES),
+        after which each has a world turn, so one that hangs turns late like a missed tick. Before its first tick one is due as the agent
+        starts. /healthz judges a late tick by this."""
         due = self.pacing.due(self.last_tick)
         if due is None:
             return None, "on_demand"
         due, why = max(due, self.started), "timer"
         for what, until in self.holds():
+            if until is None and what == "talking" and (since := self.world.talk_since(self)) is not None:
+                until = since + talk.STRETCH_MINUTES * 60
             if until is None:
                 return None, what
             if until > due:
@@ -623,7 +633,9 @@ class Agent:
         except asyncio.TimeoutError:
             return False
         other.talking.release()
-        self.world.talks[frozenset((self.identity.key, other.identity.key))] = asyncio.create_task(self._hold_talk(other))
+        pair = frozenset((self.identity.key, other.identity.key))
+        self.world.talks_since[pair] = time.time()
+        self.world.talks[pair] = asyncio.create_task(self._hold_talk(other))
         return True
 
     async def _hold_talk(self, other: "Agent") -> None:
@@ -665,6 +677,7 @@ class Agent:
                     await talk.wait(talk.line_seconds(text))
         finally:
             self.world.talks.pop(frozenset((self.identity.key, other.identity.key)), None)
+            self.world.talks_since.pop(frozenset((self.identity.key, other.identity.key)), None)
             now, day = time.time(), time.strftime("%Y-%m-%d")
             for a, b in ((self, other), (other, self)):
                 again = a.state.meta(f"company:{b.identity.key}") == day                    # their company already counted today
