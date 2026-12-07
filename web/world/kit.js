@@ -20,7 +20,7 @@ export class Kit {
     this.THREE = THREE; this.host = host; this.tip = tip; this.hits = []; this.lamps = []; this.updaters = [];
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false });
     r.setPixelRatio(1); r.setSize(RES[0], RES[1], false); r.outputEncoding = THREE.sRGBEncoding; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    r.domElement.className = "scene-canvas"; host.prepend(r.domElement);
+    r.domElement.className = "scene-canvas"; r.domElement.setAttribute("role", "img"); host.prepend(r.domElement);
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x9fb0c0, 30, 60);
     const vh = VIEW_W * RES[1] / RES[0];
     this.camera = new THREE.OrthographicCamera(-VIEW_W / 2, VIEW_W / 2, vh / 2, -vh / 2, 0.1, 120);

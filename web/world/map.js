@@ -266,7 +266,7 @@ export class WorldMap {
     this.inner = document.createElement("div"); this.inner.className = "wm-inner";
     this.sheet = document.createElement("canvas"); this.agentLayer = document.createElement("canvas");
     for (const c of [this.sheet, this.agentLayer]) { c.width = W; c.height = H; this.inner.append(c); }
-    this.sheet.setAttribute("role", "img"); this.busy = document.createElement("p"); this.busy.className = "wm-busy"; this.busy.textContent = "Inking the map…";
+    this.sheet.setAttribute("role", "img"); this.agentLayer.setAttribute("aria-hidden", "true"); this.busy = document.createElement("p"); this.busy.className = "wm-busy"; this.busy.textContent = "Inking the map…";
     host.replaceChildren(this.inner, this.busy); host.classList.add("wm");
     this._wire();
     new ResizeObserver(() => this._apply()).observe(host);

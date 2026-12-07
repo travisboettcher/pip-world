@@ -28,6 +28,7 @@ export class SceneView {
       } else this.built = { update: () => {} };
     }
     this.data = data; this.fetchedAt = Date.now();
+    this.kit?.renderer.domElement.setAttribute("aria-label", describe(data));
     this.built.update(data); this.objects?.update(data.objects || []); this.moment();
     this.note.hidden = !!tpl; if (!tpl) this.note.replaceChildren(...placeholder(data));
     this.onShown?.(data);
@@ -41,6 +42,12 @@ export class SceneView {
   }
   set effects(on) { if (this.kit) this.kit.fx = on; }
   clear() { this.kit?.dispose(); this.kit = null; this.built = null; this.objects = null; this.key = null; this.sig = null; }
+}
+
+// The scene's text alternative: the place, and who is in it.
+function describe(d) {
+  const p = d.place, here = d.present.map((c) => c.name);
+  return `${p.label[0].toUpperCase() + p.label.slice(1)}, drawn in 3D.${here.length ? ` Here now: ${here.join(", ")}.` : ""}`;
 }
 
 function placeholder(d) {

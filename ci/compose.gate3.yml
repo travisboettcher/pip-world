@@ -1,0 +1,49 @@
+# Gate 3 (docs/AUDIT-test-lattice.md): ci/compose.yml's stack, plus the second world, with JSON logs. The gate3 workflow runs it:
+#   PIPCI_IMAGE=pip-world:ci docker compose -p pipci3 -f ci/compose.yml -f ci/compose.gate3.yml up --wait
+# Pip's world is `engine` (owner) and `public.pipci.test` (its public host); Ashfall is `ashfall-engine` and `public-ashfall.pipci.test`.
+# Both engines share the one pip-runner sandbox, as the deployment does. Ashfall is published on 127.0.0.1 only (PIPCI_ASHFALL_PORT).
+# Every line either engine logs is JSON (LOG_FORMAT), so the gate can read the logs back (tests/test_stack_logs.py). Both tick every
+# 10 seconds and step the world every 5: ci/compose.yml's 2 and 2 make a tick land at once for the service tests, but five agents
+# ticking every 2 seconds keep the engine busy about half the time, so the load test would measure the pacing, not the page
+# (production ticks every 120 seconds).
+services:
+  engine:
+    environment:
+      LOG_FORMAT: json
+      TICK_SECONDS: "10"
+      MIN_TICK_INTERVAL: "2"
+      MONITOR_SECONDS: "5"
+  ashfall-engine:
+    image: ${PIPCI_IMAGE:-pip-world:ci}
+    environment:
+      LLM_BACKEND: fake
+      WORLD_PACK: /srv/worlds/ashfall
+      MODULE_RUNNER: unix:///run/pip-runner/runner.sock
+      PUBLIC_HOSTS: public-ashfall.pipci.test
+      LOG_FORMAT: json
+      PACING: fixed_tick
+      TICK_SECONDS: "10"
+      MIN_TICK_INTERVAL: "2"
+      MONITOR_SECONDS: "5"
+      SLEEP: "0"
+      OUTREACH: "off"
+      MODULES_NOTIFY: "off"
+      WEATHER: "0"
+    ports:
+      - "127.0.0.1:${PIPCI_ASHFALL_PORT:-18766}:8000"
+    volumes:
+      - ashfall-data:/data
+      - runner-socket:/run/pip-runner
+    networks:
+      default:
+        aliases: [public-ashfall.pipci.test]
+    depends_on:
+      runner:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  ashfall-data:

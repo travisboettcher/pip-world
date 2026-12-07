@@ -254,21 +254,57 @@ backed by high-localisation ones; with #3 done, a Gate 2 failure points at a con
 Why fifth: #2 tells you *that* something is wrong; this tells you *what*. It also serves every other service on the host, and it's the
 prerequisite for Gate 3's trace/log verification on staging.
 
-### Next after the top 5: staging and Gate 3
+### Next after the top 5: Gate 3
 
-A **`pip_staging/` stack** (fake backend, its own runner and socket volume, resource limits, fixture DB) redeployed by **n8n** when
-`image.yml` publishes a `sha-…` tag. Each deploy gets:
+*Planned here as a `pip_staging/` stack on the homelab, redeployed by n8n. Built instead (2026-12-06) as an **ephemeral stack in CI**,
+which needs no long-running server on the shared host and nothing that reaches the homelab from GitHub.* "Pre-production" means
+**before a release**:
 
-- the Playwright E2E critical paths;
-- the staged axe audit;
-- a ZAP full scan + Nuclei;
-- trace/log verification against the #5 stack;
-- (nightly) a modest k6 load run.
+- **Where:** `.github/workflows/gate3.yml` starts the built image on GitHub's runner as a stack of both worlds (Pip's and Ashfall), their
+  shared `pip-runner` sandbox, the fake model and JSON logs (`ci/compose.yml` + `ci/compose.gate3.yml`, project `pipci3`), then runs the
+  cells below against it and takes it down. One job, 30-minute timeout.
+- **When:** nightly, by hand, and for every `v*` tag: `image.yml` calls it (`workflow_call`), and its `publish` job needs it, so **a tag's
+  image is published only once Gate 3 passed**. `main` still publishes `:latest` after the unit tests alone; Gate 2 in CI covers it.
+- **The cells:**
+  - *E2E critical paths* (`tests/test_e2e.py`, `pytest -m e2e`, Playwright in Microsoft's image on the stack's network): the owner
+    chats and the reply appears; a fake-model tick shows up live in the feed; every tab of both worlds, owner and public, with no
+    console error or failed request; the public page shows the agent and its map and none of the owner's controls; its writes are
+    refused, each counted in `/metrics`; `/healthz` is ok. Low localisation by design, so few, and they wait on what the page shows.
+  - *Staged axe audit* (`tests/test_staged_axe.py`): axe on every tab of both worlds, owner and public, and on the world card's map
+    and 3D scene, serious/critical failing; and every canvas has a text alternative (axe has no rule for one). Its first run found a
+    scroll box that took no keyboard focus and both canvases without one, fixed in `web/`.
+  - *Security regression*: ZAP's **full** (active) scan of the owner's and the public view at once (`ci/zap-full-scan.sh`), with the
+    app's OpenAPI schema imported so the attacks reach the API, not only the script-built page; `ci/zap-full-rules.tsv` lists what is
+    accepted and why. The `@pytest.mark.security` suite and prompt-injection fixtures are separate work.
+  - *Load* (`ci/k6-load.js`, `grafana/k6`): 50 public visitors for 60 s on `/ui/` and `/state`, 5 held `/stream`s, the owner's
+    `/healthz` each second; under 1% errors, every stream held, and the page's p95 under 500 ms. CI only; locally a 5-visitor,
+    10-second run, which measured p95 31 ms, p99 125 ms and a slowest request of 213 ms (after the ZAP scan, host load 15). The budget
+    allows for ten times the request rate on the engine's one event loop and for the moments every agent ticks at once, which hold
+    requests for up to about 0.2 s at this pacing; the gate's stack ticks every 10 s, because at ci/compose.yml's 2 s five agents keep
+    the loop busy and p95 was 1.06 s at 5 visitors. Tune it down from a CI run's `k6-summary.json`.
+  - *Trace + log verification* (`tests/test_stack_logs.py`, after the rest): the engine has **no tracing**, so this is the logs and
+    `/metrics` read together (docs/DESIGN-observability.md): every engine line is JSON, nothing at ERROR, every agent's ticks counted
+    and none raised, no model error but the fake model's `unusable`, every module hook `ok`, the tests' public refusals counted.
+- **Reports:** JUnit, Playwright traces of failing tests, ZAP's and k6's reports, the stack's logs: the run's `gate3-reports` artifact.
 
-It also needs `@pytest.mark.security` on the existing public-view and sandbox tests, plus prompt-injection fixtures.
+Promotion to `agent_world`/`ashfall` stays a manual tag change; it can now follow a published tag, which means a green Gate 3. Nuclei and
+a homelab staging stack are not built; revisit if the CI stack misses something only the deployment shows.
 
-Promotion to `agent_world`/`ashfall` stays a manual tag change, made after a green staging run. This is the largest piece and depends on
-#4 (the checks to run) and #5 (the signals to verify). Once it exists, most remaining red cells become "point an existing tool at staging".
+**Gate 2: Lighthouse CI** (the Performance G2 cell, built with Gate 3): the `service` job runs `ci/lighthouse.sh` (the LHCI client image,
+`@lhci/cli` 0.16.1 and Chrome) on the stack it already runs, three desktop runs each of the owner's dashboard and the public page, and
+fails on a missed budget in `ci/lighthouserc.json`. Budgets, from local runs (2026-12-06) on a loaded shared host:
+
+| | measured (median of 3, owner / public) | budget |
+|---|---|---|
+| accessibility | 1.0 / 1.0 | ≥ 0.95 (axe at Gates 2 and 3 holds the detail) |
+| SEO | 1.0 / 1.0 (0.9 before the page got a description) | ≥ 0.95 |
+| best practices | 0.78 / 0.78 (the rest is HTTPS: CI serves plain HTTP; a 404'd favicon scored 0.74) | ≥ 0.75, and no console error |
+| performance | 0.77-0.82 / 0.37-0.64 | owner ≥ 0.7; public ≥ 0.3 |
+| first / largest contentful paint | 0.3 s / 0.6-1.0 s, both pages | ≤ 1.0 s / ≤ 2.0 s |
+
+The public page lands on the 3D scene, which a GPU-less runner draws in software: its blocking time swung from 0.3 s to 4 s with the
+host's load, so its performance score is held only to a floor and its paints to a budget. Both pages lose most of their performance
+score to layout shift (CLS 0.38-0.64: cards and the footer move as panels fill), the next thing to fix there.
 
 ### Deferred, on purpose
 

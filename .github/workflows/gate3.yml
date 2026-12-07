@@ -1,0 +1,89 @@
+name: Gate 3
+
+# Gate 3 (docs/AUDIT-test-lattice.md), "pre-production": before a release, the image runs as an ephemeral stack on GitHub's runner (both
+# worlds, their pip-runner sandbox, the fake model, JSON logs: ci/compose.yml + ci/compose.gate3.yml) and is checked end to end:
+#   1. E2E critical paths and 2. the staged axe audit, in a real browser (tests/test_e2e.py, tests/test_staged_axe.py);
+#   3. ZAP's full scan, active, of the owner's and the public view (ci/zap-full-scan.sh, ci/zap-full-rules.tsv);
+#   4. a modest k6 load test of the public page, its state and its streams (ci/k6-load.js);
+#   5. the logs and /metrics, read after all of that (tests/test_stack_logs.py).
+# Nightly, by hand, and called by image.yml for a v* tag, whose image is published only if this passes. Budget: 30 minutes.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"            # nightly, off-peak
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gate3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PIPCI_IMAGE: pip-world:ci
+      PIPCI_NETWORK: pipci3_default
+      GATE3_NETWORK: pipci3_default
+      GATE3_OUT: ${{ github.workspace }}/gate3-reports
+      ZAP_OUT: ${{ github.workspace }}/gate3-reports/zap
+      K6_OUT: ${{ github.workspace }}/gate3-reports/k6
+      COMPOSE: docker compose -p pipci3 -f ci/compose.yml -f ci/compose.gate3.yml
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull the tools' images (in the background, while the image builds)
+        run: |
+          for image in mcr.microsoft.com/playwright/python:v1.65.3-noble zaproxy/zap-stable:2.17.0 grafana/k6:2.4.0; do
+            docker pull -q "$image" > /dev/null &
+          done
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: pip-world:ci
+      - name: Start the stack
+        run: $COMPOSE up --wait --wait-timeout 120
+      - name: Wait for the tools' images
+        run: |
+          for image in mcr.microsoft.com/playwright/python:v1.65.3-noble zaproxy/zap-stable:2.17.0 grafana/k6:2.4.0; do
+            docker pull -q "$image" > /dev/null
+          done
+      - name: 1-2. E2E critical paths and the staged axe audit
+        run: ci/gate3-tests.sh
+      - name: 3. ZAP full scan, the owner's and the public view at once
+        if: ${{ !cancelled() }}
+        run: |
+          ci/zap-full-scan.sh http://engine:8000/ui/ owner-full & owner=$!
+          ci/zap-full-scan.sh http://public.pipci.test:8000/ui/ public-full & public=$!
+          failed=0
+          wait $owner || failed=1
+          wait $public || failed=1
+          exit $failed
+      - name: 4. Load test (k6)
+        if: ${{ !cancelled() }}
+        env:
+          LOAD_P95_MS: "500"
+        run: ci/k6-load.sh
+      - name: The stack's logs
+        if: ${{ !cancelled() }}
+        run: $COMPOSE logs --no-color > "$GATE3_OUT/stack.log"
+      - name: 5. Trace and log verification (the logs and /metrics)
+        if: ${{ !cancelled() }}
+        env:
+          GATE3_MARK: verify
+          GATE3_LOGS: gate3-reports/stack.log
+        run: ci/gate3-tests.sh
+      - if: failure()
+        run: for f in "$GATE3_OUT"/junit-*.xml; do python3 scripts/annotate_failures.py "$f"; done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: gate3-reports
+          path: |
+            gate3-reports/
+            !gate3-reports/.pip-cache/
+      - name: Stop the stack
+        if: always()
+        run: $COMPOSE down -v
