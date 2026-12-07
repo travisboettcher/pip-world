@@ -517,3 +517,13 @@ async def test_a_talk_that_runs_past_its_stretch_is_overdue(world):
     assert health.agent_report(wren, now, grace)["status"] == "overdue"
     assert health.agent_report(ivo, now, grace)["status"] == "overdue"                   # for both of them
     going.cancel()
+
+
+@pytest.mark.asyncio
+async def test_a_talk_others_are_having_gives_this_agent_no_start(world):
+    wren, ivo = world.agents
+    going = asyncio.Future()
+    world.talks = {frozenset(("hester", "tobin")): going}
+    world.talks_since = {frozenset(("hester", "tobin")): time.time()}
+    assert world.talk_since(wren) is None and world.talk_since(ivo) is None                  # someone else's talk, not theirs
+    going.cancel()
