@@ -721,6 +721,24 @@ def test_the_renderer_draws_live_elements_on_tagged_anchors():
     assert not (web / "templates").exists() and not (web / "anchors").exists()
 
 
+def test_the_renderer_names_an_agents_home_after_its_owner_but_never_draws_them():
+    """Issue 7: an agent's home laid out as a cottage said "Someone's cabinet". `$resident` falls back from who lives here to the
+    home's owner, then "Someone"; the figure, whether they are home and the wares still come from `lives_here` only."""
+    from pathlib import Path
+    import re
+    js = (Path(M.__file__).resolve().parent.parent / "web" / "world" / "layout.js").read_text()
+    fill = re.search(r'\.replace\(\s*"\$resident"\s*,([^\n]*)', js)
+    assert fill, "layout.js fills $resident"
+    order = [m.group(0) for m in re.finditer(r'lives_here\?\.name|owner\?\.name|"Someone"', fill.group(1))]
+    assert order == ["lives_here?.name", "owner?.name", '"Someone"'], fill.group(1)      # who lives here, else the owner, else Someone
+    assert re.search(r'lives_here\?\.name\s*\|\|[^|]*owner\?\.name\s*\|\|\s*"Someone"', fill.group(1)), fill.group(1)
+    rest = js.replace(fill.group(0), "")
+    assert "owner" not in rest                                                         # the owner names the home and nothing else
+    lives = re.search(r'const lives\s*=\s*([^,;]+)', js)
+    assert lives and lives.group(1).strip() == "latest.lives_here"                     # the figure is whoever lives here
+    assert re.search(r'"resident-home":\s*!!latest\.lives_here\b', js) and re.search(r'away\s*=\s*!!latest\.lives_here\?\.away_at', js)
+    assert re.search(r'all\("wares"\)[^\n]*latest\.lives_here\?\.wares', js)
+
 @pytest.mark.asyncio
 async def test_a_beat_reads_the_modules_once_however_many_layouts_and_parts(tmp_path):
     """Found live on Pip's world (2026-11-24): with five agents, each beat's layout step read and decoded every module row for every

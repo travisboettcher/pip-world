@@ -88,6 +88,21 @@ def test_a_scene_shows_who_lives_at_a_home_even_when_they_are_out(tmp_path):
     assert WV.scene_view(st, s, None)["lives_here"] is None
 
 
+def test_a_characters_home_has_no_owner_beside_who_lives_there(tmp_path):
+    """Issue 7: `owner` is for an agent's home; a character's home keeps `lives_here` as it was, and a place no one lives in has neither."""
+    import asyncio
+    from app import modules as M
+    from tests.test_trade import her_day, marigold, world
+    s, st, agent = world(tmp_path)
+    marigold(st, s, wares=[{"name": "honey", "kind": "food", "description": "", "per_day": 1}])
+    asyncio.run(M.step(st, s, None, her_day(hers=False)))                        # the trade module publishes her wares
+    d = WV.scene_view(st, s, None, "Marigold's home")
+    assert "owner" in d and d["owner"] is None
+    assert d["lives_here"]["name"] == "Marigold" and d["lives_here"]["wares"] == ["honey"]
+    d = WV.scene_view(st, s, None, "woods")
+    assert d["place"]["key"] == "woods" and "owner" in d and d["owner"] is None and d["lives_here"] is None
+
+
 def test_the_setting():
     assert Settings().character_looks == "off"
     old = os.environ.pop("CHARACTER_LOOKS", None)

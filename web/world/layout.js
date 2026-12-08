@@ -91,7 +91,7 @@ export function build(kit, art, data) {
     .replace("$busy", latest.agent.session?.about ? `${latest.agent.name} is ${latest.agent.session.label || `busy with ${latest.agent.session.about}`}.` : `Where ${latest.agent.name} works.`)
     .replace("$hours", latest.place.hours ? `Open ${latest.place.hours[0]}:00 to ${latest.place.hours[1]}:00.` : "Shut for now.")
     .replace("$note", `At my stall in ${latest.lives_here?.away_at ?? "the market"} today.`)
-    .replace("$resident", latest.lives_here?.name || "Someone")
+    .replace("$resident", latest.lives_here?.name || latest.owner?.name || "Someone")
     .replace("$wares", latest.lives_here?.wares?.length ? `For sale: ${latest.lives_here.wares.join(", ")}.` + (latest.lives_here.market_day ? ` Also at the market on ${latest.lives_here.market_day}s.` : "") : "Odds and ends, kept.")
     .replace("$stock", priced(latest.booths?.[0]?.items || []) ? `In stock: ${priced(latest.booths[0].items)}.` : "Bare shelves today.")
     .replace("$stall", latest.stall?.length ? `${latest.stall.map((s) => `${s.qty} ${s.item} at ${s.ask} coins`).join(", ")}.` : "Anyone can set out goods here.");

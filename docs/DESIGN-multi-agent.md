@@ -213,7 +213,8 @@ the first agent and the only one who reaches the owner. What it took, all generi
 - the modules' `agents` read gives each agent's `role`, and the neighbourhood invents a neighbour only when the agent has none,
   character or agent (it would otherwise have replaced Oriel the moment she stepped aside);
 - Pip's own home layout claims its place (`workshop`), and the neighbour-cottage layout lays out other homes; the builder's list of
-  anchors now names a place with a layout of its own, as well as each kind's;
+  anchors now names a place with a layout of its own, as well as each kind's; an agent's home names its owner in its scene (`owner`), so
+  the cottage's tips say whose home it is rather than "Someone's" (issue 7);
 - guide pages by role: Pip is the `maker`, the others `neighbor` (their own home page and a page on their own lives).
 Tried on a copy of Pip's data: Oriel takes over 34 letters she wrote, 198 lines and letters from Pip and 135 of her own words.
 Its first day (0.67.1, 2026-11-24): the layout step read and decoded every module row for each part of each place, five agents over,
