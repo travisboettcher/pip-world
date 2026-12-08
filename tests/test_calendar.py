@@ -200,3 +200,145 @@ def test_what_is_shown_at_its_edges(tmp_path):
     woke = st.add_memory("Wake", "calendar", due_at=at(19, 17))
     assert cal.step(st, s, None, at(19, 17) - 1) is False and cal.step(st, s, None, at(19, 17)) is True
     assert st.meta(f"cal_woke:{woke}:{at(19, 17)}") == "1"
+
+
+# Issue #4: the calendar reads back the date form it prints ("Friday 20 November, 9:00 am"), so a time copied from what the agent was
+# shown is accepted, not refused.
+
+PRINTED = "Friday 20 November, 9:00 am"
+
+
+def test_the_printed_form_reads_back():
+    assert cal.parse(PRINTED, THU) == at(20, 9)
+
+
+def test_the_printed_form_reads_with_its_small_variations():
+    assert cal.parse("Friday 20 November 9:00 am", THU) == at(20, 9)                # no comma
+    assert cal.parse("Friday 20 November at 9:00 am", THU) == at(20, 9)             # "at"
+    assert cal.parse("Friday 20 November 16:30", THU) == at(20, 16, 30)             # a 24-hour time
+    assert cal.parse("Friday, 20 November, 9:00 am", THU) == at(20, 9)              # a comma after the weekday
+    assert cal.parse("  FRIDAY 20 november,   9:00 AM ", THU) == at(20, 9)          # case and spaces
+
+
+def _a_year_of_times():
+    base = datetime(2026, 11, 19)
+    times = [at(19, 10, 1), at(19, 16, 30), at(19, 23, 59),                         # later today
+             datetime(2026, 12, 31, 23, 59).timestamp(), datetime(2027, 1, 1, 0, 0).timestamp(),   # across New Year, midnight
+             datetime(2027, 1, 1, 12, 0).timestamp(), datetime(2027, 1, 2, 0, 15).timestamp(),     # noon, 12:xx am
+             datetime(2026, 12, 25, 12, 45).timestamp(), datetime(2026, 12, 28, 7, 5).timestamp(),  # 12:xx pm, late December
+             datetime(2027, 1, 5, 18, 0).timestamp(), datetime(2027, 11, 18, 23, 0).timestamp(),   # early January, almost a year off
+             datetime(2027, 2, 28, 9, 0).timestamp(), datetime(2027, 3, 1, 0, 0).timestamp()]
+    hours = (0, 4, 8, 11, 12, 13, 17, 20, 23)
+    for i, d in enumerate(range(1, 364, 11)):                                       # every 11 days through the year to come
+        day = base + timedelta(days=d)
+        times.append(datetime(day.year, day.month, day.day, hours[i % len(hours)], (i * 7) % 60).timestamp())
+    return times
+
+
+def test_what_the_calendar_says_it_reads_back_for_a_year_to_come():
+    for t in _a_year_of_times():
+        said = cal.say_when(t)
+        assert cal.parse(said, THU) == t, (said, datetime.fromtimestamp(t))
+
+
+def test_a_weekday_that_does_not_match_the_date_is_unreadable():
+    assert cal.parse("Saturday 20 November, 9:00 am", THU) is None
+    assert cal.parse("Friday 20 November, 9:00 am", THU) == at(20, 9)               # the control: the right weekday reads
+
+
+def test_a_date_without_a_weekday_with_a_year_or_alone():
+    assert cal.parse("20 November, 9:00 am", THU) == at(20, 9)                      # no weekday
+    assert cal.parse("Friday 20 November 2026, 9:00 am", THU) == at(20, 9)          # a year
+    assert cal.parse("Friday 20 November 2027, 9:00 am", THU) is None               # 20 November 2027 is a Saturday
+    assert cal.parse("Saturday 20 November 2027 9:00 am", THU) == datetime(2027, 11, 20, 9, 0).timestamp()
+    assert cal.parse("Friday 20 November", THU) == at(20, 8)                        # a date alone: its morning
+    assert cal.parse("20 November afternoon", THU) == at(20, 14)                    # a part of the day
+    assert cal.parse("Friday 20 November evening", THU) == at(20, 18)
+
+
+def test_a_date_already_behind_today_is_next_years():
+    now = datetime(2026, 12, 30, 10, 0).timestamp()
+    assert cal.parse("Friday 1 January, 9:00 am", now) == datetime(2027, 1, 1, 9, 0).timestamp()
+    assert cal.parse("Thursday 1 January, 9:00 am", now) is None                    # 1 January 2027 is a Friday
+
+
+def test_a_date_already_past_or_impossible_is_unreadable():
+    assert cal.parse("Thursday 19 November, 9:00 am", THU) is None                  # today, already past
+    assert cal.parse("Thursday 19 November, 4:30 pm", THU) == at(19, 16, 30)        # today, still to come
+    for bad in ("Wednesday 19 November 2025, 9:00 am", "31 November 9:00", "0 November 9:00", "29 February 2027 9:00",
+                "Friday 32 November 9:00"):
+        assert cal.parse(bad, THU) is None, bad
+
+
+def test_an_out_of_range_year_is_unreadable_and_never_raises():
+    assert cal.parse("1 January 0001 9:00", THU) is None                            # the printed form, year 1
+    assert cal.parse("Monday 1 January 0001, 12:00 am", THU) is None                # 1 January 0001 is a Monday
+    assert cal.parse("0001-01-01 09:00", THU) is None                               # the ISO form
+    got = cal.parse("31 December 9999, 11:59 pm", THU)                              # the last minute there is: either answer, no raise
+    assert got is None or got == datetime(9999, 12, 31, 23, 59).timestamp()
+
+
+def test_without_a_year_a_date_today_already_past_is_next_years():
+    assert cal.parse("19 November, 9:00 am", THU) == datetime(2027, 11, 19, 9, 0).timestamp()          # past today: next year
+    assert cal.parse("Friday 19 November, 9:00 am", THU) == datetime(2027, 11, 19, 9, 0).timestamp()   # 19 November 2027 is a Friday
+    assert cal.parse("19 November, 4:30 pm", THU) == at(19, 16, 30)                                   # still to come today: today
+
+
+def test_what_the_calendar_says_it_reads_back_at_the_end_of_the_year_window():
+    for t in (datetime(2027, 11, 19, 9, 0), datetime(2027, 11, 19, 9, 59)):        # a year on from THU, just before its moment
+        said = cal.say_when(t.timestamp())
+        assert cal.parse(said, THU) == t.timestamp(), (said, t)
+    now = datetime(2026, 12, 30, 10, 0).timestamp()
+    t = datetime(2027, 12, 30, 9, 0)
+    said = cal.say_when(t.timestamp())
+    assert cal.parse(said, now) == t.timestamp(), (said, t)
+
+
+def test_without_a_year_29_february_is_the_next_one_within_a_year():
+    feb29 = datetime(2028, 2, 29, 9, 0).timestamp()                                 # a Tuesday
+    now = datetime(2027, 3, 1, 10, 0).timestamp()                                   # not a leap year; the next 29 February is within a year
+    assert cal.parse("Tuesday 29 February, 9:00 am", now) == feb29
+    assert cal.parse("29 February", now) == datetime(2028, 2, 29, 8, 0).timestamp() # a date alone: its morning
+    said = cal.say_when(feb29)
+    assert cal.parse(said, now) == feb29, said                                      # what the calendar prints reads back
+    now = datetime(2026, 12, 8, 10, 0).timestamp()                                  # neither 2026 nor 2027 has one; 2028's is over a year away
+    assert cal.parse("29 February 9:00", now) is None
+    assert cal.parse("29 February 2027 9:00", now) is None                          # an explicit year stays as it was
+    assert cal.parse("Tuesday 29 February 2028, 9:00 am", now) == feb29
+    now = datetime(2028, 1, 10, 10, 0).timestamp()                                  # a leap year, before the day
+    assert cal.parse("29 February, 9:00 am", now) == feb29
+
+
+ADVERSARIAL = ("Friday20 November 9:00", "Friday 20November 9:00", "Friday 20 November,9:00 am", "Friday 20 November,, 9:00 am",
+               "'Friday 20 November, 9:00 am'", "Friday 20 November 9:00 am extra", "Friday 2000000 November 9:00",
+               "Friday 20 November 99999 9:00", "1 November " * 1000, "Friday 20 Nov", "Friday 20 November, 13:00 pm", "", "   ")
+MUST_NOT_MATCH = ("the 20th", "November", "November 20 9:00", "20 November 9:00 2027", "Friday Friday 20 November",
+                  "Friday 20 November, 9:00 am tomorrow", "2026-11-24 09:15 Friday", "Saturday 20 November, 9:00 am",
+                  "Friday 20 Novembre 9:00")
+
+
+def test_untrusted_dates_are_read_quickly_and_never_raise():
+    for text in ADVERSARIAL + MUST_NOT_MATCH:
+        start = time.perf_counter()
+        got = cal.parse(text, THU)
+        assert time.perf_counter() - start < 0.05, text[:60]
+        assert got is None or isinstance(got, float), text[:60]
+    assert [w[:60] for w in ADVERSARIAL if w != "Friday 20 November,9:00 am" and cal.parse(w, THU) is not None] == []
+    assert [w for w in MUST_NOT_MATCH if cal.parse(w, THU) is not None] == []
+
+
+def test_the_tool_takes_the_printed_form_and_shows_it(tmp_path):
+    import asyncio
+    s, st, gm, agent = make(tmp_path)
+    r = lambda **a: asyncio.run(T.REGISTRY["note_to_self"][1](agent.ctx, a))
+    day = date.today() + timedelta(days=3)                                          # the tool reads the real clock
+    t = datetime(day.year, day.month, day.day, 9, 30).timestamp()
+    out = r(section="calendar", text="Meet by the gate", when=cal.say_when(t))
+    assert out.text == "in your calendar: " + cal.say_when(t)
+    (item,) = st.memories("calendar")
+    assert item["due_at"] == t
+    refused = r(section="calendar", text="x", when="someday")
+    assert refused.text.startswith("error: I can't read 'someday' as a time to come (try ") and refused.followup is True
+    assert PRINTED in refused.text
+    spec = T.REGISTRY["note_to_self"][0]
+    assert PRINTED in spec.parameters["properties"]["when"]["description"]

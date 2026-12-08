@@ -470,7 +470,8 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
       _obj({"section": {"type": "string", "enum": list(SECTIONS)},
             "text": {"type": "string", "description": "1-2 sentences"},
             "kind": {"type": "string", "enum": list(wishes.KINDS), "description": "for the wishlist: a thing to have, an activity to do, an ability you wish you had, or an idea you wish you understood"},
-            "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm'"},
+            "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm', "
+                                                         "'Friday 20 November, 9:00 am'"},
             "where": {"type": "string", "description": "for the calendar, optional: the place"},
             "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"}},
            ["section", "text"]))
@@ -503,8 +504,8 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         return ToolResult("error: a calendar entry needs `when` (like 'Thursday 16:30' or 'tomorrow morning')", followup=True)
     due = calendar.parse(args["when"], time.time())
     if due is None:
-        return ToolResult(f"error: I can't read {args['when']!r} as a time to come (try 'Thursday 16:30', 'tomorrow morning' or "
-                          "'2026-11-24 09:15')", followup=True)
+        return ToolResult(f"error: I can't read {args['when']!r} as a time to come (try 'Thursday 16:30', 'tomorrow morning', "
+                          "'Friday 20 November, 9:00 am' or '2026-11-24 09:15')", followup=True)
     place = ""
     if args.get("where"):
         place = places.find(ctx.state, ctx.library, args["where"]) or ""

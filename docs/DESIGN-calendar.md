@@ -15,7 +15,10 @@ Sela promised to come to Wren's in the morning, with nothing to bring it back at
 
 ## How
 - `note_to_self` with `section: calendar`, `when` (words the engine reads: "Thursday 16:30", "tomorrow morning", "Friday 4:30 pm",
-  "2026-11-24 09:15"; a day alone is its morning, 8:00; a weekday whose time has gone this week is next week's), `where` (a place
+  "2026-11-24 09:15", and the form the calendar shows, "Friday 20 November, 9:00 am" (weekday, comma, "at" and a year optional;
+  without a year, this year's if it exists and is still to come, else next year's; a weekday not its date's, or an impossible
+  date (such as 29 February 2027), is unreadable);
+  a day alone is its morning, 8:00; a weekday whose time has gone this week is next week's), `where` (a place
   it knows, optional) and `repeat: weekly` (optional). Stored as a note with `due_at`, `place` and `every`.
 - Each wake shows the next three days ("Thursday 19 November, 4:30 pm (today, in about 6 hours) at the woods: ... a 20-minute
   walk: set off by 4:10 pm"), "It's time to set off" once it is, "Now, here" when it's there, and, once, what it missed.
