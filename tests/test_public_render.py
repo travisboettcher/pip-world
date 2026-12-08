@@ -117,3 +117,26 @@ def test_every_tab_has_no_serious_accessibility_problem(served, browser, pack):
     for who, url in (("a public visitor", public), ("the owner", private)):
         wrong, _ = problems_loading(browser, url, accessibility=True)
         assert wrong == [], f"{who}: " + "\n".join(wrong)
+
+
+def test_the_owners_doings_panel_shows_the_builders_tokens_today_against_its_budget(served, browser, tmp_path):
+    """The night builder spends a budget of its own (issue #5): the owner sees, in the world's doings, its tokens today against it, in
+    the dashboard's token format (15,400 is 15k; the default 200,000 is 200k)."""
+    from app.state import State
+    os.makedirs(tmp_path / "data", exist_ok=True)
+    s = Settings(db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual")
+    seeded = State(s)                                                          # the world's file, before the app opens it
+    seeded.meter("builder", s.builder_daily_tokens).add_usage(12_000, 3_400)
+    seeded.db.close()
+    _, private = served()
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    try:
+        page.goto(f"{private}/ui/", wait_until="networkidle")
+        page.wait_for_selector("#now b", timeout=10_000)
+        page.locator("#tab-btn-work").click()
+        card = page.locator("#tab-work .card").filter(has=page.locator("h2", has_text="The world's doings"))
+        sync_api.expect(card).to_contain_text("15k", timeout=10_000)
+        text = card.inner_text()
+        assert "builder" in text.lower() and "200k" in text, f"the builder's 15k of 200k today isn't in: {text!r}"
+    finally:
+        page.close()

@@ -3,7 +3,7 @@
 // event that should refresh it), `every` (ms between refreshes) and `state(s)` (called with each new /state).
 import { WorldMap } from './world/map.js';
 import { SceneView } from './world/scene.js';
-import { api, bar, cap, ctx, fill, fmtDay, h, post, section, store, withAgent } from './core.js';
+import { api, bar, cap, ctx, fill, fmtDay, fmtTok, h, post, section, store, withAgent } from './core.js';
 import { seen, trackPending } from './chat.js';
 import { feed } from './feed.js';
 
@@ -402,11 +402,13 @@ const doings = {
   title: () => "The world's doings", wide: true, owner: true,
   build(card) {
     // a long list scrolls, so it takes the keyboard's focus to scroll by (axe: scrollable-region-focusable)
-    const failing = h('div'), list = h('ul', { class: 'plain doings', tabindex: '0', 'aria-label': "The world's doings" });
-    card.append(failing, list);
+    const spent = h('p', { class: 'hint' }), failing = h('div');
+    const list = h('ul', { class: 'plain doings', tabindex: '0', 'aria-label': "The world's doings" });
+    card.append(spent, failing, list);
     return {
       async refresh() {
-        const d = await api('/world/doings');
+        const d = await api('/world/doings'), u = d.builder_usage;
+        spent.textContent = `The builder today: ${fmtTok(u.total_tokens)} of ${fmtTok(u.budget)} tokens`;
         failing.replaceChildren(...section('Failing calls', d.failing.map((m) => h('li', { class: 'failing' },
           `${m.name} v${m.version}: ${m.fails} of its last ${m.calls} calls failed`, h('small', {}, `${fmtDay(m.last_ts)} · ${m.last}`)))));
         list.replaceChildren(...(d.happened.length ? d.happened.map((x) => h('li', {}, x.text, h('small', {}, `${fmtDay(x.ts)}${x.who !== ctx.name ? ` · seen by ${x.who}` : ''}`)))

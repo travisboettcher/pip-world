@@ -220,6 +220,11 @@ def _done(state, outcome: str, **data) -> dict:
     return {"outcome": outcome, **data}
 
 
+def meter(state, settings):
+    """The builder's own meter in the world's file: its calls are the world's, on a budget of their own, tiring no one."""
+    return state.meter("builder", settings.builder_daily_tokens)
+
+
 async def night(state, settings, gm, runner, now: float | None = None, agents=None) -> dict | None:
     """The builder's turn, once a night (see the module docstring), seeing every one of `agents` ((identity, State) each; else the one
     acting). Returns what happened, or None if it wasn't its turn."""
@@ -229,10 +234,10 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
     if settings.module_builder != "on" or runner is None or gm is None or state.meta("builder_day") == day:
         return None
     state.set_meta(builder_day=day)                                  # once a night, whatever happens
-    meter = state.meter("builder", settings.builder_daily_tokens)   # its calls are the world's: its own budget, tiring no one
-    if meter.budget_exceeded():
+    spent = meter(state, settings)
+    if spent.budget_exceeded():
         return _done(state, "failed", why="the builder's token budget for today is spent")
-    with gm_mod.spending(meter):
+    with gm_mod.spending(spent):
         return await _build(state, settings, gm, runner, now, agents)
 
 

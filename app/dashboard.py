@@ -3,7 +3,7 @@ world's own doings. Only what anyone could see of an agent from outside: where t
 never anything of their mind."""
 import json
 
-from . import places, stakes
+from . import builder, places, stakes
 from .world_view import stat_list
 
 AUTHORS = {"world": "by the world", "library": "shipped"}
@@ -72,7 +72,7 @@ def _doing(e, who: str) -> str:
 
 def doings(world, limit: int = 40) -> dict:
     """The world's own doings, newest first: the builder's nights, modules going live, off or turned down, and the people the world
-    brought (once each, whoever saw them come); and the modules whose recent calls fail."""
+    brought (once each, whoever saw them come); the modules whose recent calls fail; and the builder's tokens today, against its budget."""
     seen, out = set(), []
     for a in world.agents:
         for e in a.state.events_of(("builder", "module_live", "module_disabled", "module_rejected", "character"), limit=limit):
@@ -89,4 +89,4 @@ def doings(world, limit: int = 40) -> dict:
         failing.append({"name": r["name"], "version": r["version"], "calls": r["calls"], "fails": r["failed"], "last": last["summary"],
                         "last_ts": last["ts"]})
     failing.sort(key=lambda m: m["last_ts"], reverse=True)
-    return {"happened": out[:limit], "failing": failing}
+    return {"happened": out[:limit], "failing": failing, "builder_usage": builder.meter(world.state, world.s).usage_today()}
