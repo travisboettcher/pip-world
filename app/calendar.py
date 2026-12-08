@@ -16,6 +16,7 @@ PARTS = {"morning": (8, 0), "noon": (12, 0), "midday": (12, 0), "afternoon": (14
 WEEK = 7 * 86400
 AHEAD_DAYS = 3                  # how far ahead the agent is shown
 EARLY, LATE = 30 * 60, 60 * 60  # at the place from half an hour before to an hour after: kept; an hour after, it is settled
+CLOSE = 60 * 60                 # a new entry at the same place, with the same repeat, this near an open one rewrites it
 
 
 def parse(text: str, now: float) -> float | None:

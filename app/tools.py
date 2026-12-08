@@ -267,10 +267,13 @@ def overlapping(a: str, b: str) -> bool:
     return shared >= OVERLAP_SHARED and shared >= OVERLAP_RATIO * min(len(wa), len(wb))
 
 
+STATS_IN_NOTE = "don't write your stats' numbers in notes - your stats are already tracked for you"
+
+
 def check_note(ctx: "ToolContext", section: str, text: str) -> str:
     """Why this note shouldn't be written, or '' if it's fine. Guards against log-spam."""
     if stat_number_in(ctx.settings, text):
-        return "don't write your stats' numbers in notes - your stats are already tracked for you"
+        return STATS_IN_NOTE
     st = ctx.state
     openable = section in RESOLVABLE
     for m in st.memories(section, status="open" if openable else None, limit=OPEN_NOTES_CHECKED if openable else 10):
@@ -514,12 +517,23 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
             return ToolResult(f"error: you don't know a place called {args['where']!r} (you know: {known})", followup=True)
     if args.get("repeat") not in (None, "", "weekly"):
         return ToolResult("error: repeat is weekly, or leave it out", followup=True)
-    weekly = args.get("repeat") == "weekly"
+    every = calendar.WEEK if args.get("repeat") == "weekly" else 0
+    said = calendar.say_when(due) + (f", {places.label(place) if place != places.home_key() else 'at home'}"
+                                     .replace(", the", ", at the") if place else "") + (", every week" if every else "")
+    near = [m for m in calendar.open_items(ctx.state)
+            if place and m["place"] == place and m["every"] == every and m["due_at"] is not None
+            and abs(m["due_at"] - due) <= calendar.CLOSE]
+    if near:                    # the same meeting written again (issue #4): rewrite the nearest one rather than add a second
+        if stat_number_in(ctx.settings, text):
+            return ToolResult(f"not written: {STATS_IN_NOTE}")
+        entry = min(near, key=lambda m: abs(m["due_at"] - due))
+        ctx.state.edit_memory(entry["id"], text)
+        ctx.state.update_memory_due(entry["id"], due)
+        return ToolResult(f"updated your calendar #{entry['id']}: {said}")
     if problem := check_note(ctx, "calendar", text):
         return ToolResult(f"not written: {problem}")
-    ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0)
-    return ToolResult(f"in your calendar: {calendar.say_when(due)}" + (f", {places.label(place) if place != places.home_key() else 'at home'}"
-                      .replace(", the", ", at the") if place else "") + (", every week" if weekly else ""))
+    ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=every)
+    return ToolResult(f"in your calendar: {said}")
 
 
 @tool("resolve_note",

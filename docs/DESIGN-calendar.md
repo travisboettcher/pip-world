@@ -25,5 +25,7 @@ Sela promised to come to Wren's in the morning, with nothing to bring it back at
 - The monitor (no model) wakes the agent once when it's time to set off, notes whether it's at the place from half an hour before
   to an hour after, and an hour after settles it: kept, missed, or (with no place) its time came; a `calendar` event says which. A
   weekly one moves on a week; another is crossed off with that outcome. `resolve_note` calls one off.
+- A new entry at the same place, with the same repeat, within an hour of an open one rewrites it (its text and time) rather than
+  adding a second (the nearest, if several).
 - A to-do that is about the same thing as an open calendar entry is refused ("that's in your calendar, which will remind you").
 - The dashboard's journal has a calendar tab; a guide page (both worlds) says when to use it.
