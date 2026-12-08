@@ -6,6 +6,12 @@ def _int(name: str, default: int) -> int:
     return int(os.environ.get(name) or default)
 
 
+def _count(name: str, default: int) -> int:
+    """A whole number from the environment, up to 18 plain ASCII digits; empty, missing or anything else is the default."""
+    raw = (os.environ.get(name) or "").strip()
+    return int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 18 else default
+
+
 def _parse_people(raw: str) -> dict:
     """'@morgan:example.org=Morgan, @jade:example.org' -> {'@morgan:example.org': 'Morgan', '@jade:example.org': 'Jade'}"""
     out = {}
@@ -89,6 +95,7 @@ class Settings:
     tick_overdue_seconds: float = 900   # /healthz: a tick this much later than due is "overdue" (app/health.py)
 
     daily_token_budget: int = 5_000_000
+    builder_daily_tokens: int = 200_000  # the night builder's own daily budget, the world's and no agent's (BUILDER_DAILY_TOKENS)
     garden_plots: int = 3               # the shipped garden module's params (module_library/garden.json): plots it starts with,
     garden_plots_max: int = 8           # most it can ever have (it can clear more than it starts with)
     moment_window_minutes: float = 60  # how far back a notable moment can be offered for the diary
@@ -250,6 +257,7 @@ class Settings:
             monitor_seconds=_float("MONITOR_SECONDS", 30),
             tick_overdue_seconds=_float("TICK_OVERDUE_SECONDS", 900),
             daily_token_budget=_int("DAILY_TOKEN_BUDGET", 5_000_000),
+            builder_daily_tokens=_count("BUILDER_DAILY_TOKENS", 200_000),
             garden_plots=_int("GARDEN_PLOTS", 3),
             garden_plots_max=_int("GARDEN_PLOTS_MAX", 8),
             moment_window_minutes=_float("MOMENT_WINDOW_MINUTES", 60),

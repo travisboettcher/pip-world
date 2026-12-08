@@ -21,7 +21,7 @@ log = logging.getLogger("state")
 # The world's tables (docs/DESIGN-multi-agent.md): in a file of their own, attached to each agent's as `world`, so agents can share a world
 # and keep their minds apart. SQLite finds a table in the agent's file first, then the world's, so queries name them as before.
 WORLD_TABLES = ("places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
-                "left_things")
+                "left_things", "meter_usage")
 
 
 def world_path(settings: Settings, path: str | None = None) -> str:
@@ -218,6 +218,10 @@ CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS meter_usage (     -- the world's own model calls, per day and per meter (State.meter)
+  day TEXT NOT NULL, who TEXT NOT NULL, input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, who)
+);
 """
 
 NOTE_IMPORTANCE = {"diary": 4, "learned": 4, "ambitions": 4}  # other notes: 3
@@ -257,6 +261,36 @@ def _singular(word: str) -> str:
 def name_key(name: str) -> str:
     """What makes two item names the same thing: case and plurals don't ('Tomatoes' = 'tomato')."""
     return " ".join(_singular(w) for w in str(name).lower().split())
+
+
+class Meter:
+    """Usage the world spends on its own model calls, per day under a name, against a daily budget. It tires no one."""
+
+    def __init__(self, state: "State", who: str, budget: int):
+        self.state, self.who, self.budget = state, who, budget
+
+    def add_usage(self, input_tokens: int, output_tokens: int) -> None:
+        with self.state.lock:
+            self.state.db.execute(
+                "INSERT INTO meter_usage (day, who, input_tokens, output_tokens, calls) VALUES (?, ?, ?, ?, 1) "
+                "ON CONFLICT(day, who) DO UPDATE SET input_tokens = input_tokens + excluded.input_tokens, "
+                "output_tokens = output_tokens + excluded.output_tokens, calls = calls + 1",
+                (date.today().isoformat(), self.who, input_tokens, output_tokens),
+            )
+            self.state.db.commit()
+
+    def usage_today(self) -> dict:
+        day = date.today().isoformat()
+        with self.state.lock:
+            r = self.state.db.execute("SELECT day, input_tokens, output_tokens, calls FROM meter_usage WHERE day = ? AND who = ?",
+                                      (day, self.who)).fetchone()
+        used = dict(r) if r else {"day": day, "input_tokens": 0, "output_tokens": 0, "calls": 0}
+        used["total_tokens"] = used["input_tokens"] + used["output_tokens"]
+        used["budget"] = self.budget
+        return used
+
+    def budget_exceeded(self) -> bool:
+        return self.usage_today()["total_tokens"] >= self.budget
 
 
 class DatabaseTooOld(RuntimeError):
@@ -1824,3 +1858,7 @@ class State:
 
     def budget_exceeded(self) -> bool:
         return self.usage_today()["total_tokens"] >= self.s.daily_token_budget
+
+    def meter(self, who: str, budget: int) -> "Meter":
+        """A daily token budget of the world's own (its model calls that are no agent's), counted in the world's file under `who`."""
+        return Meter(self, who, budget)

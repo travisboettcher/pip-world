@@ -15,7 +15,8 @@ the day's budget stays as a hard ceiling behind it.
 - **Energy is stamina, measured in tokens.** Each agent has a `stamina`: how many tokens a full bar of its tiring stat (`tires`, energy
   in both worlds) holds. Every model call it makes spends energy in proportion to its tokens (`tokens / stamina`), on top of the
   time-based fall the stat already has (the owner: time awake still tires). Talk lines, world turns, reflections, the night pass: all
-  count, for whoever made the call.
+  count, for whoever made the call. The builder's night is the world's, not an agent's: its calls spend its own budget
+  (`BUILDER_DAILY_TOKENS`) and tire no one (DESIGN-modules.md).
 - **Rest and sleep restore it**, at the rates the world already gives (`resting_per_hour`, `asleep_per_hour`). Restoring energy is what
   lets an agent spend again: the day's spending is paced by how much it rests, and the hard daily budget (`DAILY_TOKEN_BUDGET`, per
   agent) stays behind it as the owner's ceiling.

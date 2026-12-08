@@ -14,6 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import gm as gm_mod
 from . import modules as M
 from . import world_pack
 from . import public_view as pv
@@ -228,6 +229,14 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
     if settings.module_builder != "on" or runner is None or gm is None or state.meta("builder_day") == day:
         return None
     state.set_meta(builder_day=day)                                  # once a night, whatever happens
+    meter = state.meter("builder", settings.builder_daily_tokens)   # its calls are the world's: its own budget, tiring no one
+    if meter.budget_exceeded():
+        return _done(state, "failed", why="the builder's token budget for today is spent")
+    with gm_mod.spending(meter):
+        return await _build(state, settings, gm, runner, now, agents)
+
+
+async def _build(state, settings, gm, runner, now: float, agents) -> dict:
     draft = await _draft(state, settings, gm, now, agents)
     if not draft:
         return _done(state, "failed", why="the GM gave no answer")

@@ -1,8 +1,12 @@
 """Exact prompts and tool schemas for the neighbor's GM calls (letters, talk in person, recalling what's been told)."""
+import asyncio
+
 import pytest
 
+from app import gm as gm_mod
 from app.gm import GameMaster
 from app.invented_places import MENTION_PROPERTY
+from app.llm.base import LLMResponse, ToolCall, Usage
 from app.llm.fake import FakeBackend
 from tests.test_projects import make, report
 
@@ -401,3 +405,155 @@ async def test_using_a_creation_asks_which_of_its_own_actions_pip_did(tmp_path):
     assert "bulletin" not in task(b, 1) and "`tend`" not in task(b, 1) and "set_clock" not in task(b, 1)
 
 
+# --- whose budget a call spends (issue #5): the acting agent's, or a meter's inside gm.spending -------------------------------------
+def spent(u):
+    return (u["input_tokens"], u["output_tokens"], u["calls"], u["total_tokens"])
+
+
+def budgeted(tmp_path, budget, *script):
+    s, st, _, _ = make(tmp_path, daily_token_budget=budget)
+    backend = FakeBackend(list(script))
+    return GameMaster(backend, st), backend, st
+
+
+TEXT = ({"text": {"type": "string"}}, ["text"], "test")
+
+
+@pytest.mark.asyncio
+async def test_a_call_outside_a_meter_spends_the_agents_budget_and_is_refused_when_it_is_spent(tmp_path):
+    gm, backend, st = budgeted(tmp_path, 15, report(text="one"), report(text="two"))
+    assert await gm.ask("say", *TEXT) == {"text": "one"}
+    assert spent(st.usage_today()) == (10, 5, 1, 15)
+    assert await gm.ask("say", *TEXT) is None                                                  # at its budget: refused
+    assert len(backend.calls) == 1 and spent(st.usage_today()) == (10, 5, 1, 15)
+
+
+@pytest.mark.asyncio
+async def test_a_call_inside_a_meter_spends_the_meter_even_when_the_agent_is_spent(tmp_path):
+    gm, backend, st = budgeted(tmp_path, 15, report(text="one"), report(text="two"), report(text="three"))
+    st.add_usage(15, 0)                                                                        # the agent is done for today
+    meter = st.meter("builder", 30)
+    with gm_mod.spending(meter):
+        assert await gm.ask("say", *TEXT) == {"text": "one"}
+        assert await gm.ask("say", *TEXT) == {"text": "two"}
+        assert await gm.ask("say", *TEXT) is None                                              # the meter at its budget: refused
+    assert len(backend.calls) == 2
+    assert spent(st.meter("builder", 30).usage_today()) == (20, 10, 2, 30)
+    assert spent(st.usage_today()) == (15, 0, 1, 15)                                           # the agent's own usage untouched
+
+
+@pytest.mark.asyncio
+async def test_a_spent_meter_refuses_though_the_agent_has_budget_left(tmp_path):
+    gm, backend, st = budgeted(tmp_path, 1000, report(text="one"))
+    meter = st.meter("builder", 15)
+    meter.add_usage(10, 5)
+    with gm_mod.spending(meter):
+        assert await gm.ask("say", *TEXT) is None
+    assert backend.calls == [] and spent(st.usage_today()) == (0, 0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_after_a_meters_block_calls_spend_the_agents_budget_again(tmp_path):
+    gm, backend, st = budgeted(tmp_path, 1000, report(text="one"), report(text="two"), report(text="three"))
+    with gm_mod.spending(st.meter("builder", 1000)):
+        assert await gm.ask("say", *TEXT) == {"text": "one"}
+    assert await gm.ask("say", *TEXT) == {"text": "two"}
+    assert spent(st.usage_today()) == (10, 5, 1, 15) and spent(st.meter("builder", 1000).usage_today()) == (10, 5, 1, 15)
+    with pytest.raises(RuntimeError):                                                          # a block that ends in an error ends too
+        with gm_mod.spending(st.meter("builder", 1000)):
+            raise RuntimeError("boom")
+    assert await gm.ask("say", *TEXT) == {"text": "three"}
+    assert spent(st.usage_today()) == (20, 10, 2, 30) and spent(st.meter("builder", 1000).usage_today()) == (10, 5, 1, 15)
+
+
+
+
+class OverlappingBackend(FakeBackend):
+    """Holds each call until both calls are in flight, then answers each by its task with usage of its own."""
+
+    def __init__(self, answers):
+        super().__init__()
+        self.answers, self.both_in = answers, asyncio.Event()
+
+    async def complete(self, system, messages, tools, max_tokens):
+        self.calls.append(messages[0]["content"])
+        if len(self.calls) == 2:
+            self.both_in.set()
+        await asyncio.wait_for(self.both_in.wait(), 5)
+        text, (i, o) = self.answers[messages[0]["content"]]
+        return LLMResponse("", [ToolCall("r", "report", {"text": text})], Usage(i, o))
+
+
+@pytest.mark.asyncio
+async def test_a_meters_call_and_the_agents_call_at_once_each_spend_their_own(tmp_path):
+    s, st, _, _ = make(tmp_path, daily_token_budget=1000)
+    backend = OverlappingBackend({"for the meter": ("metered", (7, 3)), "for the agent": ("own", (11, 2))})
+    gm, meter = GameMaster(backend, st), st.meter("builder", 1000)
+
+    async def metered():
+        with gm_mod.spending(meter):
+            return await gm.ask("for the meter", *TEXT)
+
+    async def own():
+        return await gm.ask("for the agent", *TEXT)
+
+    assert await asyncio.gather(metered(), own()) == [{"text": "metered"}, {"text": "own"}]
+    assert sorted(backend.calls) == ["for the agent", "for the meter"]                          # both were in flight at once
+    assert spent(st.meter("builder", 1000).usage_today()) == (7, 3, 1, 10)
+    assert spent(st.usage_today()) == (11, 2, 1, 13)
+
+
+# --- ask itself: the one report tool, the token cap, a failed call, and a report given as text ---------------------------------
+class ToolsBackend(FakeBackend):
+    """The fake backend, also keeping each call's whole tool specs."""
+
+    async def complete(self, system, messages, tools, max_tokens):
+        self.specs = getattr(self, "specs", []) + [tools]
+        return await super().complete(system, messages, tools, max_tokens)
+
+
+def asker(tmp_path, *script, **kw):
+    s, st, _, _ = make(tmp_path)
+    backend = ToolsBackend(list(script))
+    return GameMaster(backend, st, **kw), backend, st
+
+
+def gm_errors(st):
+    return [e["data"] for e in st.events(20) if e["kind"] == "gm_error"]
+
+
+PROPS = {"answer": {"type": "string"}}
+
+
+@pytest.mark.asyncio
+async def test_ask_offers_one_report_tool_and_caps_tokens_at_its_own_or_the_given(tmp_path):
+    gm, b, st = asker(tmp_path, report(answer="a"), report(answer="b"), max_tokens=321)
+    assert await gm.ask("Say.", PROPS, ["answer"], "x") == {"answer": "a"}
+    assert await gm.ask("Say.", PROPS, ["answer"], "x", max_tokens=77) == {"answer": "b"}
+    assert [c["max_tokens"] for c in b.calls] == [321, 77]
+    (spec,) = b.specs[0]
+    assert (spec.name, spec.description, spec.parameters) == (
+        "report", "Report your answer.", {"type": "object", "properties": PROPS, "required": ["answer"]})
+
+
+@pytest.mark.asyncio
+async def test_ask_logs_a_failed_call_and_returns_none(tmp_path, caplog):
+    gm, b, st = asker(tmp_path, RuntimeError("boom"))
+    with caplog.at_level("WARNING", logger="gm"):
+        assert await gm.ask("Say.", PROPS, ["answer"], "x") is None
+    assert [r.getMessage() for r in caplog.records if r.name == "gm"] == ["gm x failed: boom"]
+    (e,) = [e for e in st.events(20) if e["kind"] == "gm_error"]
+    assert e["kind"] == "gm_error" and e["data"] == {"purpose": "x", "error": "RuntimeError: boom"}
+
+
+@pytest.mark.asyncio
+async def test_ask_reads_a_report_written_as_text_only_when_no_tool_was_called(tmp_path):
+    text = 'Here it is:\n{"answer": "from text",\n "more": 2}\nthat is all.'
+    gm, b, st = asker(tmp_path, LLMResponse(text, [], Usage(1, 1)),
+                      LLMResponse('{"answer": "from text"}', [ToolCall("r", "report", {"answer": "from tool"})], Usage(1, 1)),
+                      LLMResponse("no braces here", [], Usage(1, 1)))
+    assert await gm.ask("Say.", PROPS, ["answer"], "x") == {"answer": "from text", "more": 2}
+    assert await gm.ask("Say.", PROPS, ["answer"], "x") == {"answer": "from tool"}
+    assert gm_errors(st) == []
+    assert await gm.ask("Say.", PROPS, ["answer"], "x") is None
+    assert gm_errors(st) == [{"purpose": "x", "error": "no usable report"}]

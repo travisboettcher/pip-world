@@ -9,6 +9,7 @@ import pytest
 
 from app import builder as B, loop, modules as M, world_pack as W
 from app.config import Settings
+from app.llm.base import LLMResponse, ToolCall, Usage
 from app.llm.fake import FakeBackend
 from tests.test_agents import two
 
@@ -152,3 +153,122 @@ async def test_the_world_alone_says_lately_plainly_and_many_say_whose(world, mon
     monkeypatch.setattr(alone.gm, "ask", ask)
     await alone.night()
     assert "\n\nLately:\n" in seen[-1] and "Lately for" not in seen[-1]
+
+
+# --- the builder's own budget (issue #5): its calls spend from a meter in the world's file, never from the first agent's budget -----
+def answer(input_tokens, output_tokens, **args):
+    """A GM answer through the real GameMaster.ask: the report's arguments, and what the call cost."""
+    return LLMResponse("", [ToolCall("r", "report", args)], Usage(input_tokens, output_tokens))
+
+
+def builder_events(st):
+    return [json.loads(e["data"]) if isinstance(e["data"], str) else e["data"] for e in st.events(20) if e["kind"] == "builder"]
+
+
+def usage(u):
+    return (u["input_tokens"], u["output_tokens"], u["calls"], u["total_tokens"])
+
+
+@pytest.mark.asyncio
+async def test_the_builders_calls_count_in_its_own_usage_and_in_no_agents(world):
+    wren, ivo = world.agents
+    gm = world.gm.backend
+    gm.queue(answer(700, 300, action="propose", name="quiet rule", reason="a gap", code="def on_tick(world): pass"),
+             answer(40, 10, fits=False, why="it does not fit"))
+    with ivo.acting():                                                              # whoever reflected: the builder spends from neither
+        await world.night()
+    assert len(gm.calls) == 2                                                       # the draft and the check
+    assert usage(wren.state.usage_today()) == (0, 0, 0, 0) and usage(ivo.state.usage_today()) == (0, 0, 0, 0)
+    assert builder_events(wren.state)[-1]["outcome"] == "dropped"
+    mine = wren.state.meter("builder", wren.s.builder_daily_tokens).usage_today()
+    assert usage(mine) == (740, 310, 2, 1050) and mine["budget"] == 200_000
+
+
+@pytest.mark.asyncio
+async def test_the_builder_still_works_when_the_first_agents_budget_is_spent(world, monkeypatch):
+    wren, ivo = world.agents
+    monkeypatch.setattr(wren.s, "daily_token_budget", 50)
+    wren.state.add_usage(50, 0)                                                     # the first agent is done for today
+    assert wren.state.budget_exceeded() is True
+    gm = world.gm.backend
+    gm.queue(answer(700, 300, action="nothing", reason="no gap tonight"))
+    with ivo.acting():
+        await world.night()
+    assert builder_events(wren.state)[-1] == {"outcome": "nothing", "why": "no gap tonight"}   # not "the GM gave no answer"
+    assert len(gm.calls) == 1                                                       # the draft was asked for
+    assert usage(wren.state.usage_today()) == (50, 0, 1, 50)                        # and cost the first agent nothing
+    assert usage(wren.state.meter("builder", wren.s.builder_daily_tokens).usage_today()) == (700, 300, 1, 1000)
+
+
+@pytest.mark.asyncio
+async def test_the_builder_makes_no_call_once_its_own_budget_is_spent(world, monkeypatch):
+    wren, ivo = world.agents
+    monkeypatch.setattr(wren.s, "builder_daily_tokens", 1000, raising=False)
+    wren.state.meter("builder", 1000).add_usage(600, 400)                          # exactly at its budget counts as spent
+    gm = world.gm.backend
+    gm.queue(answer(10, 5, action="nothing", reason="should not be asked"))
+    returned, real = [], B.night
+
+    async def night(*a, **k):
+        returned.append(await real(*a, **k))
+        return returned[-1]
+    monkeypatch.setattr(loop.builder, "night", night)
+    with ivo.acting():
+        await world.night()
+    assert gm.calls == []
+    last = builder_events(wren.state)[-1]
+    assert last["outcome"] == "failed" and "budget" in last["why"] and last["why"] != "the GM gave no answer"
+    spent = {"outcome": "failed", "why": "the builder's token budget for today is spent"}
+    assert returned == [spent] and last == spent
+    assert usage(wren.state.usage_today()) == (0, 0, 0, 0) and usage(ivo.state.usage_today()) == (0, 0, 0, 0)
+    assert usage(wren.state.meter("builder", 1000).usage_today()) == (600, 400, 1, 1000)
+
+
+@pytest.mark.asyncio
+async def test_the_builder_still_calls_one_token_short_of_its_budget(world, monkeypatch):
+    wren, ivo = world.agents
+    monkeypatch.setattr(wren.s, "builder_daily_tokens", 1000, raising=False)
+    wren.state.meter("builder", 1000).add_usage(600, 399)
+    gm = world.gm.backend
+    gm.queue(answer(10, 5, action="nothing", reason="no gap"))
+    with ivo.acting():
+        await world.night()
+    assert len(gm.calls) == 1 and builder_events(wren.state)[-1] == {"outcome": "nothing", "why": "no gap"}
+    assert usage(wren.state.meter("builder", 1000).usage_today()) == (610, 404, 2, 1014)
+
+
+@pytest.fixture
+def tiring_world(tmp_path):
+    """The two agents, with a tiring stat whose bar holds 10,000 tokens: a 1,000-token call moves it by 0.1."""
+    d = two(tmp_path)
+    (d / "stats.json").write_text(json.dumps({"energy": {"label": "energy", "start": 0.9, "tires": True, "floor": 0.0, "good": "high",
+                                                         "stamina": 10_000}}))
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(d), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual", module_builder="on")
+    w = loop.build(s, FakeBackend())
+    w.runner = M.LocalRunner()
+    yield w
+    W.set_active(W.load(Settings()))
+
+
+@pytest.mark.asyncio
+async def test_the_builders_night_tires_no_agent(tiring_world):
+    wren, ivo = tiring_world.agents
+    assert (wren.state.agent()["energy"], ivo.state.agent()["energy"]) == (pytest.approx(0.9), pytest.approx(0.9))
+    gm = tiring_world.gm.backend
+    gm.queue(answer(700, 300, action="nothing", reason="no gap"))
+    with ivo.acting():
+        await tiring_world.night()
+    assert len(gm.calls) == 1
+    assert wren.state.agent()["energy"] == pytest.approx(0.9) and ivo.state.agent()["energy"] == pytest.approx(0.9)
+
+
+@pytest.mark.asyncio
+async def test_a_gm_call_outside_the_builders_meter_still_tires_the_agent_acting(tiring_world):
+    wren, ivo = tiring_world.agents
+    gm = tiring_world.gm.backend
+    gm.queue(answer(700, 300, text="words"))
+    with ivo.acting():
+        assert await tiring_world.gm.ask("say something", {"text": {"type": "string"}}, ["text"], "test") == {"text": "words"}
+    assert ivo.state.agent()["energy"] == pytest.approx(0.9 - 1000 / 10_000) and wren.state.agent()["energy"] == pytest.approx(0.9)
+    assert usage(ivo.state.usage_today()) == (700, 300, 1, 1000)

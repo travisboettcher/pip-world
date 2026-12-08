@@ -231,6 +231,12 @@ market's booths sell). Its instruction names the gap to look hardest for: someth
 or a concern someone keeps returning to that the world never answers; otherwise nothing is still a fine answer. The check, the trial and
 the owner's approval are unchanged.
 
+**Its own budget** (issue #5): the builder's calls are the world's, not an agent's. Until then they spent the first agent's day, so a
+night after that agent ran out failed with "the GM gave no answer", and the draft tired them. Now its GM calls run inside
+`gm.spending(state.meter("builder", BUILDER_DAILY_TOKENS))` (default 200,000 a day): a meter (`State.meter`, generic: any of the world's
+own calls) counts them per day and per name in the world's file (`meter_usage`), refuses a call once the day's total reaches its budget,
+and tires no agent. A night that starts with the meter spent makes no call and logs a failed night saying so.
+
 ## The sandbox
 A separate container, **`pip-runner`** (the same image, `python -m app.runner_service`):
 - **no network at all** (`network_mode: none`). The engine reaches it on a Unix socket in a volume they share (`pip-runner-socket`,
@@ -265,7 +271,7 @@ failed calls in a row disable it, and its author is told why.
 
 ## Settings
 `MODULES` (off by default in bare `Settings()`, on from env once built), `MODULES_APPROVAL` (`world,agent`), `MODULE_BUILDER_PER_NIGHT` (1),
-`MODULE_RUNNER_URL`, and per-call and per-day budgets.
+`BUILDER_DAILY_TOKENS` (200000, the builder's own daily tokens), `MODULE_RUNNER_URL`, and per-call and per-day budgets.
 
 ## Step 1 as built (0.17.0)
 - `app/sandbox.py` (the checks and the limited subprocess), `app/runner_service.py` (the runner, on a socket or a port), `app/modules.py`

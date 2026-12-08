@@ -1,6 +1,6 @@
 """State: garden, projects, sessions, xp, creations, characters, bookmarks, letters and the smaller stores."""
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -613,6 +613,46 @@ def test_usage_accumulates_per_day_and_budget(tmp_path, clock):
     assert st.budget_exceeded() is False
     st.add_usage(20, 15)
     assert st.usage_today()["total_tokens"] == 100 and st.budget_exceeded() is True     # at the budget counts as exceeded
+
+
+def test_a_meter_counts_in_the_worlds_file_per_day_and_per_name(tmp_path, clock, monkeypatch):
+    world = str(tmp_path / "world.db")
+    one = mk(tmp_path, daily_token_budget=10, world_db_path=world)
+    other = State(Settings(db_path=str(tmp_path / "other.db"), world_db_path=world, sleep=False, daily_token_budget=10))
+    day = date.today().isoformat()
+    m = one.meter("builder", 100)
+    assert m.usage_today() == {"day": day, "input_tokens": 0, "output_tokens": 0, "calls": 0, "total_tokens": 0, "budget": 100}
+    assert m.budget_exceeded() is False
+    m.add_usage(30, 20)
+    m.add_usage(10, 5)
+    seen = other.meter("builder", 100).usage_today()                                     # another agent's State, the same world
+    assert (seen["input_tokens"], seen["output_tokens"], seen["calls"], seen["total_tokens"], seen["day"]) == (40, 25, 2, 65, day)
+    assert other.meter("builder", 100).budget_exceeded() is False and other.meter("builder", 65).budget_exceeded() is True
+    assert other.meter("builder", 66).budget_exceeded() is False and other.meter("builder", 66).usage_today()["budget"] == 66
+    other.meter("builder", 100).add_usage(20, 15)
+    assert one.meter("builder", 100).usage_today()["total_tokens"] == 100 and one.meter("builder", 100).budget_exceeded() is True
+    assert one.meter("builder", 101).budget_exceeded() is False
+    u = one.meter("someone else", 100).usage_today()                                    # a different name counts apart
+    assert (u["input_tokens"], u["output_tokens"], u["calls"], u["total_tokens"]) == (0, 0, 0, 0)
+    for st in (one, other):                                                              # and no agent's own usage moved
+        assert (st.usage_today()["calls"], st.usage_today()["total_tokens"]) == (0, 0) and st.budget_exceeded() is False
+    import app.state as state_mod
+
+    class Tomorrow(date):
+        @classmethod
+        def today(cls):
+            return date.fromisoformat(day) + timedelta(days=1)
+    monkeypatch.setattr(state_mod, "date", Tomorrow)                                     # a new day starts from nothing
+    u = other.meter("builder", 100).usage_today()
+    assert (u["total_tokens"], u["calls"], u["day"]) == (0, 0, Tomorrow.today().isoformat())
+    assert other.meter("builder", 100).budget_exceeded() is False
+
+
+def test_a_meters_usage_tires_no_one(tmp_path, clock):
+    st = mk(tmp_path, world_db_path=str(tmp_path / "world.db"))
+    st.update_agent(energy=0.9)
+    st.meter("builder", 10_000_000).add_usage(2_000_000, 0)
+    assert st.agent()["energy"] == pytest.approx(0.9)
 
 
 def test_the_old_feature_tables_go_and_a_database_that_never_moved_them_is_refused(tmp_path, clock):
