@@ -192,6 +192,33 @@ make the dialogue take time rather than limit it, so how long they stay together
 left pick the talk up again. A line costs about 2,300 tokens and a world turn about 15,000, so an hour together costs each about
 150-200k: a whole day at the same place stays inside a 3M budget.
 
+A goodbye means something (0.71.0; found on Ashfall, 2026-12-07, after the token alerts went in): Wren lay ill in the shelter with
+Tobin and Sela beside her, and the three talked all day. Wren had 65 talks (62 with someone she had already talked to that day), about
+7 minutes each and most ending on a goodbye; she and Tobin spent their 3M by early afternoon. The talk lines were the cheap part (about
+1M); the rest was the world turn each had after every talk (about 18k tokens a call), in which each said something to the others in the
+room, and those words started the next talk. Nobody chose to keep talking: two rules made them. Every talk woke both for a world turn,
+and any words from someone here started a talk, so a parting remark ("I'm right here on the stool") read as a new message to answer.
+The owner: if someone says goodbye and you have something left to say, you aren't prevented from saying it, but you aren't compelled to
+talk over and over either. A goodbye says either that there is nothing more to talk about, or that the one saying it has something else
+to do. So:
+- **A goodbye says why.** `say` with `goodbye` takes `then`: what the speaker is going to do now, in a few words. It becomes what they
+  are doing (their activity), and their `talk` record keeps it. No `then` means there is nothing more to say.
+- **After a goodbye, each goes on with what they were doing.** The one with something to do has a world turn to start it; nobody else
+  is woken because the talk ended. A talk that ends in silence (the one to speak had nothing to say) wakes no one either. A talk cut off
+  any other way (its stretch spent, one leaving, falling asleep, running out) still gives each a world turn, as before.
+- **A parting word stays a parting word.** Both remember the parting (`parted:<key>`: when, who said goodbye, and what they went to
+  do) for `AGENT_QUIET_MINUTES`. Words said after it still don't wake the other, and when the other's turn comes they still pick the
+  talk up as a scene (0.64.0: words left resume the talk, never a line per world turn), but the scene says so: who said goodbye and how
+  long ago, and what they went off to do, and that there's no need to answer; if there's nothing to add, saying nothing leaves the talk
+  over. A word after parting costs one scene line (about 2k tokens), not two world turns (about 37k).
+
+This is the small version of a bigger idea, and the owner expects to want the bigger one. People part because of what they want and
+what they are in the middle of; here that is one phrase, carried as the activity, and the engine only knows "has something to do" or
+"has nothing more to say". The fuller system would give each agent current intents: a small stack of what it is doing and why, which a
+talk interrupts and a goodbye returns it to, which a talk prompt can weigh ("I should get back to the gate"), and which another agent
+can see and respect without the engine deciding for them. Activities, to-dos, wishes and plans are the pieces it would draw together.
+If agents still return to what they meant to do poorly after a goodbye, that is the evidence to build it.
+
 ## A character becomes an agent (0.66.0)
 The owner (2026-11-22): Oriel, Pip's neighbour, should become an agent of her own; tried first on Ashfall, with Marta at the gate.
 A world.json agent may name the character it was (`was`). The first time it starts (`becoming.step`, at the world's start, after the

@@ -10,6 +10,7 @@ through Pip's world turn: The agent's turns get a small prompt (who it is with, 
 world turn picks up with the whole talk in view.
 """
 import asyncio
+import json
 import time
 
 from . import conversation as conv
@@ -30,8 +31,11 @@ CARRIED_SHOWN = 8
 
 SAY = ToolSpec("say", "Say your next line to the one you are with: one to three sentences. Set `goodbye` when this line ends the talk.",
                {"type": "object", "properties": {"text": {"type": "string"},
-                                                 "goodbye": {"type": "boolean", "description": "true when this line ends the talk"}},
+                                                 "goodbye": {"type": "boolean", "description": "true when this line ends the talk"},
+                                                 "then": {"type": "string", "description": "with goodbye: what you are going to do now, in "
+                                                          "a few words; leave it out if you just have nothing more to say"}},
                 "required": ["text"]})
+NEEDNT = "You needn't answer: if there's nothing to add, say nothing and the talk stays over."
 
 
 def partner(state) -> dict | None:
@@ -88,6 +92,48 @@ def agent_waiting(state, inbox: list[dict]):
     return next((here[m["sender"]] for m in inbox if m.get("source") == "agent" and m.get("sender") in here), None)
 
 
+def after_talk(ended: str, going: str | None) -> set[str] | None:
+    """Who has a world turn after a talk between agents: None for both (it was cut off: its stretch spent, one leaving, falling asleep
+    or running out); after a goodbye only the one who said it and has something to do (`going`, their name); after a silence no one."""
+    if ended in ("a while", "parted", "asleep", "too tired", "budget", "busy"):
+        return None
+    return {going} if going == ended else set()
+
+
+def then_of(say_args: dict) -> str:
+    """What a `say` that ends the talk says the speaker goes off to do ("" for none, or when it is no goodbye)."""
+    return str(say_args.get("then") or "").strip() if say_args.get("goodbye") is True else ""
+
+
+def go_on_to(state, then: str) -> None:
+    """What the agent said it goes off to do, at a goodbye, becomes what it is doing (left alone while it is working at something)."""
+    if then and not state.session():
+        state.update_agent(activity=clip(then, 40).lower(), description=clip(then, 200))
+
+
+def part(state, other_key: str, by: str, then: str, now: float) -> None:
+    """Remember a talk with another agent ending on a goodbye: when, who said it, and what they went to do."""
+    state.set_meta(**{f"parted:{other_key}": json.dumps({"at": now, "by": by, "then": then})})
+
+
+def parting(state, other_key: str, now: float) -> dict | None:
+    """The last goodbye with another agent, while it is recent (AGENT_QUIET_MINUTES)."""
+    p = json.loads(state.meta(f"parted:{other_key}") or "null")
+    return p if p and now - p["at"] < AGENT_QUIET_MINUTES * 60 else None
+
+
+def parting_lines(state, ch: dict, now: float) -> list[str]:
+    """A talk picked up again soon after a goodbye: who said it, how long ago and why, and that there's no need to answer."""
+    p = ch.get("key") and parting(state, ch["key"], now)
+    if not p:
+        return []
+    mins = int(now - p["at"]) // 60
+    ago = "just now" if mins < 1 else f"{mins} minute ago" if mins == 1 else f"{mins} minutes ago"
+    who = f"{ch['name']} said goodbye to you" if p["by"] == ch["name"] else f"You said goodbye to {ch['name']}"
+    why = f"with something else to do: {p['then']}" if p["then"] else "with nothing more to say"
+    return [f"{who} {ago}, {why}.", NEEDNT]
+
+
 def specs(tools) -> list[ToolSpec]:
     return [SAY] + [tools[n][0] for n in ("feel", "give") if n in tools]       # give: a deal struck can be kept on the spot
 
@@ -104,13 +150,13 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
     todos = [m["text"] for m in reversed(state.memories("todo", status="open", limit=40)) if State.related(ch["name"], m["text"])][:TODOS_SHOWN]
     carried = [f"{i['name']} x{i['qty']}" for i in state.items()][:CARRIED_SHOWN]
     said = conv.visit_lines(state, ch["name"], float(state.meta("arrived_at") or 0))[-TRANSCRIPT:]
-    a = state.agent()
+    a, parted = state.agent(), parting_lines(state, ch, now)
     return "\n".join(
         [clock, f"You are at {places.label(state.agent()['location'])}, talking with {ch['name']}.",
          *( [f"What you think of {ch['name']}: {about}"] if about else []),
          *( ["What you meant to do about them:"] + [f"- {clip(t, 160)}" for t in todos] if todos else []),
          f"You were {a['activity']}" + (f" ({a['description']})" if a["description"] else "") + f", feeling {a['mood']}.",
          f"You have with you: {', '.join(carried) if carried else 'nothing much'}; {state.coins()} coins.", *on_mind,
-         f"Talking with {ch['name']} (this visit, oldest first):", *[f"  {l}" for l in said],
-         "Your turn: answer what was just said, with say. Don't open with thanks or say back what you were told; ask something, or tell "
+         f"Talking with {ch['name']} (this visit, oldest first):", *[f"  {l}" for l in said], *parted,
+         ("Your turn: if you answer, use say." if parted else "Your turn: answer what was just said, with say.") + " Don't open with thanks or say back what you were told; ask something, or tell "
          "something of your own. When the talk has run its course, say goodbye (say with goodbye true). You may also feel something."])

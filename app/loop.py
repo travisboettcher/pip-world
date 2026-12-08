@@ -594,11 +594,11 @@ class Agent:
                 self.state.log("tick", reason="talk", step=turns, text=resp.text, tokens=resp.usage.input_tokens + resp.usage.output_tokens,
                                tools=[c.name for c in resp.tool_calls])
                 turns += 1
-                said, bye = False, False
+                said, bye = False, None
                 for i, call in enumerate(resp.tool_calls):
                     if call.name == "say":
                         call.arguments = {**call.arguments, "to": ch["name"]}
-                        bye = bye or call.arguments.get("goodbye") is True
+                        bye = bye or (call.arguments if call.arguments.get("goodbye") is True else None)
                     out = await self._run_tool(call, i)
                     said = said or (call.name == "say" and str(out.get("content", "")).startswith("said it"))
                 if not said:
@@ -607,6 +607,7 @@ class Agent:
                 fresh = next((c for c in self.state.characters() if c["id"] == ch["id"]), ch)
                 answer = await nb.reply(self.state, self.s, self.gm, fresh, time.time(), self.library, closing=True)
                 if bye:
+                    talk.go_on_to(self.state, talk.then_of(bye))             # a goodbye says what comes next
                     ended = "agent"
                     break
                 if not answer:
@@ -642,7 +643,7 @@ class Agent:
         """The talk itself: each speaks in turn from its own small prompt, heard at once, a line taking as long as it takes to say and a
         pause (talk.line_seconds), with both free between lines. It ends on a goodbye, a silence, one leaving or falling asleep, one
         running out, or after STRETCH_MINUTES of talk; then each has a world turn."""
-        speaker, listener, lines, ended, spoken = self, other, 0, None, 0.0
+        speaker, listener, lines, ended, spoken, then = self, other, 0, None, 0.0, ""
         first, second = sorted((self, other), key=lambda a: a.identity.key)        # always in one order: two talks can't deadlock
         try:
             while spoken < talk.STRETCH_MINUTES * 60:
@@ -662,7 +663,7 @@ class Agent:
                         if ended:
                             break
                         with speaker.acting():
-                            text, bye = await speaker._scene_line(listener)
+                            text, bye, then = await speaker._scene_line(listener)
                         lines += 1
                         ended = "silence" if not text else speaker.identity.name if bye else None
                         if ended:
@@ -678,20 +679,29 @@ class Agent:
         finally:
             self.world.talks.pop(frozenset((self.identity.key, other.identity.key)), None)
             self.world.talks_since.pop(frozenset((self.identity.key, other.identity.key)), None)
-            now, day = time.time(), time.strftime("%Y-%m-%d")
+            now, day, ended = time.time(), time.strftime("%Y-%m-%d"), ended or "a while"
+            goodbye = ended in (self.identity.name, other.identity.name)                   # a goodbye says why (DESIGN-multi-agent.md)
+            woken = talk.after_talk(ended, ended if then else None)
             for a, b in ((self, other), (other, self)):
                 again = a.state.meta(f"company:{b.identity.key}") == day                    # their company already counted today
                 a.state.set_meta(**{f"talked:{b.identity.key}": str(now), f"company:{b.identity.key}": day})
                 with a.acting():
-                    a.state.log("talk", name=b.identity.name, turns=lines, ended=ended or "a while", agent=True, **({"again": True} if again else {}))
-                a.request_wake()                                                 # each world turn takes it from here
+                    if goodbye:
+                        talk.part(a.state, b.identity.key, by=ended, then=then, now=now)
+                        if a.identity.name == ended:
+                            talk.go_on_to(a.state, then)
+                    a.state.log("talk", name=b.identity.name, turns=lines, ended=ended, agent=True, **({"again": True} if again else {}),
+                                **({"then": then} if then else {}))
+                if woken is None or a.identity.name in woken:
+                    a.request_wake()                                             # a world turn for whoever has something to do
 
-    async def _scene_line(self, listener: "Agent") -> tuple[str, bool]:
-        """This agent's line in a talk with another agent: (what it said, or "" for nothing; whether it said goodbye). Its words are
+    async def _scene_line(self, listener: "Agent") -> tuple[str, bool, str]:
+        """This agent's line in a talk with another agent: (what it said, or "" for nothing; whether it said goodbye; what it goes to do
+        after, if it said one). Its words are
         heard at once; what the other said to it meanwhile, in a turn of their own, is part of the talk."""
         self.state.consume_inbox([m["id"] for m in self.state.pending_inbox() if m.get("source") == "agent"
                                   and m.get("sender") == listener.identity.name])
-        partner = {"name": listener.identity.name, "about": listener.identity.kind}
+        partner = {"name": listener.identity.name, "about": listener.identity.kind, "key": listener.identity.key}
         on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), partner), time.time(), 1)
         resp = await metrics.complete(self.backend, system=talk.system(self._persona(), partner),
                                            messages=[{"role": "user", "content": talk.prompt(self.state, partner, clock_line(time.time()), time.time(), on_mind)}],
@@ -699,7 +709,7 @@ class Agent:
         self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
         self.state.log("tick", reason="talk", step=0, text=resp.text, tokens=resp.usage.input_tokens + resp.usage.output_tokens,
                        tools=[c.name for c in resp.tool_calls])
-        said, bye = "", False
+        said, said_with = "", {}
         for i, call in enumerate(resp.tool_calls):
             if call.name == "say" and not said and str(call.arguments.get("text") or "").strip():
                 said = clip(str(call.arguments["text"]).strip(), 600)
@@ -707,10 +717,10 @@ class Agent:
                 with listener.acting():
                     mid = listener.receive(said, self.identity.name, source="agent", wake=False)
                     listener.state.consume_inbox([mid])
-                bye = call.arguments.get("goodbye") is True
+                said_with = call.arguments
             elif call.name != "say":
                 await self._run_tool(call, i)
-        return said, bye
+        return said, said_with.get("goodbye") is True, talk.then_of(said_with)
 
     def _free_time(self, now: float) -> list[str]:
         """At home with nothing due for a while: say so, with what the agent has said it wants to do. Facts, not orders."""
