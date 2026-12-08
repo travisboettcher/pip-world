@@ -434,13 +434,21 @@ class Agent:
 
     def _second_chance(self, started: float) -> None:
         """The agent is told a visitor can only hear it through `say`, but a model busy with its work sometimes forgets.
-        A message that got no `say` is put back once, plainly marked; a second silence is respected."""
+        A message that got no answer is put back once, plainly marked; a second silence is respected. A visitor's message is
+        answered by a `say` to its id; another agent's by a `say` to them in person or a letter to them."""
         if not self._shown_inbox:
             return
-        said = {i for e in self.state.events_since(started - 1) if e["kind"] == "say" for i in e["data"].get("to", [])}
+        said, answered = set(), set()                             # visitor message ids answered; agents answered by name
+        for e in self.state.events_since(started - 1):
+            if e["kind"] == "say":
+                said.update(e["data"].get("to", []))
+                answered.add(e["data"].get("to_name"))
+            elif e["kind"] == "letter_sent":
+                answered.add(e["data"].get("to"))
         again = False
         for row in self.state.inbox_rows(self._shown_inbox):
-            if row["id"] not in said and not row["gift"] and not row["offers"]:
+            agents = row.get("source") in ("agent", "letter") and row.get("sender") in answered
+            if row["id"] not in said and not agents and not row["gift"] and not row["offers"]:
                 self.state.reoffer_inbox(row["id"])
                 again = True
         if again:
@@ -512,10 +520,11 @@ class Agent:
             self.state.log("tick", reason=reason, step=step, text=resp.text,
                            tokens=resp.usage.input_tokens + resp.usage.output_tokens,
                            tools=[c.name for c in resp.tool_calls])
-            if inbox and resp.text and not any(c.name == "say" for c in resp.tool_calls):  # a plain-text reply (`say` is the reliable path;
-                # beside a `say`, the words are the agent's own closing thoughts, not a second reply)
-                self.state.log("say", text=resp.text, to=[m["id"] for m in inbox])
-                await self.outreach.route_reply(resp.text, [m["id"] for m in inbox])
+            heard = [m["id"] for m in inbox if m.get("source") not in ("agent", "letter")]  # another agent's words get say(to=) or a letter
+            if heard and resp.text and not any(c.name == "say" for c in resp.tool_calls):  # a plain-text reply (`say` is the reliable path;
+                # beside a `say` or another agent's words, the text is the agent's own narration, kept in the tick event, not a line)
+                self.state.log("say", text=resp.text, to=heard)
+                await self.outreach.route_reply(resp.text, heard)
             if not resp.tool_calls:
                 return
 
@@ -1050,8 +1059,13 @@ class Agent:
         if fresh:
             lines.append("Inbox (visitors) - they only hear you if you use `say`:")
             lines += [visitor(m) for m in fresh]
+        theirs = [m for m in again if m.get("source") in ("agent", "letter")]    # another agent's: answered as its own line says
+        again = [m for m in again if m.get("source") not in ("agent", "letter")]
         if again:
             lines.append("A visitor wrote earlier and you haven't answered (use `say` if you'd like to; silence is fine too):")
             lines += [visitor(m) for m in again]
+        if theirs:
+            lines.append("Words to you earlier that you haven't answered (answer as each one says if you'd like to; silence is fine too):")
+            lines += [visitor(m) for m in theirs]
         lines += self._moments()  # last, so it is the freshest thing in the prompt
         return "\n".join(lines)
