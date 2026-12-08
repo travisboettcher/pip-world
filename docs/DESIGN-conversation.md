@@ -33,7 +33,8 @@ action). Neighbor letters get the repeat check. What was built (`app/talk.py`, `
   not had its talk yet, and no visitor is waiting in the inbox (a visitor's message comes first; the talk waits), the turn becomes a talk. `TALK_SCENES=off` turns it off.
 - **Pip's turn** gets its persona, "you are face to face with Marigold", and a prompt of about 1.5k characters: the date and time, where it is and with whom, its own
   notes about them, up to three open to-dos that mention them, what it was doing and its mood, what it carries (eight items) and its coins, the visit's talk verbatim, and
-  "answer what was just said; don't open with thanks; say goodbye when it has run its course". Only `say` (with `goodbye`) and `feel` are offered. Each turn is a logged
+  "answer what was just said; don't open with thanks; say goodbye when it has run its course". Only `say` (with `goodbye`, and `then`: what the agent goes off to do,
+  which becomes its activity; DESIGN-multi-agent.md, "A goodbye means something") and `feel` are offered. Each turn is a logged
   `tick` with reason `talk` and counts toward the daily token budget.
 - **Her turn** is the same in-person reply as before (`neighbors.reply`, with its repeat retry), asked at once, and told she may close the talk (`goodbye`).
 - **It ends** when Pip says goodbye (her parting line still comes), she says goodbye, Pip's turn says nothing, she has nothing to say, the budget is spent, or after six of

@@ -16,8 +16,9 @@ from app.llm.fake import FakeBackend
 from tests.test_agents import two
 
 
-def says(text, goodbye=None):
-    return LLMResponse("", [ToolCall("s", "say", {"text": text, **({"goodbye": goodbye} if goodbye is not None else {})})], Usage(10, 5))
+def says(text, goodbye=None, then=None):
+    return LLMResponse("", [ToolCall("s", "say", {"text": text, **({"goodbye": goodbye} if goodbye is not None else {}),
+                                                  **({"then": then} if then is not None else {})})], Usage(10, 5))
 
 
 QUIET = LLMResponse("", [], Usage(1, 1))
@@ -34,6 +35,8 @@ def world(tmp_path, monkeypatch):
         a.state.update_agent(location="ruins")
     with wren.acting():
         others.seen(wren.state)                                             # they have met
+    for a in w.agents:
+        a._wake.clear()                                                     # meeting woke them: each test starts with no one woken
     w.waits = []
 
     async def wait(seconds):                                                # a talk's pauses, noted and not waited out
@@ -50,7 +53,8 @@ def opens(speaker, listener, text):
 
 
 async def turn(agent, reason="event"):
-    """The agent's turn, and any talk it starts, to its end."""
+    """The agent's turn, and any talk it starts, to its end (the wake that brought it here spent)."""
+    agent._wake.clear()
     with agent.acting():
         await agent.tick(reason)
     await asyncio.gather(*agent.world.talks.values())
@@ -81,7 +85,8 @@ async def test_a_line_from_an_agent_here_becomes_a_scene_with_each_speaking_for_
     talks = {a.identity.name: next(e["data"] for e in a.state.events(10) if e["kind"] == "talk") for a in world.agents}
     assert talks == {"Wren": {"name": "Ivo", "turns": 3, "ended": "Wren", "agent": True}, "Ivo": {"name": "Wren", "turns": 3, "ended": "Wren", "agent": True}}
     assert wren.state.meta("talked:ivo") and ivo.state.meta("talked:wren")
-    assert wren._wake.is_set() and ivo._wake.is_set()                                          # each world turn takes it from here
+    assert wren.state.agent()["activity"] == "idle"                                         # nothing to go off to: as she was
+    assert not wren._wake.is_set() and not ivo._wake.is_set()                          # a goodbye with nothing more: each goes on
     assert not wren.talking.locked() and not ivo.talking.locked()
 
 
@@ -132,6 +137,111 @@ async def test_after_a_talk_their_words_wait_without_waking_and_resume_the_talk_
     assert [e["data"]["ended"] for e in wren.state.events(30) if e["kind"] == "talk"] == ["Ivo", "Wren"]
     assert wren.state.pending_inbox() == []
     assert talk.agent_waiting(wren.state, [{"source": "agent", "sender": "Ivo"}]) is ivo           # lately or not, words here are a talk
+
+
+def woken(world):
+    return {a.identity.name for a in world.agents if a._wake.is_set()}
+
+
+@pytest.mark.asyncio
+async def test_a_goodbye_with_something_to_do_sends_only_the_one_going_to_do_it(world):
+    """Found on Ashfall (2026-12-07): every talk woke both for a world turn (about 18k tokens a call), and those turns' words started the
+    next talk: Wren had 65 talks in a day and spent her tokens by the afternoon. The owner: a goodbye says either that there is nothing
+    more to say or that the one saying it has something else to do. What they go to do becomes what they are doing."""
+    wren, ivo = world.agents
+    wren.backend.script = [says("I'll fetch the water now.", goodbye=True, then="Fetching water for the bunk")]
+    opens(ivo, wren, "Need anything?")
+    await turn(wren, "event")
+    assert woken(world) == {"Wren"}
+    assert wren.state.agent()["activity"] == "fetching water for the bunk"
+    assert wren.state.agent()["description"] == "Fetching water for the bunk"
+    assert ivo.state.agent()["activity"] != "fetching water for the bunk"                         # his own, untouched
+    talks = {a.identity.name: next(e["data"] for e in a.state.events(10) if e["kind"] == "talk") for a in world.agents}
+    assert talks["Wren"]["then"] == talks["Ivo"]["then"] == "Fetching water for the bunk"
+
+
+@pytest.mark.asyncio
+async def test_what_ends_a_talk_decides_who_has_a_world_turn_after(world):
+    wren, ivo = world.agents
+    wren.backend.script = [says("Hm."), QUIET]                                                   # Ivo has nothing to say back
+    opens(ivo, wren, "Morning.")
+    await turn(wren, "event")
+    assert [e["data"]["ended"] for e in wren.state.events(5) if e["kind"] == "talk"] == ["silence"] and woken(world) == set()
+    assert "then" not in next(e["data"] for e in wren.state.events(5) if e["kind"] == "talk")
+    assert talk.after_talk("silence", None) == set()
+    assert talk.after_talk("Wren", None) == set()
+    assert talk.after_talk("Wren", "Wren") == {"Wren"}                                          # the goodbye's speaker, with something to do
+    for ended in ("a while", "parted", "asleep", "too tired", "budget", "busy"):
+        assert talk.after_talk(ended, None) is None, ended                                        # None: both, as before
+
+
+@pytest.mark.asyncio
+async def test_a_word_after_a_goodbye_is_framed_as_one_and_needs_no_answer(world):
+    """A parting word stays a parting word: still heard, still picked up as a scene when the listener's turn comes (never a line per
+    world turn), but the scene says who said goodbye and why, and that saying nothing leaves the talk over."""
+    wren, ivo = world.agents
+    wren.backend.script = [says("Off to the gate.", goodbye=True, then="Walking to the gate")]
+    opens(ivo, wren, "Hello.")
+    await turn(wren, "event")
+    opens(ivo, wren, "Mind the ash on the steps.")
+    calls = len(wren.backend.calls)
+    wren._wake.clear()
+    wren.backend.script = [QUIET]
+    await turn(wren, "timer")
+    p = wren.backend.calls[calls]["messages"][0]["content"]
+    assert "You said goodbye to Ivo just now, with something else to do: Walking to the gate." in p
+    assert "You needn't answer: if there's nothing to add, say nothing and the talk stays over." in p
+    assert "Your turn: if you answer, use say. Don't open with thanks" in p and "answer what was just said" not in p
+    assert len(wren.backend.calls) == calls + 1 and woken(world) == set()                          # one small line, no world turns
+    with ivo.acting():
+        assert "Wren said goodbye to you just now, with something else to do: Walking to the gate." in talk.prompt(
+            ivo.state, {"name": "Wren", "key": "wren"}, "", time.time())
+
+
+def test_what_a_goodbye_goes_off_to_do_is_kept_to_an_activitys_size_and_leaves_work_alone(world):
+    wren, _ = world.agents
+    long = "X" * 300                                                                         # one long word: cut at the limit
+    with wren.acting():
+        talk.go_on_to(wren.state, long)
+        assert wren.state.agent()["activity"] == "x" * 40 + "..."
+        assert wren.state.agent()["description"] == "X" * 200 + "..."
+        talk.go_on_to(wren.state, "")
+        assert wren.state.agent()["activity"] == "x" * 40 + "..."                                  # nothing said: nothing changes
+        wren.state.start_session(0, 0, 60, time.time() + 3600)
+        before = wren.state.agent()["activity"]
+        talk.go_on_to(wren.state, "Walking home")
+        assert wren.state.agent()["activity"] == before                                            # at work: the work goes on
+
+
+@pytest.mark.asyncio
+async def test_a_talk_over_before_a_word_says_nothing_of_what_comes_next(world, monkeypatch):
+    wren, ivo = world.agents
+    monkeypatch.setattr(talk, "cut_short", lambda speaker, listener: "parted")                 # gone before the first line
+    opens(ivo, wren, "Hello?")
+    await turn(wren, "event")
+    assert [e["data"] for e in wren.state.events(5) if e["kind"] == "talk"] == [{"name": "Ivo", "turns": 0, "ended": "parted", "agent": True}]
+    assert woken(world) == {"Wren", "Ivo"} and wren.state.meta("parted:ivo") is None             # cut off, not a goodbye: both, as before
+
+
+def test_what_a_goodbye_says_comes_next():
+    assert talk.then_of({"goodbye": True, "then": "  Back to the gate "}) == "Back to the gate"
+    assert talk.then_of({"goodbye": True}) == "" and talk.then_of({"goodbye": True, "then": None}) == ""
+    assert talk.then_of({"then": "Back to the gate"}) == "" and talk.then_of({"goodbye": "yes", "then": "Back"}) == ""
+
+
+def test_a_parting_is_remembered_for_a_while(world):
+    wren, ivo = world.agents
+    with wren.acting():
+        assert talk.parting(wren.state, "ivo", 1000.0) is None                                     # never parted
+        talk.part(wren.state, "ivo", by="Ivo", then="", now=1000.0)
+        quiet = talk.AGENT_QUIET_MINUTES * 60
+        assert talk.parting(wren.state, "ivo", 1000.0 + quiet - 1) == {"at": 1000.0, "by": "Ivo", "then": ""}
+        assert talk.parting(wren.state, "ivo", 1000.0 + quiet) is None
+        assert talk.parting_lines(wren.state, {"name": "Ivo", "key": "ivo"}, 1000.0 + 600) == [
+            "Ivo said goodbye to you 10 minutes ago, with nothing more to say.",
+            "You needn't answer: if there's nothing to add, say nothing and the talk stays over."]
+        assert talk.parting_lines(wren.state, {"name": "Ivo", "key": "ivo"}, 1000.0 + 60)[0] == "Ivo said goodbye to you 1 minute ago, with nothing more to say."
+        assert talk.parting_lines(wren.state, {"name": "Ivo"}, 1000.0) == []                       # a character: no parting kept
 
 
 @pytest.mark.asyncio
@@ -368,9 +478,8 @@ async def test_no_heartbeat_while_a_talk_goes_on(world, monkeypatch):
         await asyncio.wait_for(wren._sleep(), 0.2)
     go_on.set()
     await asyncio.gather(*world.talks.values())
-    assert await asyncio.wait_for(wren._sleep(), 1) == "event"                               # the talk over, her world turn
-    wren._wake.clear()
-    assert await asyncio.wait_for(wren._sleep(), 1) == "timer"                               # and her heartbeat again
+    assert not wren._wake.is_set()                                         # over on Ivo's goodbye, nothing more to say: no turn rushed
+    assert await asyncio.wait_for(wren._sleep(), 1) == "timer"                               # her heartbeat again
 
 
 def test_why_a_talk_cant_go_on_to_its_next_line(world, monkeypatch):

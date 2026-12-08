@@ -51,14 +51,28 @@ def lines(st):
 async def test_a_visit_becomes_a_talk_until_pip_says_goodbye(tmp_path):
     s, st, gm, agent = await visiting(tmp_path, [report(text="The hives are cross today. How is your garden?"), report(text="Go well, Pip.", goodbye=True)],
                                       [says("Hello! How are the bees?"), says("Growing well, thank you. I must get home.", goodbye=True)])
+    before = (st.agent()["activity"], st.agent()["description"])
     await agent.tick("event")
     assert lines(st) == [("Marigold", "Pip! Come in."), ("Pip", "Hello! How are the bees?"), ("Marigold", "The hives are cross today. How is your garden?"),
                          ("Pip", "Growing well, thank you. I must get home."), ("Marigold", "Go well, Pip.")]
     ev = [e["data"] for e in st.events(30) if e["kind"] == "talk"][0]
     assert ev == {"name": "Marigold", "turns": 2, "ended": "agent"}
     assert st.meta("talk_done") == st.meta("arrived_at") and st.meta("talk_scene") == "" and agent._wake.is_set()
+    assert (st.agent()["activity"], st.agent()["description"]) == before                     # a goodbye with nothing after: as it was
     assert [e["data"]["reason"] for e in st.events(30) if e["kind"] == "tick"] == ["talk", "talk"]
     assert st.characters("neighbor")[0]["heard"] == []                           # all answered in the scene
+
+
+@pytest.mark.asyncio
+async def test_a_goodbye_that_says_what_comes_next_makes_it_what_the_agent_is_doing(tmp_path):
+    """A goodbye says why (docs/DESIGN-multi-agent.md, "A goodbye means something"): what the agent goes off to do becomes its activity,
+    in a talk with a character as in one with another agent."""
+    bye = LLMResponse("", [ToolCall("s", "say", {"text": "I must water the beans.", "goodbye": True, "then": "Watering the bean rows"})],
+                      Usage(10, 5))
+    s, st, gm, agent = await visiting(tmp_path, [report(text="Go well, Pip.")], [bye])
+    await agent.tick("event")
+    assert (st.agent()["activity"], st.agent()["description"]) == ("watering the bean rows", "Watering the bean rows")
+    assert "then" in talk.SAY.parameters["properties"]
 
 
 @pytest.mark.asyncio
