@@ -60,6 +60,7 @@ HIDDEN_EVENT_KINDS = {"alert", "tick_start", "reminded", "faded"}
 
 FREE_MINUTES = 120     # nothing due for this long is free time
 FREE_SHOWN = 2
+HOLD_RECHECK_SECONDS = 30   # a hold with no end (a talk) is looked at again this often, so its end lets the heartbeat go without a wake
 
 
 def clock_line(now: float) -> str:
@@ -276,10 +277,13 @@ class Agent:
         """Block until the policy says it's time. Returns the wake reason."""
         while True:
             now = time.time()
-            delay = self.pacing.next_delay(now, self.last_tick)
+            delay, recheck = self.pacing.next_delay(now, self.last_tick), False
             if delay is not None:
                 lets_go = [until for _, until in self.holds()]
-                delay = None if None in lets_go else max([delay, *(until - now for until in lets_go)])
+                if None in lets_go:                        # held with no end in sight (a talk): look again soon, not only on a wake
+                    delay, recheck = HOLD_RECHECK_SECONDS, True
+                else:
+                    delay = max([delay, *(until - now for until in lets_go)])
             if self._wake.is_set():
                 self._wake.clear()
                 if self._force:
@@ -296,6 +300,8 @@ class Agent:
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=delay)
             except asyncio.TimeoutError:
+                if recheck:
+                    continue
                 return "timer"
 
     # --- background tasks --------------------------------------------

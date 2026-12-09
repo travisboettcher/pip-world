@@ -482,6 +482,35 @@ async def test_no_heartbeat_while_a_talk_goes_on(world, monkeypatch):
     assert await asyncio.wait_for(wren._sleep(), 1) == "timer"                               # her heartbeat again
 
 
+@pytest.mark.asyncio
+async def test_a_heartbeat_held_by_a_talk_comes_back_when_the_talk_ends_without_a_wake(world, monkeypatch):
+    """Found on Ashfall (2026-12-09, the day after 0.71.0): a talk that ended on the other's goodbye woke no one, and an agent whose
+    heartbeat had started waiting while the talk held it waited for ever (Hester, from 16:48 on): a hold with no end was only let go
+    by a wake, which every talk's end used to give."""
+    from types import SimpleNamespace
+    wren, ivo = world.agents
+    wren.pacing = SimpleNamespace(next_delay=lambda now, last: 0.01, wakes_on_events=True)
+    monkeypatch.setattr(loop, "HOLD_RECHECK_SECONDS", 0.05)
+    go_on = asyncio.Event()
+
+    async def held(seconds):
+        await go_on.wait()
+    monkeypatch.setattr(talk, "wait", held)
+    wren.backend.script = [says("Morning."), says("Bye.", goodbye=True)]
+    opens(ivo, wren, "Morning, Wren.")
+    with wren.acting():
+        await wren.tick("event")
+    wren._wake.clear()
+    await asyncio.sleep(0.02)
+    heartbeat = asyncio.create_task(wren._sleep())                                           # starts waiting while the talk holds it
+    await asyncio.sleep(0.1)
+    assert not heartbeat.done()                                                              # held while they talk, rechecked meanwhile
+    go_on.set()
+    await asyncio.gather(*world.talks.values())
+    assert not wren._wake.is_set()
+    assert await asyncio.wait_for(heartbeat, 1) == "timer"                                   # the talk over: her heartbeat, unprompted
+
+
 def test_why_a_talk_cant_go_on_to_its_next_line(world, monkeypatch):
     """Between lines, one may have left or gone to bed in a turn of their own, or the one to speak may have run out."""
     wren, ivo = world.agents
