@@ -2,6 +2,9 @@
 transcripts the agent is shown of a visit and of a chat with a visitor (see docs/DESIGN-conversation.md)."""
 import difflib
 import re
+import time
+
+from .text import clip
 
 SHINGLE = 6           # runs of this many words said before...
 COVERED = 0.4         # ...covering this share of a line make it a repeat (one stock phrase in a new line doesn't: 2026-12-02)
@@ -9,6 +12,9 @@ SIMILAR = 0.8         # or a line this alike as a whole
 THREAD_LINES = 10     # lines of a chat with a visitor the agent is shown
 THREAD_DAYS = 3
 VISIT_LINES = 8
+OTHER_LINES = 6       # in a talk's timeline: the latest lines with others here...
+OTHERS_SECONDS = 3600 # ...no older than this
+OTHER_CLIP = 200
 
 
 def _words(text: str) -> list[str]:
@@ -36,22 +42,55 @@ def repeats(text: str, earlier) -> bool:
     return repeated(text, earlier) is not None
 
 
+def _said(e: dict) -> tuple[str, bool, str, bool] | None:
+    """A line between the agent and someone in person, or None: (who it was with, whether the agent's, the words or what was handed,
+    whether it was a handing over, others.hand)."""
+    kind, d = e["kind"], e["data"]
+    if kind == "companion" or (kind == "inbox" and d.get("source") == "agent"):
+        return d.get("name") if kind == "companion" else d.get("sender"), False, d["text"], False
+    if kind == "gift" and d.get("source") == "agent":
+        return d.get("sender"), False, d["text"], True
+    if kind in ("say", "gave") and d.get("to_name"):
+        return d["to_name"], True, d["text"], kind == "gave"
+    return None
+
+
 def visit_lines(state, name: str, since: float) -> list[str]:
     """This visit, in full: what `name` and the agent have said to each other since the agent arrived (oldest first)."""
     out = []
     for e in reversed(state.events(200)):
-        if e["ts"] < since:
+        if e["ts"] < since or not (said := _said(e)) or said[0] != name:
             continue
-        d = e["data"]
-        if (e["kind"] == "companion" and d.get("name") == name) or (e["kind"] == "inbox" and d.get("source") == "agent" and d.get("sender") == name):
-            out.append(f"{name}: {d['text']}")
-        elif e["kind"] == "say" and d.get("to_name") == name:
-            out.append(f"You: {d['text']}")
-        elif e["kind"] == "gave" and d.get("to_name") == name:                     # things handed over in person (others.hand)
-            out.append(f"You: (hand {name} {d['text']})")
-        elif e["kind"] == "gift" and d.get("source") == "agent" and d.get("sender") == name:
-            out.append(f"{name}: (hands you {d['text']})")
+        _, mine, words, handed = said
+        if handed:
+            words = f"(hand {name} {words})" if mine else f"(hands you {words})"
+        out.append(f"{'You' if mine else name}: {words}")
     return out[-VISIT_LINES:]
+
+
+def timeline(state, partner: str, since: float, now: float) -> list[str]:
+    """What the agent has said and heard in person since it arrived, with `partner` and with others, in one timeline (oldest first),
+    each line with its time and who said it to whom: a talk that shows only its partner's lines knows nothing of what another one here
+    has just said (found 2026-12-13). The partner's lines and the latest of the others' are counted apart, so a busy talk elsewhere
+    crowds none of this one's out."""
+    with_partner, with_others = [], []
+    for e in reversed(state.events_of(("companion", "inbox", "say", "gave", "gift"), limit=400)):
+        if e["ts"] < since or not (said := _said(e)):
+            continue
+        if said[0] == partner:
+            with_partner.append((e["ts"], e["id"], said))
+        elif now - e["ts"] <= OTHERS_SECONDS:
+            with_others.append((e["ts"], e["id"], said))
+    today, out = time.localtime(now)[:3], []
+    for ts, _, (name, mine, words, handed) in sorted(with_partner[-VISIT_LINES:] + with_others[-OTHER_LINES:]):
+        if handed:
+            words = f"(hand over {words})" if mine else f"(hands you {words})"
+        elif name != partner:
+            words = clip(words, OTHER_CLIP)
+        at = time.localtime(ts)
+        stamp = time.strftime("%-I:%M %p" if at[:3] == today else "%A %-I:%M %p", at).replace("AM", "am").replace("PM", "pm")
+        out.append(f"{stamp} {f'You to {name}' if mine else f'{name} to you'}: {words}")
+    return out
 
 
 def thread_lines(state, sender: str, now: float, skip_ids=()) -> list[str]:

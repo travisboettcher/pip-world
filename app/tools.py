@@ -23,6 +23,7 @@ from . import neighbors as nb
 from . import others
 from . import places
 from . import search
+from . import stakes
 from . import wishes
 from . import emotions as emo
 from . import sleep as sleepmod
@@ -781,6 +782,8 @@ async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
     sess = ctx.state.session()
     if sess and sess["kind"] == "walk":  # first: mid-walk, the location is still where the agent set off from
         return ToolResult(busy(ctx), followup=True)
+    if place != places.home_key() and stakes.weak(ctx.state):
+        return ToolResult("you're too weak to walk anywhere but home", followup=True)
     if place == ctx.state.agent()["location"]:
         if who and who[2] in ("seen", "home"):
             return ToolResult(f'{who[1]} is here with you; they hear you if you say(to="{who[1]}")', followup=True)

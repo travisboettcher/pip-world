@@ -269,3 +269,11 @@ knows and paints only where it has walked.
 - **Meeting is left to chance.** Neither agent starts knowing of the other; they meet if their paths cross.
 - **Ashfall's second agent is a scavenger trader**: lives in a shelter of their own, scavenges the east blocks and trades salvage, so
   their routes cross Wren's (the ruins, the village gate).
+
+Talks that see each other (found 2026-12-13, on Ashfall): an agent can be in talks with two others at once (a talk leaves both free
+between lines), and each talk's prompt showed only that partner's lines, and no one else present. Tobin, talking with Wren and with Sela
+at once, told Sela that Wren was not responding while Wren was answering Tobin; the two then kept up an emergency over someone who had
+since walked off. A talk's prompt now says who is here and what each is doing ("No one else is here" when so: `talk.presence`), and shows
+one timeline of what the agent has said and heard here, each line with its time and who said it to whom (`conversation.timeline`): the
+partner's last lines this visit, and the latest of the others' from the last hour.
+

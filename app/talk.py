@@ -25,7 +25,6 @@ LINE_PAUSE_SECONDS = 20       # as it takes to say, and a pause after it, so how
 STRETCH_MINUTES = 20          # of talk, then each has a world turn (to act on what was said); words left pick the talk up again
 AGENT_QUIET_MINUTES = 30      # after one, their words to each other are heard but don't wake the other (the next turn picks the talk up)
 LOCK_WAIT = 30.0              # seconds to wait for the other to finish a turn of its own
-TRANSCRIPT = 12
 TODOS_SHOWN = 3
 CARRIED_SHOWN = 8
 
@@ -41,6 +40,19 @@ NEEDNT = "You needn't answer: if there's nothing to add, say nothing and the tal
 def partner(state) -> dict | None:
     """Who the agent is with in person, if anyone: the first of whoever is where it is (company_at)."""
     return next(iter(places.company_at(state, places.present_at(state))), None)
+
+
+def presence(state) -> str:
+    """Who is where the agent is, and what each other agent there is doing: said in every talk, so one who has left (or was never
+    here) isn't talked of as if they were at hand."""
+    from . import others
+    here = places.present_at(state)
+    names = []
+    for a in others.here(here):
+        doing = a.state.agent()["activity"]
+        names.append(a.identity.name + (f" ({doing})" if doing not in ("idle", "") else ""))
+    names += [c["name"] for c in places.company_at(state, here)]
+    return f"Here with you now: {', '.join(names)}. No one else is here." if names else "No one else is here."
 
 
 def waiting(state) -> dict | None:
@@ -149,7 +161,7 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
     about = people.get(ch["name"]) or ch.get("about") or ""
     todos = [m["text"] for m in reversed(state.memories("todo", status="open", limit=40)) if State.related(ch["name"], m["text"])][:TODOS_SHOWN]
     carried = [f"{i['name']} x{i['qty']}" for i in state.items()][:CARRIED_SHOWN]
-    said = conv.visit_lines(state, ch["name"], float(state.meta("arrived_at") or 0))[-TRANSCRIPT:]
+    said = conv.timeline(state, ch["name"], float(state.meta("arrived_at") or 0), now)
     a, parted = state.agent(), parting_lines(state, ch, now)
     return "\n".join(
         [clock, f"You are at {places.label(state.agent()['location'])}, talking with {ch['name']}.",
@@ -157,6 +169,6 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
          *( ["What you meant to do about them:"] + [f"- {clip(t, 160)}" for t in todos] if todos else []),
          f"You were {a['activity']}" + (f" ({a['description']})" if a["description"] else "") + f", feeling {a['mood']}.",
          f"You have with you: {', '.join(carried) if carried else 'nothing much'}; {state.coins()} coins.", *on_mind,
-         f"Talking with {ch['name']} (this visit, oldest first):", *[f"  {l}" for l in said], *parted,
+         presence(state), "What you've said and heard here (oldest first):", *[f"  {l}" for l in said], *parted,
          ("Your turn: if you answer, use say." if parted else "Your turn: answer what was just said, with say.") + " Don't open with thanks or say back what you were told; ask something, or tell "
          "something of your own. When the talk has run its course, say goodbye (say with goodbye true). You may also feel something."])

@@ -150,6 +150,9 @@ with `at_zero`, sized by `tone.json`'s `harm` (0.1, 0.25, 0.5 by default); unlik
 but it never lands while the agent is already out or weak. `Settings.stats` may now add a stat the world hasn't (tests use it to give
 Pip health). Pip's world marks none, so nothing changes there. The `happen` intents being pack-extensible is left for later.
 
+A weak agent can still walk home, and only home (2026-12-13): a stat that builds up away from home (Ashfall's radiation,
+`away_per_hour`) otherwise never comes down for one who grew weak somewhere else: Sela was stranded at a neighbour's for seventeen days.
+
 ### Tone: what the world allows
 `tone.json` holds what was code (built, 0.34.0; `app/tone.py`): `deny`, the words a happening may not use; `big_words`, the words too
 big for a minor or neutral turn; `text`, a happening's length (`min`, `max`, `title_max`); and `sizes`, every effect's size by severity
