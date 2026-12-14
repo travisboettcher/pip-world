@@ -218,6 +218,7 @@ def build(settings: Settings, backend: LLMBackend, gm_backend: LLMBackend | None
         os.makedirs(os.path.dirname(s.db_path) or ".", exist_ok=True)
         world = Agent(s, State(s), backend, get_policy(s), gm_backend=gm_backend, world=world).world
     looks.gather_scenes(world.agents)                   # each place looks one way to everyone: the world's
+    leaving.fixtures(world.agents[0].state)             # what the world's data has standing at its places, once
     others.acquainted(world.agents)                     # neighbours know each other from the start
     becoming.step(world.agents)                         # an agent that was a character takes over from them, once
     return world
@@ -1144,7 +1145,7 @@ class Agent:
             via = f" (via {m['source']})" if m.get("source", "web") != "web" else ""
             return f"- {m['sender']}{via}: {m['text']}"
         lines += others.seen(self.state)                         # the other agents here (meeting them, the first time)
-        lines += leaving.perception(self.state) if "pick_up" in self.tools else []    # what's been left here
+        lines += leaving.perception(self.state, take="pick_up" in self.tools, use="use_item" in self.tools)   # what stands here, and what's been left
         lines += self._talk(inbox)
         fresh, again = [m for m in inbox if not m.get("offers")], [m for m in inbox if m.get("offers")]
         if fresh:

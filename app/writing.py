@@ -8,6 +8,7 @@ ENTRY_CHARS = 300          # how long one entry may be
 PAGES_KEPT = 50            # the newest entries a thing keeps (the oldest are worn away)
 PAGES_SHOWN = 10           # how many reading it shows, newest last
 HOW = ' You can write in it (use_item with write="...") and read it (purpose="read").'
+HOW_HERE = ' You can write on it (use_item with write="...") and read it (purpose="read").'
 
 
 def writable(item: dict) -> bool:
@@ -35,10 +36,18 @@ def merged(attrs: dict, incoming: dict) -> dict:
     return _kept(out, both) if both else out
 
 
-def write(state, item: dict, text: str, now: float) -> tuple[str, bool]:
-    """The acting agent writes `text` in `item`: (the tool's answer, refused?)."""
+def _its(item: dict, here: bool) -> tuple[str, str]:
+    """How a thing written in is spoken of: one the agent carries ("your slate", "in"), or one that stands where it is
+    ("the notice board here", "on")."""
+    return (f"the {item['name']} here", "on") if here else (f"your {item['name']}", "in")
+
+
+def write(state, item: dict, text: str, now: float, save=None) -> tuple[str, bool]:
+    """The acting agent writes `text` in `item`: (the tool's answer, refused?). `save` keeps the pages of a thing that isn't among
+    the agent's belongings (one that stands where the agent is: leaving.py)."""
+    its, on = _its(item, save is not None)
     if not writable(item):
-        return f"error: your {item['name']} isn't something you can write in", True
+        return f"error: {its} isn't something you can write {on}", True
     text = " ".join(str(text or "").split())
     if not text:
         return "error: write what? (nothing was written)", True
@@ -47,9 +56,12 @@ def write(state, item: dict, text: str, now: float) -> tuple[str, bool]:
     knows = precedents.written(state, text)                 # something the writer learned that the page is about travels with it
     entry = {"text": text[:ENTRY_CHARS], "by": me, "at": now, **({"knows": {**knows, "from": me}} if knows else {})}
     attrs = _kept(item["attrs"], pages(item) + [entry])
-    state.set_item_attrs(item["id"], attrs)
+    if save:
+        save(attrs)
+    else:
+        state.set_item_attrs(item["id"], attrs)
     n = len(attrs["pages"])
-    return (f"you write in your {item['name']} ({n} entr{'y' if n == 1 else 'ies'} in it now"
+    return (f"you write {on} {its} ({n} entr{'y' if n == 1 else 'ies'} {on} it now"
             + (f"; cut to {ENTRY_CHARS} characters)" if len(text) > ENTRY_CHARS else ")")
             + (f". It carries what you learned: {precedents.carried(knows)}." if knows else "")), False
 
@@ -65,19 +77,20 @@ def take_in(state, item: dict, now: float) -> str:
     return "".join(f"\nYou take in what {who} learned: {'; '.join(what)}." for who, what in by.items())
 
 
-def read(item: dict, now: float) -> str:
-    """What reading it shows: the newest entries, oldest first."""
+def read(item: dict, now: float, here: bool = False) -> str:
+    """What reading it shows: the newest entries, oldest first (`here`: a thing that stands where the agent is)."""
     entries = pages(item)
+    its, on = _its(item, here)
     if not entries:
-        return f'your {item["name"]} is blank: write in it with use_item(item="{item["name"]}", write="...")'
+        return f'{its} is blank: write {on} it with use_item(item="{item["name"]}", write="...")'
     shown, n = entries[-PAGES_SHOWN:], len(entries)
     head = f"the last {len(shown)} of {n} entries" if len(shown) < n else f"{n} entr{'y' if n == 1 else 'ies'}"
     worn = "; the oldest pages are worn away" if item["attrs"].get("worn") else ""
-    return f"your {item['name']} ({head}, oldest first{worn}):\n" + "\n".join(
+    return f"{its} ({head}, oldest first{worn}):\n" + "\n".join(
         f"- {p.get('by') or 'someone'}, {ago(p.get('at', now), now)}: {p.get('text', '')}" for p in shown)
 
 
-def hint(item: dict) -> str:
-    """For belongings: that it can be written in, and how full it is."""
+def hint(item: dict, on: str = "in") -> str:
+    """For belongings (and, with "on", what stands at a place): that it can be written in, and how full it is."""
     n = len(pages(item))
-    return f" (you can write in it; {n} entr{'y' if n == 1 else 'ies'})" if n else " (you can write in it; blank)"
+    return f" (you can write {on} it; {n} entr{'y' if n == 1 else 'ies'})" if n else f" (you can write {on} it; blank)"

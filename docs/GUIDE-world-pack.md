@@ -115,7 +115,9 @@ how much; one without restores `food_default` of whatever `eat` restores):
 ```
 
 **Somewhere to go and something to find** (works today; gathering is the shipped `gathering` module): `places.json` names the home, the
-places the world starts with, and the kinds of place it can grow. See `worlds/pip/places.json` for every field.
+places the world starts with, and the kinds of place it can grow. See `worlds/pip/places.json` for every field. A start place (or the
+library) may list `fixtures`: things that stand there for everyone to use, such as a notice board (`{name, description, writable}`;
+DESIGN-logbooks.md).
 ```json
 {"home": {"key": "shelter", "description": "your shelter", "offers": ["sleep"], "about": "a concrete bunker", "aliases": ["home", "bunker"],
           "called": "shelter"},

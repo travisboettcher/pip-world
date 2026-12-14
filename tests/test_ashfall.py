@@ -710,3 +710,21 @@ async def test_marta_walks_up_to_tobin_and_sela_talking_and_the_three_talk_as_on
     heard = [e["data"]["text"] for e in reversed(tobin.state.events(40)) if e["kind"] == "inbox" and e["data"].get("source") == "agent"]
     assert heard == ["Anything in the cellars?", "Sela, is the reservoir path clear?", "Clear as far as the pump, Marta.", "Then I'll walk it. Tobin, come?"]
     assert w.talks == {} and all(a.state.pending_inbox() == [] for a in (tobin, sela, marta))
+
+
+# --- fixtures: the tally board at the village, where anyone chalks what they have and need ---------------------------------------------------
+@pytest.mark.asyncio
+async def test_the_village_has_a_tally_board_anyone_there_chalks_on(pair):
+    from app import leaving, tools as T
+    w, tobin, sela = pair
+    for a in (tobin, sela):
+        a.state.update_agent(location="village")
+    with tobin.acting():
+        assert leaving.perception(tobin.state)[:2] == [
+            "Here to use, where it stands (use_item):",
+            "- tally board: a board by the village well, chalked with what people have and what they need (you can write on it; blank)"]
+        wrote = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "tally board", "purpose": "post", "write": "Tobin: rope wanted, tins to trade."})).text
+        assert wrote == "you write on the tally board here (1 entry on it now)"
+    with sela.acting():
+        assert "- Tobin, just now: Tobin: rope wanted, tins to trade." in (await T.REGISTRY["use_item"][1](sela.ctx, {"item": "tally board", "purpose": "read"})).text
+        assert (await T.REGISTRY["pick_up"][1](sela.ctx, {"item": "tally board"})).text.startswith("error: the tally board belongs here")

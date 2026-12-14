@@ -48,6 +48,27 @@ They are not among the things an exhausted or weak agent can still do (`stakes.W
 is acting in the world, and nothing about it is urgent. Both are in the default `TOOLS`; a deployment that lists `TOOLS` itself adds
 them there.
 
+## Things that belong to a place: fixtures (built 2026-12-14)
+A writable thing went wherever its holder went, and a thing left at a place could only be picked up. Nothing stayed put to be used
+by whoever came by: a notice board, a log at a gate, a tally of who owes what. A **fixture** is a thing in `left_things` whose attrs
+say `fixed`: it belongs to the place.
+- **No new tool.** `use_item` on a name the agent doesn't carry (and didn't make) finds the fixture of that name where the agent is
+  (`leaving.fixture`; "the notice board" works too) and uses it there (`tools._use_here`): `write` adds an entry signed by the
+  writer ("you write on the notice board here"), purpose "read" shows the latest, and the pages stay on it (`leaving.set_attrs`).
+  What is carried by the same name comes first. A fixture that isn't writable is just used where it stands; a module that names it
+  in `uses` answers for it as for a carried thing (DESIGN-regularities.md).
+- **Not carried off.** `pick_up` refuses a fixture ("belongs here; use it where it stands").
+- **Where they come from.** The world's data: a start place, or the library, lists `fixtures` in places.json (up to
+  `FIXTURES_MOST`, 6, of `{name, description, writable}`), put there once at start (`leaving.fixtures`), so a world that began
+  before gets them too. And an agent: `leave(item, stays=true)` leaves a thing of its own to stay, for everyone there (not with
+  `for`); only the one who left it can take it back, and it comes back with whatever was written on it.
+- **Seen.** The perception lists them apart from what's left to pick up: "Here to use, where it stands (use_item):", with who left
+  one and how full a writable one is. Writing on one logs `wrote_here`.
+- **With know-how.** An entry about something its writer learned carries it, and whoever reads the board takes it in as told
+  (DESIGN-precedents.md, "Passing them on"): a board is where a village's recipes and warnings pile up.
+The data: a `notice board` at the library (Pip's world), a `tally board` at the village (Ashfall). Not built: a fixture a module's
+place brings, one at an agent's home from the pack's data, and an open invitation posted on one (hosting, ROADMAP).
+
 ## Saving seed from a crop the world didn't start with
 Found alongside (Pip's peas, grown from pea seeds it came by later): `world.seed_packet_for` knew only the world's starting seed, so
 `use_item(item="peas", purpose="scoop seeds ...")` was refused, though the garden's planting error suggests it. The seed now comes

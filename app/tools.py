@@ -595,10 +595,30 @@ async def edit_note(ctx: ToolContext, args: dict) -> ToolResult:
 READING = re.compile(r"\b(read|reading|look (?:at|through|over|back)|check|consult|review|leaf through)\b", re.I)   # reading a writable thing
 
 
+async def _use_here(ctx: ToolContext, stands: dict, args: dict) -> ToolResult:
+    """`use_item` on a fixture where the agent is (leaving.py): written on and read like a writable thing it carried, with its
+    pages kept on it there; a module may give it a use as it may a carried thing; otherwise it just stays where it is."""
+    purpose, now = str(args.get("purpose") or ""), time.time()
+    if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):
+        text, refused = writing.write(ctx.state, stands, args["write"], now, save=lambda attrs: leaving.set_attrs(ctx.state, stands["id"], attrs))
+        if not refused:
+            ctx.state.log("wrote_here", item=stands["name"], place=stands["place"])
+        return ToolResult(text, followup=refused)
+    if writing.writable(stands) and READING.search(purpose):
+        return ToolResult(writing.read(stands, now, here=True) + writing.take_in(ctx.state, stands, now), followup=True)
+    if answers := modules.user_of(ctx.state, stands["name"]):
+        r = await modules.use(ctx.state, ctx.settings, ctx.runner, answers, stands["name"], purpose, args.get("expect") or "")
+        return ToolResult(r, followup=r.startswith(("error", "that didn't work")))
+    if writing.writable(stands):
+        return ToolResult(f"the {stands['name']} stays where it is.{writing.HOW_HERE}")
+    return ToolResult(f"you use the {stands['name']} here (it stays where it is)")
+
+
 @tool("use_item", "Use something you own or made for a purpose. Materials are used up; tools are kept. Things you "
       "made respond in their own way - use, look at, play or read them, whatever fits. Some things you made list actions; "
       "name one with `action` to do exactly that. Something you can write in (your belongings say so) takes `write` to add an entry, "
-      "signed by you, and purpose \"read\" to read its latest entries.",
+      "signed by you, and purpose \"read\" to read its latest entries. Something that stands where you are (listed under "
+      "\"Here to use\") is used the same way, there.",
       _obj({"item": {"type": "string"}, "purpose": {"type": "string"},
             "action": {"type": "string", "description": "optional: one of the actions the thing lists"},
             "write": {"type": "string", "description": "optional: an entry to write in it, if it's something you can write in"},
@@ -622,6 +642,8 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
             if action:                                            # what the agent did is one of the thing's own actions: its workings carry it out
                 text += f" ({await modules.act(ctx.state, ctx.settings, ctx.runner, m, action, {'purpose': purpose})})"
             return ToolResult(text, followup=True)
+        if stands := leaving.fixture(ctx.state, args["item"]):      # not carried, but it stands here: used where it is
+            return await _use_here(ctx, stands, args)
         return ToolResult(f"error: {err}", followup=True)
     purpose = str(args.get("purpose") or "")
     if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):   # an empty `write` while reading is no entry
@@ -782,7 +804,9 @@ async def give(ctx: ToolContext, args: dict) -> ToolResult:
       "person (or for yourself, to keep it safe): then only they, or you, can pick it up.",
       _obj({"item": {"type": "string", "description": "something you carry"},
             "quantity": {"type": "integer", "description": "optional; default 1"},
-            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"}}, ["item"]))
+            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"},
+            "stays": {"type": "boolean", "description": "optional: true to leave it as part of this place: anyone here can use it "
+                      "where it stands (use_item), and only you can take it back"}}, ["item"]))
 async def leave(ctx: ToolContext, args: dict) -> ToolResult:
     if not places.present_at(ctx.state):
         return ToolResult("error: you're on your way somewhere: leave it when you get there", followup=True)
@@ -799,7 +823,9 @@ async def leave(ctx: ToolContext, args: dict) -> ToolResult:
     for_ = leaving.person(args["for"]) if str(args.get("for") or "").strip() else None
     if str(args.get("for") or "").strip() and for_ is None:
         return ToolResult(f"error: there's no one called {args['for']!r} to leave it for", followup=True)
-    return ToolResult(leaving.leave(ctx.state, item, qty, for_))
+    if args.get("stays") is True and for_:
+        return ToolResult("error: a thing left to stay is for everyone here: leave out `for`", followup=True)
+    return ToolResult(leaving.leave(ctx.state, item, qty, for_, stays=args.get("stays") is True))
 
 
 @tool("pick_up", "Pick up something left where you are (listed under \"Left here\"). What's left for someone else is theirs to take.",

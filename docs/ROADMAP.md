@@ -297,8 +297,9 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
 - [x] **Scenes of several** (built 2026-12-14, DESIGN-multi-agent.md, "A talk of several"): speaking to someone in a talk joins it;
       one timeline, each line heard by all, one speaker at a time, and one who leaves is out while the rest go on. Engine machinery.
       Not yet: the narrator's characters in the same scene, and a gathering a module calls
-- [ ] **Fixtures: a writable or usable thing that belongs to a place.** A notice board, a gate log that stays at the gate, a shared
-      tool rack: `use_item` on what is here, not only on what is carried. With `leave`, this is how jobs, offers and news get posted
+- [x] **Fixtures** (built 2026-12-14, DESIGN-logbooks.md, "Things that belong to a place"): a thing that stays where it is and is
+      used there with `use_item` by whoever comes by; from the world's data (a notice board at the library, a tally board at the
+      village) or left to stay by an agent (`leave` with `stays`)
 - [ ] **Hosting.** A calendar entry open to everyone (posted on a fixture) with a place and a time: a fair, a reading, a work party.
       The meeting of DESIGN-together.md with no named guest, and the first use of a scene of several
 - [ ] **A window.** A `sight` source (provider behind an interface: a camera entity, a folder of photos) gives an agent one real
