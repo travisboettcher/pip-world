@@ -456,12 +456,12 @@ async def test_the_shapes_the_referee_holds_the_joint_proposals_to(world):
     with ivo.acting():
         m = M.live_named(ivo.state, "outing")
         base = {"minutes": 30, "label": "out"}
-        assert M._session(ivo.state, m, base) == {"minutes": 30.0, "label": "out", "working": False, "about": ""}
-        assert M._session(ivo.state, m, {**base, "with": "wren", "plan": 1}) == {"minutes": 30.0, "label": "out", "working": False, "about": "",
+        assert M._session(ivo.state, base, m) == {"minutes": 30.0, "label": "out", "working": False, "about": ""}
+        assert M._session(ivo.state, {**base, "with": "wren", "plan": 1}, m) == {"minutes": 30.0, "label": "out", "working": False, "about": "",
                                                                                 "with": "wren", "plan": 1}
         for bad in ({**base, "with": "wren"}, {**base, "plan": 1}, {**base, "with": "wren", "plan": "trip"}):
             with pytest.raises(M.Refused, match=r"^`session` is \{minutes \(1 to 240\), label, working\?, about\?, with\?, plan\?\}"):
-                M._session(ivo.state, m, bad)
+                M._session(ivo.state, bad, m)
 
 
 @pytest.mark.asyncio

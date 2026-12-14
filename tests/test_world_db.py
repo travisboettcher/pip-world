@@ -30,7 +30,7 @@ def test_the_world_keeps_its_own_file_next_to_the_agents(tmp_path):
     assert {"items", "memories", "agent", "events"} <= tables(s.db_path) and not {"items", "agent"} & tables(world_path(s))
     assert st.place_row("hollin")["kind"] == "wild" and st.find_item("acorn")[0]["qty"] == 2
     assert set(WORLD_TABLES) == {"places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
-                                 "left_things"}
+                                 "left_things", "plan_contributions"}
 
 
 def test_two_agents_share_a_world_and_keep_their_own_things(tmp_path):
@@ -81,4 +81,4 @@ def test_moving_the_worlds_tables_is_said(tmp_path, caplog):
     with caplog.at_level("INFO", logger="state"):
         State(s)
     assert ("moved the world's tables into their own file: places, map_places, modules, module_store, module_calls, characters, purses, "
-            "agent_post, left_things") in caplog.messages
+            "agent_post, left_things, plan_contributions") in caplog.messages

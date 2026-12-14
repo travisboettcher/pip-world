@@ -542,7 +542,7 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
             changes.append((key, _take(state, man, result[key]) if key == "take" else _give(state, man, result[key]) if key == "give"
                             else _request(state, m, result[key], now)))
     if "session" in result:
-        changes.append(("session", _session(state, m, result["session"])))
+        changes.append(("session", _session(state, result["session"], m)))
     if "contribution" in result:
         changes.append(("contribution", _contribution(state, m, result["contribution"])))
     if "practice" in result:
@@ -556,7 +556,7 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
     if "creation" in result:
         if budget["creation"] >= cap["creation"]:
             raise Refused(f"it has made {cap['creation']} things today")
-        changes.append(("creation", _creation_made(state, m, result["creation"])))
+        changes.append(("creation", _creation_made(result["creation"], state, m)))
     if "event" in result and not isinstance(result["event"], str):
         if budget["event"] >= cap["event"]:
             raise Refused(f"it has logged {cap['event']} public events today")
@@ -875,7 +875,8 @@ def _request(state, m: dict, v, now: float | None = None) -> dict:
     agent, between the parties of a plan (joint.py)."""
     if not isinstance(v, dict) or set(v) - {"module", "what", "args", "to", "plan"} or not isinstance(v.get("args", {}), dict) \
             or _size(v.get("args", {})) > ARGS_MAX or ("plan" in v) != ("to" in v) or ("plan" in v and not _plan_id(v["plan"])):
-        raise Refused("`request` is {module, what, args?}, or {module, what, args?, to, plan} to the same module of another's")
+        raise Refused("`request` is {module, what, args?}" + (", or {module, what, args?, to, plan} to the same module of another's"
+                                                             if isinstance(v, dict) and ("to" in v or "plan" in v) else ""))
     if "to" in v:
         from . import joint
         if v.get("module") != m["name"]:
@@ -1013,14 +1014,14 @@ def _whereabouts(state, v) -> dict:
     return {k: {"at": x["at"].strip(), **({"doing": x["doing"].strip()} if x.get("doing", "").strip() else {})} for k, x in v.items()}
 
 
-def _creation_made(state, m: dict, v) -> dict:
+def _creation_made(v, state=None, m: dict | None = None) -> dict:
     """One of the agent's creations, made: its design (the engine checks it as it checks the narrator's: sanitize_spec) and what it was
     made of ({id?, name, goal?, difficulty, stages?}: what a world effect or an ability may need of it)."""
     from .projects import QUALITIES
     shape = ("`creation` is {name, description, quality, capabilities?, quirks?, scars?, made_of: {id?, name, goal?, difficulty (1 to 5), "
              "stages?}}: quality is one of " + ", ".join(QUALITIES))
-    made_with = []
-    if isinstance(v, dict) and "made_with" in v:              # the parties it was made with, as far as the ledger confirms (joint.py)
+    made_with = None
+    if isinstance(v, dict) and "made_with" in v and state is not None and m is not None:              # the parties it was made with, as far as the ledger confirms (joint.py)
         from . import joint
         w = v["made_with"]
         if not isinstance(w, dict) or set(w) != {"plan", "who"} or not _plan_id(w["plan"]) or not isinstance(w["who"], list) \
@@ -1041,7 +1042,7 @@ def _creation_made(state, m: dict, v) -> dict:
             or not (of.get("id") is None or (isinstance(of["id"], int) and not isinstance(of["id"], bool))):
         raise Refused(shape)
     return {"raw": {k: v.get(k) for k in ("name", "description", "capabilities", "quirks")}, "quality": v["quality"], "scars": list(v.get("scars", [])),
-            "made_with": made_with,
+            **({"made_with": made_with} if made_with is not None else {}),
             "made_of": {"id": of.get("id"), "name": of["name"].strip(), "goal": of.get("goal", ""), "difficulty": int(of["difficulty"]),
                         "stages": [{"name": n} for n in of.get("stages", [])]}}
 
@@ -1240,21 +1241,23 @@ def notes_on(state, name: str) -> list[str]:
     return [m["notes"][name] for m in state.modules("live") if name in (m.get("notes") or {})]
 
 
-def _session(state, m: dict, v) -> dict:
+def _session(state, v, m: dict | None = None) -> dict:
     """Something that takes real time: the agent is busy with it until it ends (then on_time runs). With someone (`with`, `plan`): the
     agent joins the owner of a plan it is party to, where they both are; both are busy, and its end is heard in the owner's instance."""
     if not isinstance(v, dict) or set(v) - {"minutes", "label", "working", "about", "with", "plan"} or not _number(v.get("minutes"), *SESSION_MINUTES) \
             or not isinstance(v.get("working", False), bool) or not isinstance(v.get("about", ""), str) or len(v.get("about", "")) > 60 \
             or ("with" in v) != ("plan" in v) or ("plan" in v and not _plan_id(v["plan"])):
-        raise Refused(f"`session` is {{minutes ({SESSION_MINUTES[0]} to {SESSION_MINUTES[1]}), label, working?, about?, with?, plan?}}: "
-                      "about is what it's about (a project's name), at most 60 characters; `with` and `plan` are someone and their plan")
+        joint_too = isinstance(v, dict) and ("with" in v or "plan" in v)
+        raise Refused(f"`session` is {{minutes ({SESSION_MINUTES[0]} to {SESSION_MINUTES[1]}), label, working?, about?"
+                      + (", with?, plan?}: " if joint_too else "}: ") + "about is what it's about (a project's name), at most 60 characters"
+                      + ("; `with` and `plan` are someone and their plan" if joint_too else ""))
     if state.session():
         raise Refused(f"{world_pack.active().agent.name} is busy with something else")
     label = _text(v.get("label"), "session.label")
     out = {"minutes": float(v["minutes"]), "label": label[:80], "working": v.get("working", False), "about": v.get("about", "").strip()}
     if "with" in v:
         from . import joint
-        owner, why = joint.why_not(state, m["name"], v["with"], v["plan"])
+        owner, why = joint.why_not(state, (m or {}).get("name", ""), v["with"], v["plan"])
         if owner is None:
             raise Refused(why)
         out.update({"with": owner.identity.key, "plan": v["plan"]})
@@ -1560,8 +1563,8 @@ async def call(state, settings, runner, m: dict, hook: str, now: float, trial: b
         c = done.pop("creation")
         from . import joint
         made = await cr.made(state, c["raw"], c["made_of"], c["quality"], c["scars"], random.Random(f"{m['id']}:{now}"),
-                             made_with=[joint.name_of(k) for k in c["made_with"]])
-        joint.made_together(state, made["name"], c["made_with"])
+                             made_with=[joint.name_of(k) for k in c.get("made_with") or []])
+        joint.made_together(state, made["name"], c.get("made_with") or [])
     if not out.get("source"):
         return done
     from . import sources as src

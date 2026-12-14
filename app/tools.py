@@ -551,7 +551,7 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
                       + (", every week" if weekly else "") + seen)
 
 
-def known_person(state, name, noted: bool = False) -> tuple[str, object]:
+def known_person(state, name, noted: bool = False) -> tuple[str, Any]:
     """Someone the agent can name in a note: another agent it has met (name, the agent), or a character (name, None), or (`noted`)
     someone it has notes on; ("", None) for anyone else."""
     q = str(name or "").strip().lower()

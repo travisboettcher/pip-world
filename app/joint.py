@@ -94,7 +94,7 @@ def ledger(state, owner: str, module: str, plan_id) -> list[dict]:
 def lines(state, now: float | None = None) -> list[str]:
     """What the agent is shown of the plans of others it is part of (every live module's that reads them): whose, what a party may
     know, whether the owner is here, and the latest of who did what."""
-    from . import memory, modules
+    from . import memory
     now, me, out = now or time.time(), world_pack.active().agent.key, []
     for m in state.modules("live"):
         if "joint" not in m["manifest"]["reads"]:
