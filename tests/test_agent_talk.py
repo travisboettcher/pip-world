@@ -5,10 +5,12 @@ speaks in turn from a small prompt of its own (its persona, its own notes on the
 silence or enough lines; then each has its world turn. For a while after, their words are heard without waking each other."""
 import asyncio
 import os
+import re
 import time
 
 import pytest
 
+from app import conversation as conv
 from app import loop, others, talk, world_pack as W
 from app.config import Settings
 from app.llm.base import LLMResponse, ToolCall, Usage
@@ -76,7 +78,7 @@ async def test_a_line_from_an_agent_here_becomes_a_scene_with_each_speaking_for_
     assert systems[0].startswith("You are Wren") and "face to face with Ivo" in systems[0]
     assert systems[1].startswith("You are Ivo, who trades salvage") and "face to face with Wren" in systems[1]
     ivos_turn = backend.calls[1]["messages"][0]["content"]
-    assert "  You: Found any wire?\n  Wren: Some, by the river." in ivos_turn                  # his own view of the talk so far
+    assert re.search(r"You to Wren: Found any wire\?\n  \d+:\d\d [ap]m Wren to you: Some, by the river\.", ivos_turn)   # his own view
     assert lines(wren, "say") == [("Ivo", "Some, by the river."), ("Ivo", "Done. Safe roads.")]
     assert lines(wren, "inbox") == [("Ivo", "Found any wire?"), ("Ivo", "Trade you a tin for it?")]
     assert lines(ivo, "say") == [("Wren", "Found any wire?"), ("Wren", "Trade you a tin for it?")]
@@ -345,7 +347,7 @@ async def test_a_talk_can_close_a_deal_and_the_world_turn_after_sees_it_all(worl
     assert "give" in backend.calls[1]["tools"]                                                      # offered in a talk
     assert wren.state.find_item("copper wire")[0]["qty"] == 11 and ivo.state.coins() == 14 and wren.state.coins() == 6
     hers = backend.calls[2]["messages"][0]["content"]
-    assert "  Ivo: (hands you 11 x copper wire)\n  Ivo: Done. There it is." in hers                 # in the talk, as it happened
+    assert re.search(r"Ivo to you: \(hands you 11 x copper wire\)\n  \d+:\d\d [ap]m Ivo to you: Done\. There it is\.", hers)                 # in the talk, as it happened
     with wren.acting():
         await wren.tick("event")                                                                    # her world turn: the whole talk in view
     p = backend.calls[-1]["messages"][0]["content"]
@@ -665,3 +667,56 @@ async def test_a_talk_others_are_having_gives_this_agent_no_start(world):
     world.talks_since = {frozenset(("hester", "tobin")): time.time()}
     assert world.talk_since(wren) is None and world.talk_since(ivo) is None                  # someone else's talk, not theirs
     going.cancel()
+
+
+def heard(world, call=0):
+    """What the talk prompt of the world's nth call said."""
+    return world.agents[0].backend.calls[call]["messages"][0]["content"].split("\n")
+
+
+@pytest.mark.asyncio
+async def test_a_talk_says_who_else_is_here_and_what_each_is_doing(world):
+    wren, ivo = world.agents
+    ivo.state.update_agent(activity="digging")
+    wren.backend.script = [QUIET]
+    opens(ivo, wren, "Morning.")
+    await turn(wren)
+    assert "Here with you now: Ivo (digging). No one else is here." in heard(world)
+
+
+@pytest.mark.asyncio
+async def test_a_talk_counts_the_characters_here_and_not_one_walking_off(world):
+    wren, ivo = world.agents
+    wren.state.add_character("Marigold", "neighbor", None, "A badger.", 60, 0, place="ruins")
+    ivo.state.update_agent(activity="idle")
+    with wren.acting():
+        assert talk.presence(wren.state) == "Here with you now: Ivo, Marigold. No one else is here."
+        ivo.state.start_session(0, 0, 10, time.time() + 600, kind="walk", target="shelter")        # gone, though not yet arrived
+        assert talk.presence(wren.state) == "Here with you now: Marigold. No one else is here."
+        wren.state.update_agent(location="shelter")
+        assert talk.presence(wren.state) == "No one else is here."
+
+
+@pytest.mark.asyncio
+async def test_a_talk_shows_what_was_said_with_others_here_in_one_timeline(world):
+    """Found on Ashfall (2026-12-06): Tobin, talking with Wren and with Sela at once, told Sela that Wren was not responding while
+    Wren was answering Tobin: each talk showed only its own partner's lines."""
+    wren, ivo = world.agents
+    noon = time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1))
+    wren.state.remember(noon - 120, "inbox", sender="Marigold", source="agent", text="I am sitting up.")
+    wren.state.remember(noon - 60, "say", text="Good to hear.", to=[], to_name="Marigold")
+    wren.state.remember(noon, "inbox", sender="Ivo", source="agent", text="How is she?")
+    assert conv.timeline(wren.state, "Ivo", 0, noon + 60) == [
+        "11:58 am Marigold to you: I am sitting up.", "11:59 am You to Marigold: Good to hear.", "12:00 pm Ivo to you: How is she?"]
+    with wren.acting():
+        p = talk.prompt(wren.state, {"name": "Ivo"}, "It is noon.", noon + 60)
+    assert ("What you've said and heard here (oldest first):\n  11:58 am Marigold to you: I am sitting up.\n"
+            "  11:59 am You to Marigold: Good to hear.\n  12:00 pm Ivo to you: How is she?") in p
+
+
+def test_one_here_with_nothing_said_of_what_they_do_is_just_named(world):
+    wren, ivo = world.agents
+    for activity in ("", "idle"):
+        ivo.state.update_agent(activity=activity)
+        with wren.acting():
+            assert talk.presence(wren.state) == "Here with you now: Ivo. No one else is here."

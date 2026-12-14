@@ -1,10 +1,12 @@
 """The conversation scene (docs/DESIGN-conversation.md, part 2): a talk in person runs as its own short scene, then the world turn picks up."""
+import re
 import time
 
 import pytest
 
 from tests.test_garden import planted
 
+from app import conversation as conv
 from app import talk
 from app import tools as T
 from app.config import Settings
@@ -86,10 +88,11 @@ async def test_pips_turn_has_a_small_prompt_with_the_talk_so_far_and_only_talkin
     assert "face to face with Marigold" in first["system"] and "How things work" not in first["system"]
     assert p.startswith("It is ") and "talking with Marigold." in p and "What you think of Marigold: A badger who keeps bees; kind but blunt." in p
     assert "What you meant to do about them:\n- Bring Marigold a jar of tomato seed." in p
-    assert "Talking with Marigold (this visit, oldest first):\n  Marigold: Pip! Come in." in p and p.endswith("You may also feel something.")
+    assert re.search(r"What you've said and heard here \(oldest first\):\n  \d+:\d\d [ap]m Marigold to you: Pip! Come in\.", p)
+    assert p.endswith("You may also feel something.")
     assert first["tools"] == ["say", "feel"] and len(p) < 2500
     second = agent.backend.calls[1]["messages"][0]["content"]
-    assert "  You: Hello! How are the bees?\n  Marigold: Cross today." in second
+    assert re.search(r"You to Marigold: Hello! How are the bees\?\n  \d+:\d\d [ap]m Marigold to you: Cross today\.", second)
     assert [e["data"] for e in st.events(30) if e["kind"] == "talk"][0]["ended"] == "silence"
 
 
@@ -325,15 +328,18 @@ def test_pips_turn_prompt_in_full(tmp_path):
         st.take_item(i["id"], i["qty"])
     for i in range(9):
         st.add_item(f"thing{i}", 1)
-    st.log("companion", name="Marigold", text="Pip! Come in.", visit=True)
-    got = talk.prompt(st, {**ch, "about": "A beekeeping badger."}, "It is noon.", time.time())
+    now = time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1))
+    st.remember(now - 30, "companion", name="Marigold", text="Pip! Come in.", visit=True)
+    st.set_meta(arrived_at=str(now - 60))
+    got = talk.prompt(st, {**ch, "about": "A beekeeping badger."}, "It is noon.", now)
     assert got.split("\n") == [
         "It is noon.", f"You are at {talk.places.label('Marigold')}, talking with Marigold.",
         "What you think of Marigold: A beekeeping badger.",
         "What you meant to do about them:", "- Tell Marigold about the heron.", "- Return Marigold's basket.", "- Bring Marigold seed.",
         "You were visiting (sitting on the step), feeling content.",
         "You have with you: " + ", ".join(f"thing{i} x1" for i in range(8)) + f"; {st.coins()} coins.",
-        "Talking with Marigold (this visit, oldest first):", "  Marigold: Pip! Come in.",
+        "No one else is here.",
+        "What you've said and heard here (oldest first):", "  11:59 am Marigold to you: Pip! Come in.",
         "Your turn: answer what was just said, with say. Don't open with thanks or say back what you were told; ask something, or tell "
         "something of your own. When the talk has run its course, say goodbye (say with goodbye true). You may also feel something."]
 
@@ -349,7 +355,7 @@ def test_a_bare_prompt_says_so(tmp_path):
     got = talk.prompt(st, {k: v for k, v in ch.items() if k != "about"}, "It is noon.", time.time())
     assert "What you think of" not in got and "You were idle, feeling calm." in got and "You have with you: nothing much;" in got
     assert f"- {'x' * 157}..." in got or f"- {'x' * 160}" in got
-    assert "  Marigold: Before this visit." in got                               # with no arrival on record, all of it counts
+    assert "Marigold to you: Before this visit." in got                               # with no arrival on record, all of it counts
     st.set_meta(arrived_at=str(time.time() + 10))
     assert "Before this visit." not in talk.prompt(st, ch, "c", time.time())
 
@@ -480,3 +486,54 @@ async def test_outside_a_scene_her_goodbye_is_not_recorded(tmp_path):
     await nb.step(st, s, agent.gm, FixedRng(), time.time())
     said = [e["data"] for e in st.events(10) if e["kind"] == "companion"][0]
     assert said["text"] == "Pip! Come in." and "goodbye" not in said
+
+
+def test_a_timeline_keeps_the_partners_lines_and_only_the_latest_of_the_others(tmp_path):
+    s, st, gm, agent = make(tmp_path)
+    now = time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1))
+    for i in range(10):
+        st.remember(now - 500 + i, "say", text=f"to them {i}", to=[], to_name="Marigold")
+    for i in range(10):
+        st.remember(now - 400 + i, "companion", name="Sage", text=f"from another {i}")
+    got = [line.split(": ", 1)[1] for line in conv.timeline(st, "Marigold", 0, now)]
+    assert got == [f"to them {i}" for i in range(2, 10)] + [f"from another {i}" for i in range(4, 10)]     # a busy other talk crowds none out
+
+
+def test_a_timeline_leaves_out_old_talk_with_others_and_what_came_before_the_visit(tmp_path):
+    s, st, gm, agent = make(tmp_path)
+    now = time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1))
+    st.remember(now - 3 * 86400, "companion", name="Marigold", text="Days ago.")
+    st.remember(now - 3601, "companion", name="Sage", text="Over an hour ago.")
+    st.remember(now - 3600, "companion", name="Sage", text="An hour ago.")
+    st.remember(now - 50, "gave", to_name="Sage", item="", qty=0, coins=2, text="2 coins")
+    st.remember(now - 40, "gift", sender="Sage", item="pear", qty=1, coins=0, source="agent", text="a pear")
+    st.remember(now - 30, "inbox", sender="A visitor", text="Hello from outside.")          # not someone here
+    st.remember(now - 20, "say", text="To no one in particular.", to=[])
+    day = time.strftime("%A", time.localtime(now - 3 * 86400))
+    assert conv.timeline(st, "Marigold", 0, now) == [
+        f"{day} 12:00 pm Marigold to you: Days ago.", "11:00 am Sage to you: An hour ago.",
+        "11:59 am You to Sage: (hand over 2 coins)", "11:59 am Sage to you: (hands you a pear)"]
+    assert conv.timeline(st, "Marigold", now - 45, now) == ["11:59 am Sage to you: (hands you a pear)"]
+
+
+def test_a_timeline_counts_from_the_visit_and_the_day_it_is_read_and_clips_only_the_others(tmp_path):
+    s, st, gm, agent = make(tmp_path)
+    then = time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1)) - 5 * 86400     # read as of another day than today
+    st.remember(then, "say", text="a " * 150, to=[], to_name="Marigold")
+    st.remember(then + 1, "companion", name="Sage", text="b " * 150)
+    st.remember(then + 2, "gift", sender="Marigold", item="pear", qty=1, coins=0, source="agent", text="a pear")
+    mine, theirs, gift = conv.timeline(st, "Marigold", then, then + 60)                 # from the arrival's own second
+    assert mine == "12:00 pm You to Marigold: " + "a " * 150 and gift == "12:00 pm Marigold to you: (hands you a pear)"
+    assert theirs.startswith("12:00 pm Sage to you: b b") and theirs.endswith("...") and len(theirs) < 230
+    st.log("gift", sender="Marigold", item="pear", qty=1, coins=0, source="agent", text="a plum")
+    assert conv.visit_lines(st, "Marigold", then)[-1] == "Marigold: (hands you a plum)"
+
+
+def test_a_talk_prompt_keeps_its_partners_lines_apart_from_a_busy_talk_elsewhere(tmp_path):
+    s, st, gm, agent = make(tmp_path)
+    ch = neighbor(st, s)
+    now = time.time()
+    st.remember(now - 100, "companion", name="Marigold", text="The first thing.")
+    for i in range(20):
+        st.remember(now - 50 + i, "companion", name="Sage", text=f"chatter {i}")
+    assert "Marigold to you: The first thing." in talk.prompt(st, ch, "c", now)

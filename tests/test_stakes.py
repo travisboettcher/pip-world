@@ -11,6 +11,7 @@ from app import memory as mem
 from app import places
 from app import stakes as S
 from app import stats as stats_mod
+from app import tools as T
 from app.llm.base import ToolCall
 from tests.test_projects import make
 
@@ -70,10 +71,10 @@ async def test_weak_the_agent_can_only_recover_talk_and_think(tmp_path):
     assert await S.step(st, s)
     assert S.weak(st) and not S.out(st) and st.session() is None and st.agent()["activity"] == "resting"
     assert st.agent()["radiation"] == pytest.approx(0.9995)                          # weak leaves the stat as it is
-    assert S.perception(st) == ["Your radiation ran out: you are too weak to do anything but eat, rest, sleep, talk and think until it recovers."]
+    assert S.perception(st) == ["Your radiation ran out: you are too weak to do anything but eat, rest, sleep, talk, think and walk home until it recovers."]
     assert S.moment(S.condition(st)) == "Your radiation ran out and you grew too weak to do much"
     assert all(S.allowed(st, t) for t in ("eat", "rest", "sleep", "say", "note_to_self", "recall", "feel"))
-    assert not any(S.allowed(st, t) for t in ("go_to", "work_on", "use_item", "draw"))
+    assert not any(S.allowed(st, t) for t in ("work_on", "use_item", "draw"))
     names = {t.name for t in agent._specs()}
     assert {"eat", "rest", "note_to_self"} <= names and "use_item" not in names and "set_activity" not in names
     out = await agent._run_tool(ToolCall(id="1", name="use_item", arguments={"item": "x"}), 0)
@@ -212,3 +213,19 @@ async def test_the_condition_names_the_stat_by_its_label(tmp_path):
     st.update_agent(health=0.0)
     await S.step(st, s)
     assert S.condition(st)["label"] == "wellbeing" and S.moment(S.condition(st)).startswith("Your wellbeing ran out")
+
+
+async def test_weak_the_agent_can_still_walk_home_but_nowhere_else(tmp_path):
+    """Found on Ashfall (2026-12-13): Sela grew weak from radiation at a neighbour's, where it keeps rising, and weak couldn't walk:
+    stranded there for seventeen days."""
+    s, st, gm, agent = world(tmp_path)
+    agent.tools["go_to"] = T.REGISTRY["go_to"]
+    st.update_agent(location="library", radiation=1.0)
+    assert await S.step(st, s) and S.weak(st)
+    assert S.allowed(st, "go_to") and "go_to" in {t.name for t in agent._specs()}
+    out = await agent._run_tool(ToolCall(id="1", name="go_to", arguments={"place": "woods"}), 0)
+    assert out["content"] == "you're too weak to walk anywhere but home" and out["followup"] and st.session() is None
+    out = await agent._run_tool(ToolCall(id="2", name="go_to", arguments={"place": "home"}), 0)
+    assert out["content"].startswith("you set off for home") and st.session()["target"] == "workshop"
+    st.update_agent(energy=stats_mod.declared(s)["energy"].get("floor", 0.0))   # spent as well: not even home, until rested
+    assert stats_mod.exhausted(st) and not S.allowed(st, "go_to")

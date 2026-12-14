@@ -428,9 +428,10 @@ def test_the_talk_prompt_carries_what_comes_to_mind():
     from app import talk
     from types import SimpleNamespace
     st = SimpleNamespace(people=lambda: [], memories=lambda *a, **k: [], items=lambda: [], meta=lambda k: None, coins=lambda: 3,
-                         agent=lambda: {"location": "workshop", "activity": "idle", "description": "", "mood": "calm"}, events=lambda n: [])
+                         agent=lambda: {"location": "workshop", "activity": "idle", "description": "", "mood": "calm"},
+                         session=lambda: None, characters=lambda: [], events_of=lambda kinds, limit: [])
     got = talk.prompt(st, {"name": "Marigold"}, "It is noon.", time.time(), ["This brings to mind:", "- yesterday: bees."])
-    assert "3 coins.\nThis brings to mind:\n- yesterday: bees.\nTalking with Marigold" in got
+    assert "3 coins.\nThis brings to mind:\n- yesterday: bees.\nNo one else is here." in got
 
 
 def test_the_settings():
@@ -498,7 +499,7 @@ async def test_in_a_talk_one_memory_of_her_comes_to_mind(tmp_path):
     agent.backend = FakeBackend([LLMResponse("", [ToolCall("s", "say", {"text": "Hello! How did the honey go?", "goodbye": True})], Usage(1, 1))])
     await agent.tick("event")
     p = agent.backend.calls[0]["messages"][0]["content"]
-    block = p.split("This brings to mind:\n")[1].split("\nTalking with")[0]
+    block = p.split("This brings to mind:\n")[1].split("\nHere with you now")[0]
     assert block.count("\n- ") == 0 and block.startswith("- ") and "Marigold" in block
 
 

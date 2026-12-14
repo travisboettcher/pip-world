@@ -4,7 +4,8 @@ A pack marks a stat with `at_zero`, an outcome the engine knows, for when the st
 for one where low is good):
 - `knocked_out`: whatever the agent was doing ends, it comes to at home `out_hours` later (4 by default), and the stat is back at
   `recovers_to` (by default a little past its low side);
-- `weak`: whatever the agent was doing ends, and until the stat is off its low side again it can only eat, rest, sleep, talk and think.
+- `weak`: whatever the agent was doing ends, and until the stat is off its low side again it can only eat, rest, sleep, talk, think and walk home (where a stat that
+  builds up away from it can fall again).
 Nothing is permanent: no death, no lost memory. A world hurts the agent through any stat (modules' `affect`, a happening's `harm`), and
 the engine checks each turn of the world. Pip's world marks none, so nothing here ever happens there.
 """
@@ -59,8 +60,9 @@ def weak(state) -> bool:
 
 def allowed(state, tool: str) -> bool:
     """Whether the agent can use a tool as it is: anything, unless weak or exhausted (DESIGN-stamina.md): then only eating, resting,
-    sleeping, talking and thinking."""
-    return tool in WEAK_TOOLS or not (weak(state) or stats_mod.exhausted(state))
+    sleeping, talking and thinking. The weak, unless exhausted too, can also walk, though only home (go_to sees to that)."""
+    exhausted = stats_mod.exhausted(state)
+    return tool in WEAK_TOOLS or not (weak(state) or exhausted) or (tool == "go_to" and not exhausted)
 
 
 async def _stop(state, settings) -> None:
@@ -110,7 +112,7 @@ def perception(state) -> list[str]:
     c = condition(state)
     if not c or c["outcome"] != "weak":
         return []
-    return [f"Your {c['label']} ran out: you are too weak to do anything but eat, rest, sleep, talk and think until it recovers."]
+    return [f"Your {c['label']} ran out: you are too weak to do anything but eat, rest, sleep, talk, think and walk home until it recovers."]
 
 
 def moment(d: dict) -> str:
