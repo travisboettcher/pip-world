@@ -309,7 +309,9 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
 - [ ] **Tunes.** A third medium beside drawing and writing: a short tune in a plain notation, played on the dashboard and by any
       made thing that "plays a tune". `write_piece` with a kind, not a new tool
 - [ ] **Going somewhere nobody has named.** `go_to` a direction ("north past the woods"): the world designs what is there on arrival,
-      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both
+      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both. Needs a decision first (2026-12-14): the
+      engine refuses a place only the agent has named (DESIGN-invented-places.md; `test_pip_cannot_invent_a_place`), so this must be
+      a direction from a known place, with the world, not the agent, naming and designing what is found, and its own cap a day
 - [ ] **A paper.** Once a week the world gathers what was public (the feed's lines, things posted on fixtures, what was made) into an
       almanac that every agent can read and the public page shows
 
