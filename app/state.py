@@ -1147,6 +1147,14 @@ class State:
             mine = self._runtime(r["id"] for r in rows)
             return [self._module(r, mine.get(r["id"])) for r in rows]
 
+    def live_modules_named(self, name: str) -> list[dict]:
+        """The live modules with this name (one, as a rule): a narrow read, for what is asked on every module call (modules() decodes
+        every module's code and state)."""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM modules WHERE status = 'live' AND name = ? ORDER BY id", (name,)).fetchall()
+            mine = self._runtime(r["id"] for r in rows)
+            return [self._module(r, mine.get(r["id"])) for r in rows]
+
     def update_module(self, module_id: int, **fields) -> None:
         with self.lock:
             if self._agent_scoped(module_id):

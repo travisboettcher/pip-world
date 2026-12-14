@@ -642,3 +642,36 @@ def test_a_plan_with_no_brief_is_shown_without_one(world, monkeypatch):
     monkeypatch.setattr(joint, "read", lambda state, module: [plan] if module == "outing" else [])
     with ivo.acting():
         assert joint.lines(ivo.state) == ["Plans of others you're part of:", "- Wren's trip"]
+
+
+@pytest.mark.asyncio
+async def test_reading_joint_plans_looks_up_one_module_of_each_other_agent_not_all_of_them(world, monkeypatch):
+    """Every module call that reads `joint` does this, for every other agent: listing all their live modules each time (and decoding
+    each one's code and state) held the engine up enough to time other hooks out (Gate 3, 0.72.0)."""
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+
+    def all_of_them(*a, **kw):
+        raise AssertionError("listed every module of another agent")
+    monkeypatch.setattr(wren.state, "modules", all_of_them)
+    with ivo.acting():
+        (j,) = joint.read(ivo.state, "outing")
+        assert (j["owner"], j["plan"], j["name"], j["brief"]) == ("wren", 1, "a trip out", "bring a sack")
+        assert joint.read(ivo.state, "errands") == [] and joint.read(ivo.state, "no-such-module") == []
+        assert joint.plan_of(wren.state, "outing", 1)["name"] == "a trip out" and joint.plan_of(wren.state, "errands", 1) is None
+        assert await use(ivo, do="join", who="wren") == "off"
+
+
+def test_plans_of_one_module_are_the_same_as_that_modules_among_all(world):
+    wren, ivo = world.agents
+    for name in ("outing", "errands"):
+        m = mod(wren, name)
+        wren.state.update_module(m["id"], facts={"plans": [{"id": 1, "name": name + " plan", "status": "active", "with": ["ivo"]}], "plan_limit": 2})
+    with wren.acting():
+        everything = M.plans(wren.state)
+        assert [p["module"] for p in everything] == ["outing", "errands"]
+        assert M.plans(wren.state, "errands") == [p for p in everything if p["module"] == "errands"]
+        assert M.plans(wren.state, "outing")[0]["limit"] == 2 and M.plans(wren.state, "nothing") == []
+        m = mod(wren, "errands")
+        M.disable(wren.state, m["id"], "off")
+        assert M.plans(wren.state, "errands") == []                           # only a live module's
