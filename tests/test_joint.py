@@ -23,7 +23,10 @@ def on_action(ctx):
                                         "open": a.get("open") is True, "brief": "bring a sack", "last_touched": ctx["now"]}]},
                 "reply": "asked"}
     if do == "join":
-        return {"session": {"minutes": 30, "label": "out on a trip", "with": a["who"], "plan": 1}, "reply": "off"}
+        s = {"minutes": 30, "label": "out on a trip", "with": a["who"], "plan": 1}
+        if a.get("via"):
+            s["about"] = a["via"]
+        return {"session": s, "reply": "off"}
     if do == "ask":
         return {"request": {"module": a.get("via") or "outing", "what": "share", "args": {"n": 2}, "to": a["who"], "plan": 1},
                 "reply": "sent"}
@@ -520,3 +523,122 @@ async def test_only_one_met_and_here_hears_they_were_named(world):
         assert joint.tell_named(wren.state, {}, {"plans": "none"}) == 0 and joint.tell_named(wren.state, {}, {"plans": [{"id": 3, "with": "ivo"}]}) == 0
     assert [e["data"]["text"] for e in reversed(ivo.state.events_of(("named_by",)))] == ["a trip out", "another"]
     assert joint.name_of("ivo") == "Ivo" and joint.name_of("nobody") == "nobody"
+
+
+# --- edges the mutants found --------------------------------------------------------------------------------------------------------
+
+async def stepped(agent, now=None):
+    with agent.acting():
+        return await joint.step(agent.state, agent.s, M.runner_for(agent.s), now)
+
+
+@pytest.mark.asyncio
+async def test_the_step_says_whether_it_ended_anything(world):
+    wren, ivo = world.agents
+    assert await stepped(wren) is False                                       # nothing on
+    await use(wren, do="invite", names=["ivo"])
+    await use(ivo, do="join", who="wren")
+    assert await stepped(wren) is False and await stepped(ivo) is False       # both at it
+    assert wren.state.session()["party"] == "ivo" and ivo.state.session()["kind"] == "joint"
+    ivo.state.end_session()
+    assert await stepped(wren) is True and wren.state.session() is None
+    wren.state.start_session(0, 0, 30, time.time() + 1800, kind="walk", target="lockup")
+    assert await stepped(wren) is False
+
+
+@pytest.mark.asyncio
+async def test_a_session_with_someone_who_is_no_longer_in_the_world_ends(world):
+    wren, ivo = world.agents
+    wren.state.start_session(0, 0, 30, time.time() + 1800, kind="module", target="outing", expect="out", party="ghost", plan="1")
+    ivo.state.start_session(0, 0, 30, time.time() + 1800, kind="joint", target="ghost", expect="out")
+    assert await stepped(wren) is True and await stepped(ivo) is True
+    assert wren.state.session() is None and ivo.state.session() is None
+
+
+@pytest.mark.asyncio
+async def test_the_mirror_ends_unless_the_owner_is_at_that_session_with_this_one(world):
+    wren, ivo = world.agents
+    ivo.state.start_session(0, 0, 30, time.time() + 1800, kind="joint", target="wren", expect="out")
+    wren.state.start_session(0, 0, 30, time.time() + 1800, kind="module", target="outing", expect="out", party="marta", plan="1")
+    assert await stepped(ivo) is True                                         # hers is with someone else
+    ivo.state.start_session(0, 0, 30, time.time() + 1800, kind="joint", target="wren", expect="out")
+    wren.state.start_session(0, 0, 30, time.time() + 1800, kind="walk", target="lockup", party="ivo")
+    assert await stepped(ivo) is True                                         # hers is something else now
+
+
+@pytest.mark.asyncio
+async def test_a_session_cut_short_is_told_by_the_time_given(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    await use(ivo, do="join", who="wren")
+    began = wren.state.session()["started_at"]
+    ivo.state.end_session()
+    assert await stepped(wren, began + 600) is True
+    assert mod(wren)["state"]["ended"]["minutes"] == 10                       # ten minutes in, by the time passed in
+
+
+@pytest.mark.asyncio
+async def test_a_session_started_runs_its_minutes_from_now_and_carries_what_it_is_about(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    before = time.time()
+    await use(ivo, do="join", who="wren", via="the well")
+    mine, theirs = ivo.state.session(), wren.state.session()
+    assert before + 1800 <= mine["ends_at"] <= time.time() + 1800
+    assert mine["about"] == "the well" and theirs["about"] == "the well"
+    assert mine["project_id"] == 0 and theirs["project_id"] == 0
+
+
+@pytest.mark.asyncio
+async def test_anyone_met_joins_an_open_plan(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", open=True)
+    assert await use(ivo, do="join", who="wren") == "off"
+    with ivo.acting():
+        assert joint.shared(ivo.state, wren, "outing", 1) is True
+    with wren.acting():
+        assert joint.shared(wren.state, ivo, "outing", 1) is True
+
+
+def test_requests_asked_are_counted_by_the_day(world):
+    wren, ivo = world.agents
+    then = time.time() - 5 * 86400
+    with wren.acting():
+        joint.ask(wren.state, ivo, "outing", "share", {"n": 1}, 1, then)
+        joint.ask(wren.state, ivo, "outing", "share", {"n": 2}, 1, then)
+        assert joint.asked(wren.state, "ivo", then) == 2
+        assert joint.asked(wren.state, "ivo", then + 86400) == 0              # the same minute of the next day is another day
+        assert joint.asked(wren.state, "ivo", time.time()) == 0
+    reqs = mod(ivo)["requests"]
+    assert [r["args"] for r in reqs] == [{"n": 1}, {"n": 2}] and reqs[0]["ts"] == then
+
+
+def test_the_ten_latest_requests_wait_for_the_other(world):
+    wren, ivo = world.agents
+    with wren.acting():
+        for n in range(12):
+            joint.ask(wren.state, ivo, "outing", "share", {"n": n}, 1, time.time())
+    assert [r["args"]["n"] for r in mod(ivo)["requests"]] == list(range(2, 12))
+
+
+def test_those_newly_named_are_told_each_once_and_the_rest_passed_over(world):
+    wren, ivo = world.agents
+    old = {"plans": [{"id": 1, "name": "a trip", "with": ["ghost", "ivo"]}]}
+    new = {"plans": [{"id": 1, "name": "a trip", "with": ["ghost", "ivo"]}, {"id": 2, "with": ["ghost", "ivo"]}, {"id": 3, "name": "a dig", "with": ["ivo"]},
+                     {"id": 4, "name": "odd", "with": {"ivo": 1}}]}
+    with wren.acting():
+        assert joint.tell_named(wren.state, old, new) == 2                    # not plan 1 again, nor a ghost, nor a list that isn't one
+    assert [e["data"]["text"] for e in ivo.state.events_of(("named_by",))] in (["", "a dig"], ["a dig", ""])
+    old = {"plans": [{"id": 1, "name": "a trip", "with": ["ivo"]}]}
+    new = {"plans": [{"id": 1, "name": "a trip", "with": ["ivo", "wren", "ivo"]}]}
+    with wren.acting():
+        assert joint.tell_named(wren.state, old, new) == 0                    # one already named comes first: the rest are still looked at
+
+
+def test_a_plan_with_no_brief_is_shown_without_one(world, monkeypatch):
+    wren, ivo = world.agents
+    plan = {"owner": "wren", "owner_name": "Wren", "plan": 1, "name": "trip", "status": "active", "progress": None, "about": "", "brief": "",
+            "together": False, "done": []}
+    monkeypatch.setattr(joint, "read", lambda state, module: [plan] if module == "outing" else [])
+    with ivo.acting():
+        assert joint.lines(ivo.state) == ["Plans of others you're part of:", "- Wren's trip"]

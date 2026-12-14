@@ -498,3 +498,64 @@ def test_an_owed_todos_label_and_what_passed(world):
         wren.state.log("gave", to_name="Hester", item="wire", qty=1, coins=0, text="1 x wire")
         assert word.passed(wren.state, "Ivo", 0) == (["you gave Ivo 2 x wire"], True)              # each once
         assert word.passed(wren.state, "Ivo", time.time() + 5) == ([], False)
+
+
+# --- what the records hold ----------------------------------------------------------------------------------------------------------
+
+def test_word_given_and_settled_say_which_todo(world):
+    wren, ivo = world.agents
+    owe(wren, "Bring Ivo the copper wire")
+    (m,) = wren.state.memories("todo")
+    run(wren, "resolve_note", id=m["id"])
+    given, settled = [e["data"] for e in reversed(wren.state.events(80)) if e["kind"] == "word"]
+    assert given == {"what": "given", "id": m["id"], "text": "Bring Ivo the copper wire", "for": "Ivo"}
+    assert settled == {"what": "dropped", "id": m["id"], "text": "Bring Ivo the copper wire", "for": "Ivo", "evidence": []}
+
+
+def test_only_a_meeting_met_with_them_or_a_letter_to_them_is_evidence(world):
+    from app import word
+    wren, ivo = world.agents
+    with wren.acting():
+        wren.state.log("calendar", id=1, text="a", due_at=1.0, place="", outcome="stood_up", **{"with": "Ivo"})
+        wren.state.log("calendar", id=2, text="b", due_at=1.0, place="", outcome="met", **{"with": "Hester"})
+        wren.state.log("letter_sent", to="Hester", text="x", enclosed="")
+        wren.state.log("rumour", to="Ivo", outcome="met", **{"with": "Ivo"})    # another kind of event that happens to carry the same keys
+        assert word.passed(wren.state, "Ivo", 0) == ([], False)
+        wren.state.log("calendar", id=3, text="c", due_at=1.0, place="", outcome="met", **{"with": "Ivo"})
+        assert word.passed(wren.state, "Ivo", 0) == (["you and Ivo met as you'd put down"], True)   # a meeting met is seeing them
+
+
+def test_an_owed_todo_says_how_long_ago_it_was_written_by_the_time_given(world):
+    from app import word
+    wren, ivo = world.agents
+    ivo.state.update_agent(location="lockup")
+    with wren.acting():
+        assert word.label(wren.state, {"person": "Ivo", "ts": 1000.0}, 1000.0 + 2 * 86400 + 60) == " (for Ivo, written 2 days ago)"
+
+
+def test_a_meeting_called_off_is_recorded_whole_and_shown_as_crossed_out(world):
+    wren, ivo = world.agents
+    put_down(wren, "Trade wire for the lamp", where="ruins", **{"with": "Ivo"})
+    (m,) = wren.state.memories("calendar")
+    (down,) = wren.state.events_of(("put_down",))
+    assert down["data"]["off"] is False
+    run(wren, "resolve_note", id=m["id"])
+    (e,) = [e["data"] for e in wren.state.events(60) if e["kind"] == "calendar"]
+    assert e == {"id": m["id"], "text": "Trade wire for the lamp", "due_at": m["due_at"], "place": "ruins", "outcome": "called_off", "with": "Ivo"}
+    assert [x["data"]["off"] for x in wren.state.events_of(("put_down",))] in ([False, True], [True, False])
+    assert sorted(x["data"]["off"] for x in ivo.state.events_of(("saw_put_down",))) == [False, True]
+
+
+def test_an_entry_with_no_one_settles_with_no_one_named_and_a_meeting_come_wakes(world):
+    wren, ivo = world.agents
+    put_down(wren, "Wind the clock", where="ruins")
+    put_down(wren, "See Ivo", when="tomorrow 15:00", **{"with": "Ivo"})
+    assert step(wren, tomorrow_at(9) + cal.LATE + 1) in (True, False)
+    (e,) = [e["data"] for e in wren.state.events(60) if e["kind"] == "calendar"]
+    assert e["outcome"] == "kept" or e["outcome"] == "missed"
+    assert "with" not in e
+    with wren.acting():                                                          # already woken to set off: only the meeting's coming is left
+        (m,) = cal.open_items(wren.state)
+        wren.state.set_meta(**{f"cal_woke:{m['id']}:{m['due_at']}": "1"})
+    assert step(wren, tomorrow_at(15)) is True                                   # the two are together in its time
+    assert step(wren, tomorrow_at(15) + 60) is False                             # said once
