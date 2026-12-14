@@ -70,6 +70,8 @@ def facets(kind: str, d: dict, settings, ts: float) -> list[tuple[str, str, str]
                 add(f"note:{sec}", f"your first {sec} entry")
             elif (label := TOOL_LABELS.get(t) or d.get("first")) and t not in ROUTINE_TOOLS:      # `first`: a module's tool's own
                 add(f"tool:{t}", you(label), MAJOR if t in TOOL_MAJOR else MINOR)
+    elif kind == "made_together":                         # a thing made with someone (joint.py)
+        add("made_together", you("made something with someone"))
     elif kind == "outreach":
         if d.get("what") == "postcard" and d.get("delivered"):
             add("outreach:postcard", you("sent something out into the world"), MAJOR)

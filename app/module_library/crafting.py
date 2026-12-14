@@ -613,11 +613,19 @@ def published(ctx, store):
     extra = {**meta(ctx), **((store.get("meta") or {}).get("all") or {})}.get("extra_slots", 0)
     going = [p for p in out if p["status"] in ("active", "paused")]
     plans = [{"id": p["id"], "name": p["name"], "status": p["status"], "progress": p["percent"], "last_touched": p["last_worked"],
-              "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {})}
+              "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {}), **shared_with(ps[str(p["id"])])}
              for p in going + [p for p in out if p not in going][-5:]]
     return {"projects": out[-40:], "skills": {c: {"xp": round(x, 1), "level": level(x)} for c, x in sk.items()},
             "plans": plans, "plan_limit": min(ctx["params"]["cap"], ctx["params"]["most"] + extra),
             "facing": [faced(p) for p in sorted(ps.values(), key=lambda p: p["id"]) if p["status"] == "active"]}
+
+
+def shared_with(p):
+    """What a project publishes for those it is with: who, and what they may know (its goal and the step it is at)."""
+    if not p.get("with"):
+        return {}
+    i = current_stage(p)
+    return {"with": p["with"], "brief": clip(p["goal"], 160) + ("." if p["goal"] else "") + (" The step now: " + p["stages"][i]["name"] + "." if i is not None else "")}
 
 
 def finish(ctx, out, store=None):
@@ -795,10 +803,93 @@ def error(text):
     return {"reply": "error: " + text}
 
 
+HELP_PACE = 0.5              # a hand lent from somewhere else counts for this much of its time; side by side, all of it
+
+
+def partners(ctx, raw):
+    """Who a project is with: (the agents' keys, their names, the first name that is no one's)."""
+    keys, names = [], []
+    for who in raw if isinstance(raw, list) else []:
+        q = str(who).strip().lower()
+        a = next((a for a in ctx["agents"] if q and q in (a["key"], a["name"].lower()) and a["name"] != ctx["agent"]["name"]), None)
+        if not a:
+            return [], [], str(who)
+        if a["key"] not in keys:
+            keys.append(a["key"])
+            names.append(a["name"])
+    return keys[:4], names[:4], None
+
+
+def theirs(ctx, query):
+    """A project of someone else's this agent is named on, by "Oriel's tide gauge" or its name."""
+    q = str(query or "").strip().lower()
+    return next((j for j in ctx["joint"] if j["status"] == "active" and q and q in ((j["owner_name"] + "'s " + j["name"]).lower(), j["name"].lower())), None)
+
+
+def lend(ctx, j, args):
+    """`work_on` a project of someone else's: a session of this agent's own; when it ends the time goes to the owner's project."""
+    if ctx["agent"]["busy"]:
+        return {"reply": ctx["agent"]["busy"]}
+    minutes = clamp_int(args.get("minutes"), SESSION_MINUTES[0], SESSION_MINUTES[1], 60)
+    real, whose = max(1, round(minutes / ctx["params"]["speed"])), j["owner_name"] + "'s " + j["name"]
+    store = {"now": {"session": {"kind": "lend", "owner": j["owner"], "owner_name": j["owner_name"], "plan": j["plan"], "name": j["name"],
+                                 "minutes": minutes, "together": j["together"]}}}
+    how = (", beside " + j["owner_name"] + ".") if j["together"] else (". Apart from " + j["owner_name"] + " it goes at half the pace.")
+    return finish(ctx, {"session": {"minutes": real, "label": "lending a hand with " + whose, "working": True, "about": j["name"]},
+                        "doing": {"activity": "working", "description": whose},
+                        "reply": "you settle in to lend a hand with " + whose + " for " + str(minutes) + " min" + how + " It's done in about "
+                                 + str(real) + " min."}, store)
+
+
+def lent(ctx, now, s):
+    """The session lending a hand is over: the time (half of it, if apart) is asked onto the owner's project, and it was practice."""
+    minutes = now["minutes"]
+    if s["interrupted"]:
+        minutes = min(minutes, s["minutes"] * ctx["params"]["speed"])
+    counted, whose = round(minutes * (1.0 if now["together"] else HELP_PACE)), now["owner_name"] + "'s " + now["name"]
+    out = {"wake": True}
+    if counted > 0:
+        out["request"] = {"module": "crafting", "what": "lend", "args": {"minutes": counted}, "to": now["owner"], "plan": now["plan"]}
+        abilities = ctx["params"]["default_abilities"]
+        if abilities:
+            out["practice"] = {a: min(240.0, minutes / len(abilities)) for a in abilities}
+    if ctx["agent"]["activity"] == "working":
+        out["doing"] = {"activity": "idle", "description": "just back from lending a hand with " + whose}
+    line = ("You put about " + str(round(minutes)) + " minutes into " + whose
+            + (", beside " + now["owner_name"] + "." if now["together"] else ", apart from " + now["owner_name"] + " (at half the pace)."))
+    out["event"] = {"kind": "lent_a_hand", "data": {"project": now["name"], "owner": now["owner_name"], "minutes": round(minutes)},
+                    "read": {"line": line, "moment": line}}
+    return finish(ctx, out, {"now": {"session": None}})
+
+
+def lent_to(ctx, r):
+    """Someone named on a project put time into it (their instance asks): its step moves, short of finishing; the ledger and the
+    record say who."""
+    p = projects(ctx).get(str(r.get("plan")))
+    who = next((a["name"] for a in ctx["agents"] if a["key"] == r.get("from_agent")), None)
+    i = current_stage(p) if p and p["status"] == "active" else None
+    if not who or i is None or r["from_agent"] not in p.get("with", []):
+        return {"refuse": "there's nothing of theirs to put it into"}
+    stage = p["stages"][i]
+    add = min(clamp_int(r["args"].get("minutes"), 0, 240, 0), int(stage["minutes"] - 1 - stage["progress"]))
+    if add <= 0:
+        return {"refuse": "the rest of this step is its owner's to do"}
+    stage["progress"] += add
+    p["history"].append({"ts": ctx["now"], "stage": stage["name"], "result": "good", "minutes": add, "text": who + " put about " + str(add)
+                         + " minutes into it.", "interrupted": False, "by": who, "kind": "lend"})
+    line = who + " put about " + str(add) + " minutes into your " + p["name"] + " (" + stage["name"] + ")."
+    return finish(ctx, {"contribution": {"plan": p["id"], "who": r["from_agent"], "what": clip("worked on " + stage["name"], 80), "minutes": add},
+                        "event": {"kind": "lent_a_hand", "data": {"project": p["name"], "project_id": p["id"], "helper": who, "minutes": add},
+                                  "read": {"line": line, "moment": line}}, "wake": True}, save({}, p))
+
+
 def start_project(ctx, args):
     name, goal = str(args.get("name") or "").strip()[:60], str(args.get("goal") or "").strip()[:300]
     if not name:
         return error("a project needs a name")
+    keys, names, unknown = partners(ctx, args.get("with"))
+    if unknown:
+        return error("there's no one called " + repr(unknown) + " to work with")
     steps = sanitize_stages(ctx, args.get("steps"), MAX_STAGES)
     if not steps:
         return error("sketch at least the first step or two of how you'd do it. If you don't know how to begin, look it up (web_search, the "
@@ -809,7 +900,8 @@ def start_project(ctx, args):
     if len(active) >= limit(ctx):
         return {"reply": "you already have " + str(len(active)) + " projects going (" + ", ".join(p["name"] for p in active) + "); finish or "
                          "abandon_project one first"}
-    return {"store": {"now": {"start": {"name": name, "goal": goal, "steps": steps}}}, "source": review_task(ctx, name, goal, steps)}
+    return {"store": {"now": {"start": {"name": name, "goal": goal, "steps": steps, "with": keys, "with_names": names}}},
+            "source": review_task(ctx, name, goal, steps)}
 
 
 def started(ctx, review):
@@ -818,7 +910,7 @@ def started(ctx, review):
     pid = meta(ctx).get("next_id", 1)
     p = {"id": pid, "name": start["name"], "goal": start["goal"], "craft": plan["craft"], "difficulty": plan["difficulty"], "stages": new_stages(plan["stages"]),
          "tools": plan["tools"], "questions": plan["questions"], "hidden": plan["hidden"], "findings": [], "history": [], "status": "active",
-         "dry": 0, "revised_at": 0, "ts": ctx["now"], "finished_at": None, "outcome": ""}
+         "dry": 0, "revised_at": 0, "ts": ctx["now"], "finished_at": None, "outcome": "", "with": start.get("with", [])}
     store = save({"meta": {"all": {**meta(ctx), "next_id": pid + 1}}, "now": {"start": None}}, p)
     listing = "; ".join(str(i + 1) + ". " + s["name"] + " (~" + str(s["minutes"]) + " min"
                         + (", needs " + ", ".join(str(q) + " " + n for n, q in s["materials"].items()) if s["materials"] else "") + ")"
@@ -828,6 +920,8 @@ def started(ctx, review):
     unknown = (" What you don't know yet: " + "; ".join(plan["questions"]) + ". Work out what you can, then experiment or look things up, and "
                "revise_plan as you learn." if plan["questions"] else "")
     sketch = " You could sketch it first with draw." if "draw" in ctx["agent"].get("tools", []) else ""
+    if start.get("with_names"):
+        sketch += " " + " and ".join(start["with_names"]) + " can lend a hand: work_on it, naming it."
     return finish(ctx, {"reply": "started project #" + str(pid) + " " + p["name"] + " (" + plan["craft"] + ", difficulty " + str(plan["difficulty"])
                         + "/5). Your plan: " + listing + "." + tools + concern + unknown + sketch,
                         "event": event("project_started", {"project": p["name"], "project_id": pid})}, store)
@@ -836,7 +930,8 @@ def started(ctx, review):
 def work_on(ctx, args):
     p, err = find(ctx, args.get("project"))
     if not p:
-        return error(err)
+        j = theirs(ctx, args.get("project"))
+        return lend(ctx, j, args) if j else error(err)
     s = now_session(ctx)
     if s and s["project_id"] == p["id"] and s["kind"] == "work" and ctx["agent"]["busy"]:
         return {"reply": "you're already working on " + p["name"]}
@@ -900,6 +995,13 @@ def revise_plan(ctx, args):
     steps = sanitize_stages(ctx, args.get("steps"), MAX_STAGES_REVISED)
     drop = args.get("drop") if isinstance(args.get("drop"), list) else []
     because = str(args.get("because") or "").strip()[:400]
+    keys, names, unknown = partners(ctx, args.get("with"))
+    if unknown:
+        return error("there's no one called " + repr(unknown) + " to work with")
+    if keys:
+        p["with"] = (p.get("with", []) + [k for k in keys if k not in p.get("with", [])])[:4]
+        if not (steps or drop or because):
+            return finish(ctx, {"reply": " and ".join(names) + " can lend a hand with " + p["name"] + " now"}, save({}, p))
     if not (steps or drop or because):
         return error("give steps to add, steps to drop, or what you learned")
     claim, note = bool(because), ""
@@ -908,7 +1010,8 @@ def revise_plan(ctx, args):
     unknowns = bool(p["questions"] or any(not h["found"] for h in p["hidden"]))
     revise = {"project_id": p["id"], "steps": steps, "drop": drop, "because": because, "claim": claim and unknowns, "claimed": claim, "note": note}
     if steps or (claim and unknowns):
-        return {"store": {"now": {"revise": revise}}, "source": revise_task(ctx, p, steps, because if claim and unknowns else "")}
+        return {"store": {"now": {"revise": revise}, **({"projects": {str(p["id"]): p}} if keys else {})},
+                "source": revise_task(ctx, p, steps, because if claim and unknowns else "")}
     return revised(ctx, revise, {})
 
 
@@ -970,6 +1073,8 @@ def on_time(ctx):
     s, now = ctx.get("session"), now_session(ctx)
     if not s or not now:
         return finish(ctx, {})
+    if now["kind"] == "lend":
+        return lent(ctx, now, s)
     p = projects(ctx).get(str(now["project_id"]))
     if not p or p["status"] != "active":
         out = {"doing": {"activity": "idle", "description": ""}} if ctx["agent"]["activity"] == "working" else {}
@@ -1131,6 +1236,8 @@ def designed(ctx, raw):
                 "made_of": {"id": p["id"], "name": p["name"], "goal": p["goal"], "difficulty": p["difficulty"], "stages": [s["name"] for s in p["stages"]][:8]}}
     if not raw.get("quirks"):
         creation["quirks"] = [clip(x, 120) for x in made["scars"][:2]]
+    if p.get("with"):                                         # made with those named on it who put time in (the engine's ledger says who)
+        creation["made_with"] = {"plan": p["id"], "who": p["with"]}
     return finish(ctx, {"creation": creation}, {"now": {"made": None}})
 
 
@@ -1158,6 +1265,8 @@ def on_source(ctx):
 # --- what the engine asks: the night pass, and a world effect --------------------------------------------------------------------
 def on_request(ctx):
     r = ctx["request"]
+    if r["what"] == "lend":
+        return lent_to(ctx, r)
     if r["what"] == "add_slot":
         if limit(ctx) >= ctx["params"]["cap"]:
             return {"refuse": "there's no room for more projects at once"}

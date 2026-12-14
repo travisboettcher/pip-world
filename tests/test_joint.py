@@ -30,6 +30,10 @@ def on_action(ctx):
     if do == "credit":
         return {"contribution": {"plan": a.get("plan") or 1, "who": a["who"], "what": "carried the sack", "minutes": 20},
                 "reply": "noted"}
+    if do == "make":
+        return {"creation": {"name": "Rain Gauge", "description": "a tin gauge on a post", "quality": "sound",
+                             "made_of": {"name": "gauge", "difficulty": 2}, "made_with": {"plan": 1, "who": "all" if a.get("open") else a.get("names") or []}},
+                "reply": "made"}
     return {"state": {"joint": ctx["joint"]}, "reply": "looked"}
 
 
@@ -42,7 +46,7 @@ def on_request(ctx):
     return {"state": {"asked": ctx["request"]}}
 '''
 MANIFEST = {"name": "outing", "kind": "rule", "api": 2, "hooks": ["on_action", "on_time", "on_request"], "reads": ["agent", "joint"],
-            "proposes": ["state", "publish", "session", "request", "contribution"], "answers": {"share": "takes a share: {n}"},
+            "proposes": ["state", "publish", "session", "request", "contribution", "creation"], "answers": {"share": "takes a share: {n}"},
             "tools": [{"name": "trip", "help": "Go on a trip.", "params": {"type": "object", "properties": {
                 "do": {"type": "string"}, "who": {"type": "string"}, "plan": {"type": "integer"}, "via": {"type": "string"},
                 "open": {"type": "boolean"}, "names": {"type": "array", "items": {"type": "string"}}}, "required": []}}]}
@@ -390,3 +394,36 @@ async def test_an_agent_is_shown_the_plans_of_others_it_is_part_of(world):
         assert "Plans of others you're part of (theirs to run; you can lend a hand):\n" + lines[1] in nightpass._task(ivo.state, ivo.s, time.time(), {"summary": "A day."}, f, [], [])
     with wren.acting():
         assert joint.lines(wren.state) == []                                  # her own plan is her module's to show
+
+
+# --- a thing made together ------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_a_thing_is_made_with_the_parties_the_ledger_knows(world):
+    from app import creations as cr
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    await use(wren, do="credit", who="ivo")
+    await use(wren, do="credit", who="wren")
+    assert await use(wren, do="make", names=["ivo", "marta", "wren"]) == "made"
+    (c,) = wren.state.creations()
+    assert c["spec"]["made_with"] == ["Ivo"] and cr.describe(c).endswith(" - made with Ivo")      # it stays with its maker
+    assert ivo.state.creations() == []
+    (mine,) = wren.state.events_of(("made_together",))
+    (his,) = ivo.state.events_of(("made_together",))
+    assert {k: mine["data"][k] for k in ("name", "with", "maker")} == {"name": "Rain Gauge", "with": ["Ivo"], "maker": ""}
+    assert {k: his["data"][k] for k in ("name", "with", "maker")} == {"name": "Rain Gauge", "with": ["Wren"], "maker": "Wren"}
+    for a in (wren, ivo):
+        (row,) = a.state.db.execute("SELECT label FROM facets WHERE key = 'made_together'").fetchall()
+        assert row["label"] == "the first time you made something with someone"
+
+
+@pytest.mark.asyncio
+async def test_a_thing_isnt_made_with_one_who_did_nothing(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    assert await use(wren, do="make", names=["ivo"]) == "made"                # named, but the ledger has nothing of his
+    (c,) = wren.state.creations()
+    assert "made_with" not in c["spec"] and wren.state.events_of(("made_together",)) == [] and ivo.state.events_of(("made_together",)) == []
+    assert await use(wren, do="make", open=True) == \
+        "error: `creation.made_with` is {plan, who}: a plan it publishes and the keys of those it was made with"

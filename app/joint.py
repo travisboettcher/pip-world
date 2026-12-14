@@ -134,6 +134,18 @@ def tell_named(state, old_facts, new_facts) -> int:
     return told
 
 
+def made_together(state, name: str, keys: list[str]) -> None:
+    """A thing was made with these parties: the maker and each of them remember it (a first, the first time)."""
+    if not keys:
+        return
+    me = world_pack.active().agent.name
+    state.log("made_together", name=name, **{"with": [name_of(k) for k in keys]}, maker="")
+    for k in keys:
+        if other := agent(k):
+            with other.acting():
+                other.state.log("made_together", name=name, **{"with": [me]}, maker=me)
+
+
 # --- requests between instances -------------------------------------------------------------------------------------------------
 def _day(now: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(now))

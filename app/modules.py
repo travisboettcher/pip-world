@@ -556,7 +556,7 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
     if "creation" in result:
         if budget["creation"] >= cap["creation"]:
             raise Refused(f"it has made {cap['creation']} things today")
-        changes.append(("creation", _creation_made(result["creation"])))
+        changes.append(("creation", _creation_made(state, m, result["creation"])))
     if "event" in result and not isinstance(result["event"], str):
         if budget["event"] >= cap["event"]:
             raise Refused(f"it has logged {cap['event']} public events today")
@@ -1013,12 +1013,23 @@ def _whereabouts(state, v) -> dict:
     return {k: {"at": x["at"].strip(), **({"doing": x["doing"].strip()} if x.get("doing", "").strip() else {})} for k, x in v.items()}
 
 
-def _creation_made(v) -> dict:
+def _creation_made(state, m: dict, v) -> dict:
     """One of the agent's creations, made: its design (the engine checks it as it checks the narrator's: sanitize_spec) and what it was
     made of ({id?, name, goal?, difficulty, stages?}: what a world effect or an ability may need of it)."""
     from .projects import QUALITIES
     shape = ("`creation` is {name, description, quality, capabilities?, quirks?, scars?, made_of: {id?, name, goal?, difficulty (1 to 5), "
              "stages?}}: quality is one of " + ", ".join(QUALITIES))
+    made_with = []
+    if isinstance(v, dict) and "made_with" in v:              # the parties it was made with, as far as the ledger confirms (joint.py)
+        from . import joint
+        w = v["made_with"]
+        if not isinstance(w, dict) or set(w) != {"plan", "who"} or not _plan_id(w["plan"]) or not isinstance(w["who"], list) \
+                or len(w["who"]) > joint.PARTIES_MAX + 1 or not all(isinstance(k, str) for k in w["who"]):
+            raise Refused("`creation.made_with` is {plan, who}: a plan it publishes and the keys of those it was made with")
+        me = world_pack.active().agent.key
+        did = {r["who"] for r in joint.ledger(state, me, m["name"], w["plan"])} - {me}
+        made_with = [k for k in dict.fromkeys(w["who"]) if k in did]
+        v = {k: x for k, x in v.items() if k != "made_with"}
     of = v.get("made_of") if isinstance(v, dict) else None
     strs = lambda x, n: isinstance(x, list) and len(x) <= n and all(isinstance(i, str) for i in x)  # noqa: E731
     if not isinstance(v, dict) or set(v) - {"name", "description", "quality", "capabilities", "quirks", "scars", "made_of"} \
@@ -1030,6 +1041,7 @@ def _creation_made(v) -> dict:
             or not (of.get("id") is None or (isinstance(of["id"], int) and not isinstance(of["id"], bool))):
         raise Refused(shape)
     return {"raw": {k: v.get(k) for k in ("name", "description", "capabilities", "quirks")}, "quality": v["quality"], "scars": list(v.get("scars", [])),
+            "made_with": made_with,
             "made_of": {"id": of.get("id"), "name": of["name"].strip(), "goal": of.get("goal", ""), "difficulty": int(of["difficulty"]),
                         "stages": [{"name": n} for n in of.get("stages", [])]}}
 
@@ -1546,7 +1558,10 @@ async def call(state, settings, runner, m: dict, hook: str, now: float, trial: b
     if out.get("creation"):                                 # made after the rest applies: its world effect may ask another module
         from . import creations as cr
         c = done.pop("creation")
-        await cr.made(state, c["raw"], c["made_of"], c["quality"], c["scars"], random.Random(f"{m['id']}:{now}"))
+        from . import joint
+        made = await cr.made(state, c["raw"], c["made_of"], c["quality"], c["scars"], random.Random(f"{m['id']}:{now}"),
+                             made_with=[joint.name_of(k) for k in c["made_with"]])
+        joint.made_together(state, made["name"], c["made_with"])
     if not out.get("source"):
         return done
     from . import sources as src
