@@ -427,3 +427,96 @@ async def test_a_thing_isnt_made_with_one_who_did_nothing(world):
     assert "made_with" not in c["spec"] and wren.state.events_of(("made_together",)) == [] and ivo.state.events_of(("made_together",)) == []
     assert await use(wren, do="make", open=True) == \
         "error: `creation.made_with` is {plan, who}: a plan it publishes and the keys of those it was made with"
+
+
+# --- edges --------------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_the_shapes_the_referee_holds_the_joint_proposals_to(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    with wren.acting():
+        m = M.live_named(wren.state, "outing")
+        row = {"plan": 1, "who": "ivo", "what": "carried the sack"}
+        assert M._contribution(wren.state, m, [row, {**row, "minutes": 1440}]) == [
+            {"plan": 1, "who": "ivo", "what": "carried the sack", "minutes": 0.0}, {"plan": 1, "who": "ivo", "what": "carried the sack", "minutes": 1440.0}]
+        assert M._contribution(wren.state, m, {**row, "what": "x" * 200})[0]["what"] == "x" * 80
+        assert len(M._contribution(wren.state, m, [row] * 5)) == 5
+        for bad in ([], [row] * 6, {**row, "what": " "}, {**row, "minutes": 1441}, {**row, "minutes": -1}, {**row, "who": 7}, {**row, "extra": 1},
+                    {"plan": 1, "who": "ivo"}, "ivo"):
+            with pytest.raises(M.Refused, match=r"^`contribution` is \{plan, who, what, minutes\?\}, or a list of them$"):
+                M._contribution(wren.state, m, bad)
+        ok = {"module": "outing", "what": "share", "to": "ivo", "plan": 1}
+        assert M._request(wren.state, m, ok) == {"module": "outing", "what": "share", "args": {}, "to": "ivo", "plan": 1}
+        for bad in ({k: v for k, v in ok.items() if k != "plan"}, {k: v for k, v in ok.items() if k != "to"}, {**ok, "plan": "trip"}, {**ok, "plan": 0}):
+            with pytest.raises(M.Refused, match=r"^`request` is \{module, what, args\?\}, or \{module, what, args\?, to, plan\} to the same module of another's$"):
+                M._request(wren.state, m, bad)
+        with pytest.raises(M.Refused, match="^outing answers: share$"):
+            M._request(wren.state, m, {**ok, "what": "steal"})
+    with ivo.acting():
+        m = M.live_named(ivo.state, "outing")
+        base = {"minutes": 30, "label": "out"}
+        assert M._session(ivo.state, m, base) == {"minutes": 30.0, "label": "out", "working": False, "about": ""}
+        assert M._session(ivo.state, m, {**base, "with": "wren", "plan": 1}) == {"minutes": 30.0, "label": "out", "working": False, "about": "",
+                                                                                "with": "wren", "plan": 1}
+        for bad in ({**base, "with": "wren"}, {**base, "plan": 1}, {**base, "with": "wren", "plan": "trip"}):
+            with pytest.raises(M.Refused, match=r"^`session` is \{minutes \(1 to 240\), label, working\?, about\?, with\?, plan\?\}"):
+                M._session(ivo.state, m, bad)
+
+
+@pytest.mark.asyncio
+async def test_a_party_is_shown_the_ledgers_latest(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    with wren.acting():
+        for i in range(12):
+            wren.state.add_contribution("wren", "outing", "1", "ivo", f"did thing {i}", i, time.time())
+    await use(ivo, do="look")
+    done = mod(ivo)["state"]["joint"][0]["done"]
+    assert [d["what"] for d in done] == [f"did thing {i}" for i in range(2, 12)] and joint.DONE_SHOWN == 10
+    with ivo.acting():
+        line = joint.lines(ivo.state)[1]
+    assert "so far: you did thing 9 (just now), you did thing 10 (just now), you did thing 11 (just now)" in line and "thing 8" not in line
+
+
+@pytest.mark.asyncio
+async def test_a_session_whose_time_is_up_ends_as_any_does_though_the_other_went_first(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    await use(ivo, do="join", who="wren")
+    ends = wren.state.session()["ends_at"]
+    ivo.state.end_session()                                                   # his mirror ended on time, a beat before hers
+    with wren.acting():
+        assert await joint.step(wren.state, wren.s, M.runner_for(wren.s), now=ends) is False
+        assert wren.state.session() is not None                               # left for the end of a session, not cut short
+        assert await joint.step(wren.state, wren.s, M.runner_for(wren.s), now=ends - 1) is True
+    assert mod(wren)["state"]["ended"]["interrupted"] is True and wren.state.session() is None
+    with wren.acting():
+        assert await joint.step(wren.state, wren.s, M.runner_for(wren.s)) is False      # nothing on: nothing to do
+
+
+@pytest.mark.asyncio
+async def test_the_one_who_joined_is_woken_and_no_one_else(world):
+    wren, ivo = world.agents
+    await use(wren, do="invite", names=["ivo"])
+    await use(ivo, do="join", who="wren")
+    wren.state.end_session()
+    wren._wake.clear(), ivo._wake.clear()
+    with ivo.acting():
+        assert await joint.step(ivo.state, ivo.s, M.runner_for(ivo.s)) is True
+    assert ivo._wake.is_set() and not wren._wake.is_set()
+
+
+@pytest.mark.asyncio
+async def test_only_one_met_and_here_hears_they_were_named(world):
+    wren, ivo = world.agents
+    wren.state.db.execute("DELETE FROM meta WHERE key = 'met:ivo'")
+    with wren.acting():
+        assert joint.tell_named(wren.state, {}, {"plans": [{"id": 1, "name": "a trip out", "with": ["ivo", "nobody"]}]}) == 0     # not met
+        others.meet(wren.state, ivo)
+        assert joint.tell_named(wren.state, None, {"plans": [{"id": 1, "name": "a trip out", "with": ["ivo", "nobody", 7]}, "x", {"id": None}]}) == 1
+        assert joint.tell_named(wren.state, {"plans": [{"id": 1, "name": "a trip out", "with": ["ivo"]}]},
+                                {"plans": [{"id": 1, "name": "a trip out", "with": ["ivo"]}, {"id": 2, "name": "another", "with": ["ivo"]}]}) == 1
+        assert joint.tell_named(wren.state, {}, {"plans": "none"}) == 0 and joint.tell_named(wren.state, {}, {"plans": [{"id": 3, "with": "ivo"}]}) == 0
+    assert [e["data"]["text"] for e in reversed(ivo.state.events_of(("named_by",)))] == ["a trip out", "another"]
+    assert joint.name_of("ivo") == "Ivo" and joint.name_of("nobody") == "nobody"
