@@ -634,6 +634,10 @@ engine knowing nothing of it, a pack's or the engine's own modules (not the worl
   feed read only this: none of them knows a kind of crafting's any more. Crafting's events say all of it (`read_of`), and its events
   from before 0.46.0 were given their `read` once, from the shipped module's own `read_of`, with a missing craft filled in from the
   project. Starting and giving up on a project are crafting's events too (`project_started`, `project_abandoned`).
+- **A carried thing's use, and a reading predicted (2026-12-14; DESIGN-regularities.md)**: a manifest may list `uses` (up to 8 names
+  of carried things; `"params"` to take them from `params.uses`, for a module a world configures; not for an agent's programs).
+  `use_item` on such a thing asks the module (`on_action`, action `use`, args `{item, purpose, expect}`) and answers with its reply.
+  An event may settle an expectation of kind `reading` (surprise `higher` or `lower`). The shipped `signs` module is the first user.
 - **Tiers and precedents (2026-12-13; DESIGN-model-tiers.md, DESIGN-precedents.md)**: a published plan may say `stuck: true` (the
   agent can't see its way on: one reason for a turn on the large model); the `narrator` source's `ask` takes `weight: "heavy"` from a
   shipped module (a question whose answer is lived with: a `review` to the model tiers); an event's `read` may carry `precedent`

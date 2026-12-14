@@ -290,9 +290,10 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
 - [ ] **Know-how that travels.** A written piece or a page in a writable thing can carry a precedent or a plan's settled facts; someone
       who reads it holds it as told. With the library as the place such pieces are kept, a village accumulates recipes and warnings
       that outlive whoever learned them (DESIGN-precedents.md, "Passing them on")
-- [ ] **A world with regularities to find.** A module may hold hidden facts about the world itself (tides, where birds gather, what
-      precedes a raid), observed with `use_item` on an instrument, logged in a writable thing, predicted with `expect`. Discovery
-      today exists only inside a project; this is the marsh survey the four neighbours were already reaching for
+- [x] **A world with regularities to find** (built 2026-12-14, [DESIGN-regularities.md](DESIGN-regularities.md)): a module may
+      give a carried thing a use (`uses`), `use_item` takes `expect`, and the shipped `signs` module runs a world's hidden cycles
+      from its data: the tide and the birds in Pip's world, the dust and the reservoir in Ashfall. Not built: signs other modules
+      read, happenings that disturb one, a chart of readings
 - [ ] **Scenes of several.** A talk is between two; a meal, a meeting at the gate, a lesson or a market-day argument needs three or
       more in one scene with one timeline. Engine machinery (a mechanism many worlds share and that is hard to get right)
 - [ ] **Fixtures: a writable or usable thing that belongs to a place.** A notice board, a gate log that stays at the gate, a shared

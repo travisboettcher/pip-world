@@ -602,6 +602,7 @@ READING = re.compile(r"\b(read|reading|look (?:at|through|over|back)|check|consu
       _obj({"item": {"type": "string"}, "purpose": {"type": "string"},
             "action": {"type": "string", "description": "optional: one of the actions the thing lists"},
             "write": {"type": "string", "description": "optional: an entry to write in it, if it's something you can write in"},
+            "expect": {"type": "string", "description": "optional, for a thing that shows or measures something: a word or two for what you expect it to show"},
             "quantity": {"type": "integer", "description": "materials only, default 1"}}, ["item", "purpose"]))
 async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
     item, err = ctx.state.find_item(args["item"])
@@ -628,6 +629,9 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
         return ToolResult(text, followup=refused)
     if writing.writable(item) and READING.search(purpose):
         return ToolResult(writing.read(item, time.time()), followup=True)
+    if answers := modules.user_of(ctx.state, item["name"]):         # a module gives this thing a use (what it shows, here and now)
+        r = await modules.use(ctx.state, ctx.settings, ctx.runner, answers, item["name"], purpose, args.get("expect") or "")
+        return ToolResult(r, followup=r.startswith(("error", "that didn't work")))
     if item["kind"] == "seed":
         return ToolResult(f"error: {item['name']} aren't used with use_item; look for the tool that takes them", followup=True)
     if item["kind"] == "food":

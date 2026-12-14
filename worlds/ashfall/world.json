@@ -54,6 +54,20 @@
      "attrs": {
       "writable": true
      }
+    },
+    {
+     "name": "wind rag",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a strip of pale rag on a stick: hold it up anywhere to see how much dust the wind is carrying",
+     "attrs": {}
+    },
+    {
+     "name": "notched stick",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a stick notched for depth: use it at the village or the stillroom to see how the reservoir stands",
+     "attrs": {}
     }
    ]
   },
@@ -313,6 +327,20 @@
      "attrs": {
       "writable": true
      }
+    },
+    {
+     "name": "wind rag",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a strip of pale rag on a stick: hold it up anywhere to see how much dust the wind is carrying",
+     "attrs": {}
+    },
+    {
+     "name": "notched stick",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a stick notched for depth: use it at the village or the stillroom to see how the reservoir stands",
+     "attrs": {}
     }
    ]
   }
@@ -335,6 +363,19 @@
   "std:trade",
   "ashfall:shelter",
   "ashfall:raids",
-  "ashfall:village"
+  "ashfall:village",
+  {
+   "module": "std:signs",
+   "params": {
+    "uses": [
+     "wind rag",
+     "notched stick"
+    ],
+    "signs": [
+     "the dust on the wind; with wind rag; shows still, thin, thick, choking; every 31 hours from 5",
+     "the reservoir; with notched stick; at village, stillroom; shows low, middling, high; every 168 hours from 40"
+    ]
+   }
+  }
  ]
 }

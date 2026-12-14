@@ -19,7 +19,7 @@ from app.llm.base import LLMResponse, ToolCall, Usage
 ASHFALL = Path(__file__).resolve().parent.parent / "worlds" / "ashfall"
 PIPS_WORLD = re.compile(r"\b(Pip|Pip's|workshop|gardens?|tomato\w*|carrot\w*|Marigold|junkyard|woods|brass|clockwork|cottage|library)\b", re.I)
 MODULES = ["cutaway", "scrap-heap", "shed", "round-tree", "pine-tree", "bench", "standing-stones", "lighthouse", "stall", "well", "outdoors",
-           "market", "gathering", "crafting", "trade", "shelter", "raids", "village"]
+           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "signs"]
 
 
 class Recorder:
@@ -392,7 +392,7 @@ def test_the_app_starts_ashfall_with_ashfalls_belongings(tmp_path):
     try:
         with TestClient(create_app(s, FakeBackend())) as c:
             st = c.app.state.agent.state
-            assert sorted(i["name"] for i in st.items()) == ["crowbar", "rad pills", "slate", "tinned beans"]   # her slate is her own
+            assert sorted(i["name"] for i in st.items()) == ["crowbar", "notched stick", "rad pills", "slate", "tinned beans", "wind rag"]   # her slate is her own
             assert st.agent()["location"] == "shelter"
     finally:
         W.set_active(W.load(Settings()))
@@ -422,7 +422,7 @@ def test_ashfall_has_six_agents_and_each_has_a_home_and_a_view(tmp_path):
             assert c.get("/state?agent=ivo").json()["agent"]["location"] == "lockup"
             assert c.get("/state").json()["agent"]["location"] == "shelter"
             ivos = c.app.state.world.agents[1].state
-            assert sorted(i["name"] for i in ivos.items()) == ["crowbar", "rad pills", "tinned beans"]
+            assert sorted(i["name"] for i in ivos.items()) == ["crowbar", "notched stick", "rad pills", "tinned beans", "wind rag"]
             for path in ("/world/scene", "/world/map", "/standing", "/events?limit=5"):
                 assert c.get(f"{path}{'&' if '?' in path else '?'}agent=ivo").status_code == 200, path
             assert c.get("/world/scene?agent=ivo").json()["agent"]["name"] == "Ivo"
@@ -607,3 +607,41 @@ async def test_asking_someone_along_needs_them_here_and_going_alone_takes_it_bac
     assert tobin.state.session()["party"] == ""
     asked = await gather(sela, **{"with": "Tobin"})                           # nothing to join: she asks him instead
     assert asked.startswith("you ask Tobin to come scavenging at the ruins with you (30 min).")
+
+
+# --- signs: Ashfall's regularities, read with what its people carry (docs/DESIGN-regularities.md) ---------------------------------------
+async def read(agent, **args):
+    from app import tools as T
+    with agent.acting():
+        return (await T.REGISTRY["use_item"][1](agent.ctx, args)).text
+
+
+@pytest.mark.asyncio
+async def test_the_dust_is_read_anywhere_and_moves_by_its_own_slow_cycle(pair, monkeypatch):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    still = 31 * 3600 * 16000 + 5 * 3600                                    # a time its hidden cycle is at its lowest
+    monkeypatch.setattr("time.time", lambda: still)
+    assert await read(tobin, item="wind rag", purpose="hold it up") == "At the ruins, your wind rag shows the dust on the wind: still."
+    monkeypatch.setattr("time.time", lambda: still + 15.5 * 3600)
+    assert await read(sela, item="wind rag", purpose="hold it up", expect="thin") == \
+        "At the ruins, your wind rag shows the dust on the wind: choking. You expected thin."
+    (e,) = sela.state.expectations()
+    assert (e["kind"], e["subject"], e["expected"], e["actual"], e["direction"]) == ("reading", "the dust on the wind", "thin", "choking", "higher")
+    assert tobin.state.expectations() == []                                 # a mind's own
+    assert [x["data"]["shown"] for x in tobin.state.events_of(["observed"], 5)] == [{"the dust on the wind": "still"}]
+
+
+@pytest.mark.asyncio
+async def test_the_reservoir_is_read_only_where_it_can_be_seen(pair, monkeypatch):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    low = 168 * 3600 * 3000 + 40 * 3600
+    monkeypatch.setattr("time.time", lambda: low)
+    assert await read(sela, item="notched stick", purpose="measure") == \
+        "Your notched stick shows nothing here. It shows the reservoir at: village, stillroom."
+    sela.state.update_agent(location="stillroom")
+    assert await read(sela, item="notched stick", purpose="measure") == "At home, your notched stick shows the reservoir: low."
+    monkeypatch.setattr("time.time", lambda: low + 84 * 3600)
+    tobin.state.update_agent(location="village")
+    assert await read(tobin, item="notched stick", purpose="measure") == "At the village, your notched stick shows the reservoir: high."
