@@ -574,3 +574,76 @@ def test_crafting_events_from_before_they_said_how_they_read_are_given_it_once(t
     again = st.log("work", project="Kite", stage="frame", result="good", text="new")
     State(s)
     assert "read" not in {e["id"]: e["data"] for e in st.events(10)}[again]                               # once
+
+
+# --- what the model tiers are told (docs/DESIGN-model-tiers.md) ---------------------------------------------------------------------
+def test_the_review_and_the_design_are_heavy_questions_and_the_everyday_ones_are_not():
+    from app import creations as cr
+    c = ctx_of(making={"capabilities": cr.menu(False), "companion": cr.menu(True)[-1], "companion_from": 4})
+    p = {"name": "radio", "craft": "wireless", "goal": "hear the world", "difficulty": 4, "history": [{"stage": "wind", "text": "wound it."}]}
+    assert G["review_task"](c, "kite", "fly", [{"name": "cut", "minutes": 30, "materials": {}}])["args"]["weight"] == "heavy"
+    assert G["design_task"](c, p, "sound", [])["args"]["weight"] == "heavy"
+    for everyday in ("adjudicate", "narrate", "experiment", "revise"):
+        assert "weight" not in G["ask"]("p", {}, [], everyday)["args"]
+
+
+async def test_a_project_at_a_crossroads_or_set_back_twice_running_is_published_as_stuck(tmp_path):
+    from tests.test_projects import given
+    s, st, gm, agent = make(tmp_path)
+    cut = [{"name": "cut", "minutes": 60, "progress": 30}]
+    done = [{"name": "cut", "minutes": 60, "progress": 60}]
+    bad = lambda *results: [{"ts": 1.0 + i, "stage": "cut", "result": r, "minutes": 30, "text": "t"} for i, r in enumerate(results)]  # noqa: E731
+    await given(st, {"name": "going", "stages": cut, "history": bad("setback", "good")},
+                {"name": "crossroads", "stages": done, "questions": ["why does it hum?"]},
+                {"name": "twice", "stages": cut, "history": bad("good", "setback", "blowup")},
+                {"name": "once", "stages": cut, "history": bad("setback")},
+                {"name": "on hold", "status": "paused", "stages": cut, "history": bad("setback", "setback")})
+    assert {p["name"]: p.get("stuck", False) for p in M.published(st, "plans")} == {
+        "going": False, "crossroads": True, "twice": True, "once": False, "on hold": False}
+    assert [p["name"] for p in M.plans(st) if p["stuck"]] == ["crossroads", "twice"]
+
+
+# --- precedents (docs/DESIGN-precedents.md): what was tried and how it went, and what is faced now ---------------------------------------
+WORKED = {"project": "Kite", "stage": "bend the cane for the frame", "result": "setback", "craft": "kites", "abilities": ["handiness"],
+          "minutes": 40, "text": "The cane split.", "finished_stage": False, "project_done": False, "interrupted": False, "percent": 20,
+          "approach": "forced it dry", "learned": "soak it first"}
+
+
+def test_a_work_session_with_an_approach_is_a_precedent():
+    assert G["read_of"]("work", WORKED)["precedent"] == {"situation": "Kite: bend the cane for the frame", "approach": "forced it dry",
+                                                         "outcome": "bad", "lesson": "soak it first", "subject": "kites"}
+    for result, outcome in (("blowup", "bad"), ("slow", "mixed"), ("good", "good"), ("breakthrough", "good")):
+        p = G["read_of"]("work", {**WORKED, "result": result, "learned": None})["precedent"]
+        assert (p["outcome"], "lesson" in p) == (outcome, False)
+    long = M._read(G["read_of"]("work", {**WORKED, "approach": "a" * 400, "project": "p" * 300, "learned": "l" * 300, "text": "t"}))["precedent"]
+    assert all(190 <= len(long[k]) <= 200 for k in ("situation", "approach", "lesson"))                  # cut to what the engine takes
+
+
+def test_a_session_with_no_approach_or_cut_short_is_no_precedent():
+    assert "precedent" not in G["read_of"]("work", {**WORKED, "approach": ""})
+    assert "precedent" not in G["read_of"]("work", {k: v for k, v in WORKED.items() if k != "approach"})
+    assert "precedent" not in G["read_of"]("work", {**WORKED, "interrupted": True})
+
+
+def test_an_experiment_is_a_precedent_of_what_was_guessed():
+    d = {"project": "Kite", "hypothesis": "a longer tail steadies it", "outcome": "insight", "minutes": 30, "text": "It held.", "craft": "kites",
+         "finding": "the tail wants to be twice the spar", "interrupted": False}
+    assert G["read_of"]("experiment", d)["precedent"] == {"situation": "Kite: an experiment", "approach": "a longer tail steadies it",
+                                                          "outcome": "good", "lesson": "the tail wants to be twice the spar", "subject": "kites"}
+    assert [G["read_of"]("experiment", {**d, "outcome": o, "finding": None})["precedent"]["outcome"] for o in ("nothing", "clue", "surprise")] == \
+        ["bad", "mixed", "good"]
+    assert "precedent" not in G["read_of"]("experiment", {**d, "interrupted": True})
+
+
+async def test_crafting_says_what_the_agent_is_facing(tmp_path):
+    from tests.test_projects import given
+    s, st, gm, agent = make(tmp_path)
+    bad = [{"ts": 1.0 + i, "stage": "cut", "result": "setback", "minutes": 30, "text": "t"} for i in range(2)]
+    await given(st, {"name": "kite", "craft": "kites", "stages": [{"name": "cut the frame", "minutes": 60, "progress": 60},
+                                                                 {"name": "bend the cane", "minutes": 60, "progress": 10}], "history": bad},
+                {"name": "clock", "stages": [{"name": "file", "minutes": 60, "progress": 60}], "questions": ["why does it hum?"]},
+                {"name": "raft", "status": "paused", "stages": [{"name": "lash", "minutes": 60, "progress": 0}]},
+                {"name": "third", "stages": [{"name": "glue", "minutes": 60, "progress": 0}]})
+    assert M.facing(st) == [{"module": "crafting", "situation": "kite: bend the cane", "subject": "kites", "hard": True},
+                            {"module": "crafting", "situation": "clock: why does it hum?", "subject": "clockmaking", "hard": True}]
+    assert M.published(st, "facing")[2] == {"situation": "third: glue", "subject": "clockmaking", "hard": False}

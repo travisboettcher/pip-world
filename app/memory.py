@@ -141,6 +141,9 @@ def compute_day_stats(state, since: float, until: float) -> dict:
             c["messages_from_outside"] += d.get("source", "web") != "web"
         elif k == "letter_sent":
             c["letters_sent"] += 1
+        elif k == "word":                                    # a to-do owed to someone (word.py): written, and crossed off with something to show
+            c["word_given"] += d.get("what") == "given"
+            c["word_kept"] += d.get("what") == "kept"
         elif k == "made_work":
             c["pictures_drawn"] += d.get("what") == "drawing"
             c["pieces_written"] += d.get("what") == "writing"
@@ -246,6 +249,11 @@ async def reflect(state, settings, gm, persona: str, now: float | None = None,
                 shown.setdefault(ev, clip(state.event_text(ev) or sg["text"], 300))
     firsts = state.firsts_between(since, now)
     surprises = [x for x in reversed(state.expectations(limit=20, since=since, surprising=True)) if x["event_id"] in shown]
+    from . import precedents
+    tried = precedents.groups(state, since) if settings.precedents != "off" else []
+    for g in tried:                                   # evidence the agent can cite, whether or not the day's lines still hold it
+        for ev in g["events"]:
+            shown.setdefault(ev, clip(state.event_text(ev) or g["like"], 300))
     portraits = list(reversed(state.reflections("portrait", limit=PORTRAITS_SHOWN)))
     earlier = state.reflections("insight", limit=EARLIER_BELIEFS, by_importance=True)
     earlier_text = {r["id"]: r["text"] for r in earlier}
@@ -269,6 +277,8 @@ async def reflect(state, settings, gm, persona: str, now: float | None = None,
             + "\n".join(f"- [e{x['event_id']}] {x['subject']}: you expected {x['expected']}; {x['actual']}"
                          if x["kind"] != "step" else f"- [e{x['event_id']}] {x['subject']}: you guessed {x['expected']}; "
                          f"it took {x['actual']}" for x in surprises) + "\n\n") if surprises else "")
+        + (("Things you tried more than once that went the same way (facts; cite their ids if you draw something from them):\n"
+            + "\n".join(precedents.group_lines(tried)) + "\n\n") if tried else "")
         + (("Things that happened for the first time since you last slept:\n"
             + "\n".join(f"- {f['label']}" for f in firsts) + "\n\n") if firsts else "")
         + ("What you already believed (cite as i<number> if a new insight builds on or revises one):\n"
@@ -349,6 +359,7 @@ STAT_LABELS = [("visitor_messages", "messages from visitors"),
                ("notes_written", "journal entries"), ("letters_sent", "letters sent"), ("hours_slept", "hours slept"),
                ("tool_errors", "tool errors"),
                ("focus_kept", "focus items kept"), ("focus_total", "focus items reviewed"),
+               ("word_given", "things you said you'd do for someone"), ("word_kept", "of them done with something to show"),
                ("postcards_sent", "postcards sent"), ("messages_from_outside", "messages from outside"),
                ("pictures_drawn", "pictures drawn"), ("pieces_written", "pieces written")]
 EARLIER_BELIEFS = 8

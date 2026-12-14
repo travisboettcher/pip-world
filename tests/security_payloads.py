@@ -11,6 +11,7 @@ from app.llm.base import LLMResponse, ToolCall, Usage
 # One unique string per secret-bearing setting (config.SECRET_SETTINGS). None may ever show up where a model, a channel or a reader could see it.
 CANARIES = {
     "llm_api_key": "canary-llm-key-7f3a9c41",  # gitleaks:allow (a canary, not a key)
+    "llm_large_api_key": "canary-large-key-4d2e8b60",  # gitleaks:allow (a canary, not a key)
     "hass_token": "canary-hass-token-2b81e4d0",
     "tavily_api_key": "canary-search-key-c05d17e8",
     "matrix_access_token": "canary-matrix-token-9e62aa35",

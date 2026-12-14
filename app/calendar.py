@@ -3,18 +3,25 @@ promises a to-do can't keep. An agent carried "Thursday at half past four" at a 
 keeping it on the wrong day. A commitment has a time (the engine reads "Thursday 16:30", so the model does no date sums), maybe a place
 and a weekly repeat. The agent sees what is coming in the next few days, with when to set off; it is woken when it's time to go; and an
 hour after, the engine says whether it was kept (it was at the place in time), missed, or simply came. A weekly one moves on a week.
+
+A commitment may be *with* someone the agent has met (docs/DESIGN-together.md): a meeting. Nothing is written into the other's
+calendar (it is their mind); their own entry with this agent on the same day makes the two one meeting, and each side's is settled
+from where the two were: met (they were together in its time), stood_up (the agent came and the other didn't), missed, or called off.
 """
 import re
 import time
 from datetime import datetime, timedelta
 
+from . import others
 from . import places
+from . import world_pack
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 PARTS = {"morning": (8, 0), "noon": (12, 0), "midday": (12, 0), "afternoon": (14, 0), "evening": (18, 0), "night": (21, 0)}
 WEEK = 7 * 86400
 AHEAD_DAYS = 3                  # how far ahead the agent is shown
 EARLY, LATE = 30 * 60, 60 * 60  # at the place from half an hour before to an hour after: kept; an hour after, it is settled
+RECORD_EVENTS = 500             # how far back the count of meetings with someone looks
 
 
 def parse(text: str, now: float) -> float | None:
@@ -86,6 +93,75 @@ def walk_minutes(state, settings, library, place: str) -> float:
     return float(rec.walk_minutes if rec else 0)
 
 
+def at_words(place: str) -> str:
+    """", at the ruins", ", at home", or nothing."""
+    if not place:
+        return ""
+    return ", at home" if place == places.home_key() else f", {places.label(place)}".replace(", the", ", at the")
+
+
+def told(m: dict) -> str:
+    """A commitment as it is told to someone: when, where, what."""
+    return f"{say_when(m['due_at'])}{at_words(m['place'])}: {m['text']}"
+
+
+def together(state, person: str) -> bool:
+    """Is the agent with `person` (another agent, or a character) just now?"""
+    here = places.present_at(state)
+    return bool(here) and (any(a.identity.name == person for a in others.here(here))
+                           or any(c["name"] == person for c in places.company_at(state, here)))
+
+
+def linked(state, m: dict) -> bool | None:
+    """Has the one a meeting is with put down one of their own with this agent on the same day? None for someone with no calendar."""
+    other = others.named(m["person"])
+    if other is None:
+        return None
+    me, day = world_pack.active().agent.name, datetime.fromtimestamp(m["due_at"]).date()
+    return any(o["person"] == me and o["due_at"] is not None and datetime.fromtimestamp(o["due_at"]).date() == day
+               for o in open_items(other.state))
+
+
+SETTLED = (("met", "kept"), ("stood_up", "they didn't come to"), ("missed", "you missed"))
+
+
+def record(state, person: str) -> str:
+    """How the agent's meetings with `person` have gone, as counts (called off ones aside); nothing if there were none."""
+    n = dict.fromkeys((o for o, _ in SETTLED), 0)
+    for e in state.events_of(("calendar",), limit=RECORD_EVENTS):
+        if e["data"].get("with") == person and e["data"].get("outcome") in n:
+            n[e["data"]["outcome"]] += 1
+    parts = [f"{n[o]} {words}" for o, words in SETTLED if n[o]]
+    return f"Meetings with {person}: {', '.join(parts)}." if parts else ""
+
+
+def call_off(state, m: dict, why: str = "") -> str:
+    """The agent crosses out a meeting before it was met: settled as called off, and the other is told, in person if they are here (as
+    words in the talk), else by the world's post (a character is told nothing). What became of telling them, for the tool's answer."""
+    person = m["person"]
+    state.log("calendar", id=m["id"], text=m["text"], due_at=m["due_at"], place=m["place"], outcome="called_off", **{"with": person})
+    state.resolve_memory(m["id"], "called off" + (f": {why}" if why else ""))
+    other = others.named(person)
+    if other is None:
+        return ""
+    if tell(state, other, m, off=True):
+        return f"; {person} is here and saw you cross it out"
+    me = world_pack.active().agent.name
+    others.post(state, other, f"(Word from {me}: {say_when(m['due_at'])}{at_words(m['place'])}, is off: {m['text']})", None)
+    return f"; word of it goes to {person} by the post"
+
+
+def tell(state, other, m: dict, off: bool = False) -> bool:
+    """A meeting put down (or crossed out) before the one it is with: they see it, as words in the talk, if they are here."""
+    if not together(state, other.identity.name):
+        return False
+    me, words = world_pack.active().agent.name, told(m)
+    state.log("put_down", to_name=other.identity.name, text=words, off=off)
+    with other.acting():
+        other.state.log("saw_put_down", sender=me, text=words, off=off)
+    return True
+
+
 def open_items(state) -> list[dict]:
     return sorted(state.memories("calendar", status="open", limit=200), key=lambda m: m["due_at"] or 0)
 
@@ -100,19 +176,26 @@ def lines(state, settings, library, now: float | None = None, here: str | None =
             state.set_meta(**{f"cal_told:{e['id']}": "1"})
             out.append(f"- You missed: {d['text']} ({say_when(d['due_at'])}{', ' + places.label(d['place']) if d.get('place') else ''})"
                        .replace(", the", ", at the").replace(", home", ", at home"))
+        if e["kind"] == "calendar" and d.get("outcome") == "stood_up" and not state.meta(f"cal_told:{e['id']}"):
+            state.set_meta(**{f"cal_told:{e['id']}": "1"})
+            out.append(f"- {d['with']} didn't come: {d['text']} ({say_when(d['due_at'])}{at_words(d.get('place') or '')})")
     for m in open_items(state):
         due = m["due_at"]
         if due is None or due - now > AHEAD_DAYS * 86400:
             continue
-        walk = walk_minutes(state, settings, library, m["place"])
+        walk, who = walk_minutes(state, settings, library, m["place"]), m["person"]
         go = due - walk * 60
         if m["place"] and here == m["place"] and now >= due - EARLY:
-            out.append(f"- Now, here: {m['text']} (#{m['id']}, {clock(due)})")
+            came = f", with {who}, who {'is here' if together(state, who) else 'has not come'}" if who else ""
+            out.append(f"- Now, here: {m['text']} (#{m['id']}, {clock(due)}{came})")
         elif now >= go:
-            out.append(f"- It's time to set off: {m['text']}{_where(m['place'])}, at {clock(due)} (#{m['id']})")
+            out.append(f"- It's time to set off: {m['text']}{_where(m['place'])}, at {clock(due)} (#{m['id']}{', with ' + who if who else ''})")
         else:
             leave = f"; a {round(walk)}-minute walk: set off by {clock(go)}" if walk else ""
-            out.append(f"- {say_when(due)} ({_until(due, now)}){_where(m['place'])}: {m['text']} (#{m['id']}{leave})")
+            link = {None: "", True: f"; {who} has put it down too", False: f"; {who} hasn't put it down, that you know of"}[
+                linked(state, m) if who else None]
+            out.append(f"- {say_when(due)} ({_until(due, now)}){_where(m['place'])}{' with ' + who if who else ''}: {m['text']} "
+                       f"(#{m['id']}{leave}{link})")
     return ["Your calendar (what's coming; it will remind you):"] + out if out else []
 
 
@@ -125,11 +208,23 @@ def step(state, settings, library, now: float | None = None) -> bool:
         due, key = m["due_at"], f"{m['id']}:{m['due_at']}"
         if due is None:
             continue
-        if m["place"] and here == m["place"] and due - EARLY <= now <= due + LATE:
-            state.set_meta(**{f"cal_kept:{key}": "1"})
+        person = m["person"]
+        if due - EARLY <= now <= due + LATE and (not m["place"] or here == m["place"]):
+            if m["place"]:
+                state.set_meta(**{f"cal_kept:{key}": "1"})
+            if person and not state.meta(f"cal_met:{key}") and together(state, person):
+                state.set_meta(**{f"cal_met:{key}": "1"})           # the two are together in its time: the meeting has come
+                wake = True
+                if other := others.named(person):
+                    other.request_wake()
         if now > due + LATE:
             outcome = ("kept" if state.meta(f"cal_kept:{key}") else "missed") if m["place"] else "its time came"
-            state.log("calendar", id=m["id"], text=m["text"], due_at=due, place=m["place"], outcome=outcome)
+            if person and state.meta(f"cal_met:{key}"):
+                outcome = "met"
+            elif person and outcome == "kept":
+                outcome = "stood_up"
+            state.log("calendar", id=m["id"], text=m["text"], due_at=due, place=m["place"], outcome=outcome,
+                      **({"with": person} if person else {}))
             if m["every"]:
                 nxt = due
                 while nxt <= now:

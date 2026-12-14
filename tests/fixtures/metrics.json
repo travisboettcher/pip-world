@@ -29,6 +29,16 @@
    "world_llm_calls_total"
   ]
  },
+ "world_llm_calls_by_purpose": {
+  "type": "counter",
+  "labels": [
+   "purpose",
+   "tier"
+  ],
+  "exposed_as": [
+   "world_llm_calls_by_purpose_total"
+  ]
+ },
  "world_llm_errors": {
   "type": "counter",
   "labels": [
@@ -38,6 +48,15 @@
   ],
   "exposed_as": [
    "world_llm_errors_total"
+  ]
+ },
+ "world_llm_fallbacks": {
+  "type": "counter",
+  "labels": [
+   "purpose"
+  ],
+  "exposed_as": [
+   "world_llm_fallbacks_total"
   ]
  },
  "world_llm_tokens": {

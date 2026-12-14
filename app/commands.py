@@ -102,8 +102,16 @@ def _emotions(state, settings, arg, now):
 
 def _usage(state, settings, arg, now):
     u = state.usage_today()
-    pct = round(100 * u["total_tokens"] / u["budget"]) if u["budget"] else 0
-    return f"Usage\n{u['total_tokens']:,} of {u['budget']:,} tokens today ({pct}%). Calls: {u['calls']}."
+    large, n = u["large"], u["large"]["calls"]
+    calls = f"{n} call{'s' if n != 1 else ''}"
+    if u["budget_usd"] is not None:                       # a budget in money (docs/DESIGN-model-tiers.md)
+        pct = round(100 * u["cost_usd"] / u["budget_usd"])
+        out = f"Usage\n${u['cost_usd']:.2f} of ${u['budget_usd']:.2f} today ({pct}%). {u['total_tokens']:,} tokens, calls: {u['calls']}."
+        return out + (f"\nOf those, {large['total_tokens']:,} were the larger model's ({calls}): ${large['cost_usd']:.2f}." if n else "")
+    pct = round(100 * u["spent"] / u["budget"]) if u["budget"] else 0
+    out = f"Usage\n{u['total_tokens']:,} of {u['budget']:,} tokens today ({pct}%). Calls: {u['calls']}."
+    return out + (f"\nOf those, {large['total_tokens']:,} were the larger model's ({calls}); each counts {settings.llm_large_weight:g} "
+                  "against the budget." if n else "")
 
 
 _HANDLERS = {"help": _help, "status": _status, "items": _items,

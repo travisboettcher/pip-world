@@ -360,3 +360,17 @@ def test_programs_status_words_and_whose_programs_count(tmp_path):
     thing(st, "Odd Bell", "peculiar")
     q = live(st, rule(kind="thing", name="odd-bell", subject="Odd Bell"), "x", author="agent")
     assert not any(M.misfires(st, q, "on_action", t) for t in range(int(NOW), int(NOW) + 200))         # an unknown quality never misfires
+
+
+@pytest.mark.asyncio
+async def test_a_program_turned_down_is_remembered_until_one_is_taken(tmp_path):
+    """The next turn after a refusal is worth more thought (docs/DESIGN-model-tiers.md, large turns): the engine keeps the fact."""
+    s, st, agent = programmer(tmp_path)
+    thing(st)
+    assert not st.meta("program_refused")
+    await call(agent, "program", creation="moon lamp", code=BELL)                  # no such thing: nothing was turned down
+    assert not st.meta("program_refused")
+    await call(agent, "program", creation="brass bell", code="import os")
+    assert st.meta("program_refused") == "1"
+    await call(agent, "program", creation="brass bell", code=BELL)
+    assert st.meta("program_refused") == "0"

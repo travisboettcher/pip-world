@@ -79,7 +79,7 @@ def test_how_an_event_says_it_reads_is_checked():
                                                        "anticipation) to whole numbers from -20 to 20")
     assert refused(M._read, {"tally": "x"}) == "`event.read.tally` is up to 8 {group (craft, ability, tool), name, outcome (good, neutral, bad)}"
     for bad, why in (
-            ({"x": 1}, "`event.read` is {line?, moment?, importance?, feel?, firsts?, goal?, tally?, counts?, public?}"), ("x", "`event.read` is"),
+            ({"x": 1}, "`event.read` is {line?, moment?, importance?, feel?, firsts?, goal?, tally?, counts?, public?, precedent?}"), ("x", "`event.read` is"),
             ({"line": "x" * (M.READ_TEXT + 1)}, "`event.read.line`"), ({"moment": 3}, "`event.read.moment`"), ({"goal": " "}, "`event.read.goal`"),
             ({"public": "x" * (M.READ_TEXT + 1)}, "`event.read.public`"),
             ({"importance": 0}, "`event.read.importance` is a whole number from 1 to 9"), ({"importance": 10}, "`event.read.importance`"),

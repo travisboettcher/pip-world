@@ -37,6 +37,8 @@ class LLMResponse:
     tool_calls: list[ToolCall] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     raw: Any = None
+    tier: str = "small"       # the tier that answered (docs/DESIGN-model-tiers.md), and whether the large one failed first
+    fell_back: bool = False
     unparsed: int = 0   # tool calls whose arguments the backend couldn't read (kept, with empty arguments); counted in /metrics
 
 

@@ -623,6 +623,22 @@ engine knowing nothing of it, a pack's or the engine's own modules (not the worl
   feed read only this: none of them knows a kind of crafting's any more. Crafting's events say all of it (`read_of`), and its events
   from before 0.46.0 were given their `read` once, from the shipped module's own `read_of`, with a missing craft filled in from the
   project. Starting and giving up on a project are crafting's events too (`project_started`, `project_abandoned`).
+- **Tiers and precedents (2026-12-13; DESIGN-model-tiers.md, DESIGN-precedents.md)**: a published plan may say `stuck: true` (the
+  agent can't see its way on: one reason for a turn on the large model); the `narrator` source's `ask` takes `weight: "heavy"` from a
+  shipped module (a question whose answer is lived with: a `review` to the model tiers); an event's `read` may carry `precedent`
+  (`{situation, approach, outcome: good|mixed|bad, lesson?, subject?}`, 200 characters each, the subject 40: something the agent
+  tried and how it went, kept with where it was and with whom, 12 a day); and a module may publish `facing`
+  (`[{situation, subject?, hard?}]`, two at most: what the agent is up against now), by which precedents are brought back.
+- **Joint plans (2026-12-13; DESIGN-together.md, `app/joint.py`)**: a published plan may name parties (`with`: up to 4 keys of agents
+  its owner has met), be `open` (anyone the owner has met) and carry a `brief` (400 characters: what a party may know). The **`joint`**
+  read gives a party the plans of the same module that others publish naming it: `[{owner, owner_name, plan, name, status, progress,
+  about, brief, together, done}]` (`together`: at the same place now; `done`: the ledger's latest lines). A **`request`** with `to`
+  and `plan` reaches the same module's instance of another agent, between the owner and a party (`on_request` hears `from_agent` and
+  `plan`; 24 a pair a day). A **`session`** with `with` and `plan` joins the owner of a plan the agent is party to, where they both
+  are: both are busy, it ends for both when either stops, and its end is heard once, in the owner's instance (`session.parties`,
+  `session.plan`). A **`contribution`** (`{plan, who, what, minutes?}`, or a list) writes the ledger; a `creation` may carry
+  `made_with: {plan, who}`, kept for those the ledger confirms. None of it carries anyone's store, notes or calendar. World rules the
+  builder writes don't get the `joint` read. Gathering uses them for an outing of two; crafting for lending a hand on a project.
 - The garden is the first feature built on them: `module_library/garden.py`; gathering the second: `module_library/gathering.py`;
   the neighbourhood the third: `module_library/neighborhood.py`; trade the fourth: `module_library/trade.py`; reading the fifth:
   `module_library/reading.py`; the sky the sixth: `module_library/sky.py`; crafting the seventh (0.42.0): `module_library/crafting.py`,

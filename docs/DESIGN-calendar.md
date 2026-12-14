@@ -24,3 +24,7 @@ Sela promised to come to Wren's in the morning, with nothing to bring it back at
   weekly one moves on a week; another is crossed off with that outcome. `resolve_note` calls one off.
 - A to-do that is about the same thing as an open calendar entry is refused ("that's in your calendar, which will remind you").
 - The dashboard's journal has a calendar tab; a guide page (both worlds) says when to use it.
+- **Meetings (2026-12-13; DESIGN-together.md):** an entry may be `with` someone the agent has met. Nothing is written into the other's
+  calendar; their own entry with this agent on the same day makes the two one meeting, and each side's is settled as `met`,
+  `stood_up` or `missed` from where the two were (or `called_off`, when crossed out beforehand: the other is told in person, else by
+  the world's post).

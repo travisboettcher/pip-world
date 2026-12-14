@@ -259,8 +259,9 @@ def describe(c: dict, now: float | None = None) -> str:
     caps, rt = c["spec"]["capabilities"], c["runtime"]
     head = f"- {c['name']} ({c['quality']}): {c['description']}"
     quirks = c["spec"]["quirks"]
+    together = f" - made with {', '.join(c['spec']['made_with'])}" if c["spec"].get("made_with") else ""
     if not caps:  # art, keepsakes, writing: no status, it simply is
-        return head + (" - " + "; ".join(quirks) if quirks else "")
+        return head + (" - " + "; ".join(quirks) if quirks else "") + together
     parts = []
     if running(c, now):
         if "upkeep" in caps:
@@ -284,12 +285,15 @@ def describe(c: dict, now: float | None = None) -> str:
             parts.append(text)
     if quirks:
         parts.append("quirks: " + "; ".join(quirks))
-    return head + " - " + "; ".join(parts)
+    return head + " - " + "; ".join(parts) + together
 
 
-async def made(state, raw: dict | None, project: dict, q: str, marks: list[str], rng: random.Random) -> dict:
-    """A design (the narrator's, or a module's: modules.py `creation`) made real: checked, its world effect carried out, kept, told."""
+async def made(state, raw: dict | None, project: dict, q: str, marks: list[str], rng: random.Random, made_with=()) -> dict:
+    """A design (the narrator's, or a module's: modules.py `creation`) made real: checked, its world effect carried out, kept, told.
+    `made_with`: the names of those it was made with (it stays with its maker)."""
     name, description, spec = sanitize_spec(raw, project, q, marks, rng)
+    if made_with:
+        spec["made_with"] = list(made_with)
     note = await world_effects.apply(state, spec)
     c = state.add_creation(name, description, project["id"], q, spec, initial_runtime(spec, time.time()))
     if note:

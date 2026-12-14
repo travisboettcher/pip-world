@@ -21,7 +21,7 @@ log = logging.getLogger("state")
 # The world's tables (docs/DESIGN-multi-agent.md): in a file of their own, attached to each agent's as `world`, so agents can share a world
 # and keep their minds apart. SQLite finds a table in the agent's file first, then the world's, so queries name them as before.
 WORLD_TABLES = ("places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
-                "left_things")
+                "left_things", "plan_contributions")
 
 
 def world_path(settings: Settings, path: str | None = None) -> str:
@@ -145,6 +145,10 @@ CREATE TABLE IF NOT EXISTS agent_post ( -- letters between a world's agents, on 
   id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, text TEXT NOT NULL, enclosed TEXT NOT NULL DEFAULT '',
   sent_at REAL NOT NULL, deliver_at REAL NOT NULL, delivered_at REAL
 );
+CREATE TABLE IF NOT EXISTS plan_contributions ( -- who did what on whose plan (joint.py): the ledger of joint plans
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, module TEXT NOT NULL, plan TEXT NOT NULL, who TEXT NOT NULL,
+  what TEXT NOT NULL, minutes REAL NOT NULL DEFAULT 0, ts REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS left_things ( -- things left at a place, for anyone or for one person (leaving.py)
   id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL,
   description TEXT NOT NULL DEFAULT '', attrs TEXT NOT NULL DEFAULT '{}', left_by TEXT NOT NULL, left_by_name TEXT NOT NULL,
@@ -218,6 +222,15 @@ CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS precedents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, source TEXT NOT NULL, situation TEXT NOT NULL, approach TEXT NOT NULL,
+  outcome TEXT NOT NULL, lesson TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', event INTEGER, place TEXT NOT NULL DEFAULT '',
+  people TEXT NOT NULL DEFAULT '[]', plan TEXT NOT NULL DEFAULT '', uses TEXT NOT NULL DEFAULT '[]', shown_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS usage_large (
+  day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
+);
 """
 
 NOTE_IMPORTANCE = {"diary": 4, "learned": 4, "ambitions": 4}  # other notes: 3
@@ -286,6 +299,7 @@ class State:
                 ("memories", "due_at", "REAL"),                          # a calendar entry's time (calendar.py)
                 ("memories", "place", "TEXT NOT NULL DEFAULT ''"),        # ...and where, if anywhere
                 ("memories", "every", "REAL NOT NULL DEFAULT 0"),         # ...and how often it comes round (seconds; 0: once)
+                ("memories", "person", "TEXT NOT NULL DEFAULT ''"),       # who a note is with or for, by name (docs/DESIGN-together.md)
                 ("inbox", "sender", "TEXT NOT NULL DEFAULT 'A visitor'"),
                 ("inbox", "gift", "INTEGER NOT NULL DEFAULT 0"),
                 ("characters", "about", "TEXT NOT NULL DEFAULT ''"),
@@ -303,6 +317,8 @@ class State:
                 ("work_session", "about", "TEXT NOT NULL DEFAULT ''"),      # what a module's session is about (a project's name)
                 ("work_session", "kind", "TEXT NOT NULL DEFAULT 'work'"),   # work | walk | read
                 ("work_session", "target", "TEXT NOT NULL DEFAULT ''"),     # walk: place; read: book title
+                ("work_session", "party", "TEXT NOT NULL DEFAULT ''"),      # a session with someone (joint.py): who joined the owner
+                ("work_session", "plan", "TEXT NOT NULL DEFAULT ''"),       # ...and on which of the owner's plans
                 ("characters", "told", "TEXT NOT NULL DEFAULT '[]'"),      # what a neighbor has told the agent (phrases)
                 ("characters", "upcoming", "TEXT NOT NULL DEFAULT '[]'"),  # a neighbor's plans: [{what, due_at}]
                 ("letters", "gist", "TEXT NOT NULL DEFAULT ''"),           # the sender's one-line summary of it
@@ -612,14 +628,15 @@ class State:
 
     # --- memories (the journal) ----------------------------------------
     def add_memory(self, text: str, section: str = "diary", kind: str = "", due_at: float | None = None, place: str = "",
-                   every: float = 0) -> int:
-        """Write a note; a wish may have a `kind` (see wishes.py), a calendar entry a time, a place and a repeat (calendar.py)."""
+                   every: float = 0, person: str = "") -> int:
+        """Write a note; a wish may have a `kind` (see wishes.py), a calendar entry a time, a place and a repeat (calendar.py); a
+        calendar entry or a to-do may name a `person` it is with or for (docs/DESIGN-together.md)."""
         if section not in SECTIONS:
             raise ValueError(f"unknown section {section!r}; options: {list(SECTIONS)}")
         with self.lock:
             now = time.time()
-            cur = self.db.execute("INSERT INTO memories (ts, text, section, kind, due_at, place, every) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                  (now, text, section, kind, due_at, place, every))
+            cur = self.db.execute("INSERT INTO memories (ts, text, section, kind, due_at, place, every, person) "
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (now, text, section, kind, due_at, place, every, person))
             self._index(f"note:{section}", cur.lastrowid, now, text, commit=False, importance=NOTE_IMPORTANCE.get(section, 3))
             self.db.commit()
             return cur.lastrowid
@@ -948,13 +965,26 @@ class State:
         return dict(row) if row else None
 
     def start_session(self, project_id: int, stage: int, minutes: float, ends_at: float, kind: str = "work",
-                      target: str = "", expect: str = "", about: str = "") -> None:
-        """The one thing the agent is busy with in real time: work on a project, a walk, or a module's session (`about` what)."""
+                      target: str = "", expect: str = "", about: str = "", party: str = "", plan: str = "") -> None:
+        """The one thing the agent is busy with in real time: work on a project, a walk, or a module's session (`about` what; with a
+        `party` who joined it on a `plan`, joint.py), or the mirror of someone else's session it joined (kind "joint")."""
         with self.lock:
             self.db.execute("INSERT OR REPLACE INTO work_session (id, project_id, stage, minutes, started_at, ends_at, "
-                            "kind, target, expect, about) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (project_id, stage, minutes, time.time(), ends_at, kind, target, expect, about))
+                            "kind, target, expect, about, party, plan) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (project_id, stage, minutes, time.time(), ends_at, kind, target, expect, about, party, plan))
             self.db.commit()
+
+    def add_contribution(self, owner: str, module: str, plan: str, who: str, what: str, minutes: float, now: float) -> None:
+        """One line of the ledger of joint plans (the world's): `who` did `what` on `owner`'s plan."""
+        with self.lock:
+            self.db.execute("INSERT INTO plan_contributions (owner, module, plan, who, what, minutes, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (owner, module, plan, who, what, minutes, now))
+            self.db.commit()
+
+    def contributions(self, owner: str, module: str, plan: str) -> list[dict]:
+        with self.lock:
+            return [dict(r) for r in self.db.execute("SELECT * FROM plan_contributions WHERE owner = ? AND module = ? AND plan = ? "
+                                                     "ORDER BY id", (owner, module, plan))]
 
     def end_session(self) -> None:
         with self.lock:
@@ -1801,26 +1831,95 @@ class State:
                                    "ORDER BY bm25(recall_index) LIMIT ?", (match, limit)).fetchall()
         return sorted((dict(r) for r in rows), key=lambda r: float(r["ts"]))
 
+    # --- precedents (docs/DESIGN-precedents.md) ------------------------
+    @staticmethod
+    def _precedent(r) -> dict:
+        return {**dict(r), "people": json.loads(r["people"]), "uses": json.loads(r["uses"])}
+
+    def add_precedent(self, ts: float, people=(), **fields) -> int:
+        """A situation, what was tried and how it went, with its context. Being written is its first use."""
+        vals = {"ts": ts, **fields, "people": json.dumps(list(people)), "uses": json.dumps([ts])}
+        with self.lock:
+            cur = self.db.execute(f"INSERT INTO precedents ({', '.join(vals)}) VALUES ({', '.join('?' for _ in vals)})", tuple(vals.values()))
+            self.db.commit()
+            return cur.lastrowid
+
+    def precedents(self, limit: int = 500) -> list[dict]:
+        """The newest precedents, newest first."""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM precedents ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        return [self._precedent(r) for r in rows]
+
+    def precedent(self, pid: int) -> dict | None:
+        with self.lock:
+            r = self.db.execute("SELECT * FROM precedents WHERE id = ?", (pid,)).fetchone()
+        return self._precedent(r) if r else None
+
+    def use_precedents(self, ids, now: float) -> None:
+        """The agent used these (recalled them, or acted on one shown): each use keeps them easy to bring back."""
+        with self.lock:
+            for pid in ids:
+                r = self.db.execute("SELECT uses FROM precedents WHERE id = ?", (pid,)).fetchone()
+                if r:
+                    self.db.execute("UPDATE precedents SET uses = ? WHERE id = ?", (json.dumps((json.loads(r["uses"]) + [now])[-USES_KEPT:]), pid))
+            self.db.commit()
+
+    def mark_precedents_shown(self, ids, now: float) -> None:
+        with self.lock:
+            for pid in ids:
+                self.db.execute("UPDATE precedents SET shown_at = ? WHERE id = ?", (now, pid))
+            self.db.commit()
+
     # --- usage / budget ----------------------------------------------
-    def add_usage(self, input_tokens: int, output_tokens: int) -> None:
+    def add_usage(self, input_tokens: int, output_tokens: int, tier: str = "small") -> None:
+        """A call's tokens, in the day's total and, for the large tier, in its own count too (docs/DESIGN-model-tiers.md)."""
         day = date.today().isoformat()
         with self.lock:
-            self.db.execute(
-                "INSERT INTO usage (day, input_tokens, output_tokens, calls) VALUES (?, ?, ?, 1) "
-                "ON CONFLICT(day) DO UPDATE SET input_tokens = input_tokens + excluded.input_tokens, "
-                "output_tokens = output_tokens + excluded.output_tokens, calls = calls + 1",
-                (day, input_tokens, output_tokens),
-            )
+            for table in ("usage", "usage_large") if tier == "large" else ("usage",):
+                self.db.execute(
+                    f"INSERT INTO {table} (day, input_tokens, output_tokens, calls) VALUES (?, ?, ?, 1) "
+                    "ON CONFLICT(day) DO UPDATE SET input_tokens = input_tokens + excluded.input_tokens, "
+                    "output_tokens = output_tokens + excluded.output_tokens, calls = calls + 1",
+                    (day, input_tokens, output_tokens),
+                )
             self.db.commit()
         stats_mod.spend(self, input_tokens + output_tokens)            # what it cost tires whoever made the call (DESIGN-stamina.md)
 
     def usage_today(self) -> dict:
+        """The day's tokens and calls; the large tier's part of them (`large`); `spent`, what counts against the token budget (a large
+        token counts its weight); and, where prices are set, what the day has cost."""
+        day, s = date.today().isoformat(), self.s
         with self.lock:
-            r = self.db.execute("SELECT * FROM usage WHERE day = ?", (date.today().isoformat(),)).fetchone()
-        used = dict(r) if r else {"day": date.today().isoformat(), "input_tokens": 0, "output_tokens": 0, "calls": 0}
+            r = self.db.execute("SELECT * FROM usage WHERE day = ?", (day,)).fetchone()
+            lg = self.db.execute("SELECT input_tokens, output_tokens, calls FROM usage_large WHERE day = ?", (day,)).fetchone()
+        used = dict(r) if r else {"day": day, "input_tokens": 0, "output_tokens": 0, "calls": 0}
+        large = dict(lg) if lg else {"input_tokens": 0, "output_tokens": 0, "calls": 0}
         used["total_tokens"] = used["input_tokens"] + used["output_tokens"]
-        used["budget"] = self.s.daily_token_budget
+        large["total_tokens"] = large["input_tokens"] + large["output_tokens"]
+        used["budget"] = s.daily_token_budget
+        used["spent"] = used["total_tokens"] + (s.llm_large_weight - 1) * large["total_tokens"]
+        priced = s.llm_price_in > 0 or s.llm_price_out > 0
+        large_in = s.llm_price_in_large or s.llm_price_in * s.llm_large_weight
+        large_out = s.llm_price_out_large or s.llm_price_out * s.llm_large_weight
+        large["cost_usd"] = (large["input_tokens"] * large_in + large["output_tokens"] * large_out) / 1e6 if priced else None
+        used["cost_usd"] = (((used["input_tokens"] - large["input_tokens"]) * s.llm_price_in
+                             + (used["output_tokens"] - large["output_tokens"]) * s.llm_price_out) / 1e6 + large["cost_usd"]) if priced else None
+        used["budget_usd"] = s.daily_budget_usd if priced and s.daily_budget_usd > 0 else None
+        used["large"] = large
         return used
 
+    def large_room(self) -> bool:
+        """Whether the large tier may still be used today: the day isn't spent, and the large tier has had less than its share of it."""
+        u = self.usage_today()
+        if self.budget_exceeded():
+            return False
+        if u["budget_usd"] is not None:
+            return u["large"]["cost_usd"] < self.s.large_share * u["budget_usd"]
+        return u["large"]["total_tokens"] * self.s.llm_large_weight < self.s.large_share * u["budget"]
+
     def budget_exceeded(self) -> bool:
-        return self.usage_today()["total_tokens"] >= self.s.daily_token_budget
+        u = self.usage_today()
+        if u["budget_usd"] is not None:                              # a budget in money replaces the token budget
+            return u["cost_usd"] >= u["budget_usd"]
+        return u["spent"] >= u["budget"]
+

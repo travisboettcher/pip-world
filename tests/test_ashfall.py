@@ -89,7 +89,7 @@ async def test_a_day_in_ashfall_has_nothing_of_pips_world_in_it(tmp_path, ashfal
     monkeypatch.delenv("TOOLS", raising=False)
     s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "a.db"), persona_path="/nonexistent", pacing="manual", min_tick_interval=0,
                  sleep=True, emotions="on", night_pass="apply", reflect_hour=21, modules="on", module_library="on", module_runner="local",
-                 happenings="on")
+                 happenings="on", precedents="on")
     s.tools = Settings.from_env().tools + ["program"]
     st = State(s)
     narrator = Recorder()
@@ -116,6 +116,15 @@ async def test_a_day_in_ashfall_has_nothing_of_pips_world_in_it(tmp_path, ashfal
                     for t in said if PIPS_WORLD.search(t)})
     assert leaks == []
     assert "Wren" in agent_llm.texts[0] and "health" in agent_llm.texts[0] and "radiation" in agent_llm.texts[0]
+    # Precedents (docs/DESIGN-precedents.md), from two modules shaped differently: an outing (about the place) and an experiment on
+    # a project (about its craft). Back at the ruins later in the day, the morning's outing comes to mind.
+    tried = st.precedents()
+    assert {"module:gathering", "module:crafting"} <= {p["source"] for p in tried}
+    outing = next(p for p in tried if p["source"] == "module:gathering")
+    assert outing["situation"].startswith("scavenging at the ruins") and outing["subject"] == "the ruins" and outing["place"] == "ruins"
+    guess = next(p for p in tried if p["source"] == "module:crafting")
+    assert guess["approach"] == "tyre rubber seals better than cloth" and guess["situation"] == "Door seal: an experiment"
+    assert any("You've been here before:\n- " in t and "scavenging at the ruins" in t for t in agent_llm.texts)
 
 
 # --- what a pack chooses, and the engine adapting to it -----------------------------------------------------------------------------
@@ -489,3 +498,111 @@ def test_the_village_never_brings_a_villager_who_is_an_agent_now():
     out = village.on_time(ctx)
     assert out["character"]["name"] == "Ezra" and out["state"]["brought"] == ["Ezra"]
     assert "agents" in json.loads((ASHFALL / "modules" / "village.json").read_text())["reads"]
+
+
+# --- two go out together (docs/DESIGN-together.md, "Joint plans"): the joint hooks, proved on gathering -----------------------------------
+@pytest.fixture
+def pair(tmp_path, monkeypatch):
+    """Tobin and Sela, who know each other, at the ruins: the world's agents built as the engine builds them, with a fake model."""
+    from app import loop
+    from app.llm.fake import FakeBackend
+    monkeypatch.delenv("TOOLS", raising=False)
+    s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "a.db"), persona_path="/nonexistent", pacing="manual", min_tick_interval=0,
+                 modules="on", module_library="on", module_runner="local", work_speed=10**6, reflect_hour=99, bedtime_hour=3, wake_hour=4)
+    w = loop.build(s, FakeBackend())
+    by = {a.identity.key: a for a in w.agents}
+    yield w, by["tobin"], by["sela"]
+    W.set_active(W.load(Settings()))
+
+
+async def ready(w, *agents):
+    """The world's modules offered and live for these agents, who stand at the ruins."""
+    await w.step()
+    for a in agents:
+        a.state.update_agent(location="ruins")
+        await a.step()
+
+
+async def gather(agent, **args):
+    with agent.acting():
+        return (await agent._run_tool(ToolCall(id="1", name="gather", arguments=args), 0))["content"]
+
+
+async def time_up(agent):
+    agent.state.db.execute("UPDATE work_session SET ends_at = ?", (time.time() - 1,))
+    agent.state.db.commit()
+    await agent.step()
+
+
+@pytest.mark.asyncio
+async def test_two_go_scavenging_together_and_split_what_they_find(pair):
+    from app import conversation as conv, joint
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    t0 = time.time() - 5
+    asked = await gather(tobin, minutes=40, **{"with": "Sela"})
+    assert asked.startswith("you ask Sela to come scavenging at the ruins with you (40 min).") and tobin.state.session() is None
+    with sela.acting():
+        heard = conv.timeline(sela.state, "Tobin", t0, time.time() + 1)
+    assert heard[-1].endswith("Tobin to you: (names you on a plan of theirs: scavenging at the ruins)")
+    went = await gather(sela, **{"with": "tobin"})                           # going along is the yes
+    assert went.startswith("you and Tobin set about scavenging at the ruins for 40 min.")
+    mine, his = sela.state.session(), tobin.state.session()
+    assert (mine["kind"], mine["target"]) == ("joint", "tobin") and (his["kind"], his["target"], his["party"]) == ("module", "gathering", "sela")
+    before = {a: {i["name"]: i["qty"] for i in a.state.items()} for a in (tobin, sela)}
+    await time_up(tobin)                                                      # his instance hears the end, once, and hands her her share
+    await time_up(sela)
+    assert tobin.state.session() is None and sela.state.session() is None
+    got = {a: {n: q - before[a].get(n, 0) for n, q in ((i["name"], i["qty"]) for i in a.state.items()) if q - before[a].get(n, 0)}
+           for a in (tobin, sela)}
+    hauls = {a: [e["data"] for e in a.state.events(60) if e["kind"] == "haul"] for a in (tobin, sela)}
+    assert len(hauls[tobin]) == 1 and len(hauls[sela]) == 1
+    assert got[tobin] == {i["name"]: i["qty"] for i in hauls[tobin][0]["items"]} and got[tobin]
+    assert got[sela] == {i["name"]: i["qty"] for i in hauls[sela][0]["items"]} and got[sela]
+    for name in set(got[tobin]) | set(got[sela]):                             # split evenly: never more than one apart
+        assert abs(got[tobin].get(name, 0) - got[sela].get(name, 0)) <= 1
+    assert hauls[tobin][0]["read"]["line"].startswith("You and Sela spend about 40 minutes scavenging at the ruins and find ")
+    assert hauls[sela][0]["read"]["line"].startswith("You and Tobin spend about 40 minutes scavenging at the ruins and find ")
+    with sela.acting():
+        rows = joint.ledger(sela.state, "tobin", "gathering", 1)
+    assert sorted((r["who"], r["what"], r["minutes"]) for r in rows) == \
+        [("sela", "went scavenging at the ruins", 40), ("tobin", "went scavenging at the ruins", 40)]
+    with tobin.acting():
+        assert [p for p in M.plans(tobin.state) if p["module"] == "gathering"] == []     # the outing is over: nothing left asked
+    said = [asked, went] + [h["read"]["line"] for a in hauls for h in hauls[a]]
+    assert not [t for t in said if PIPS_WORLD.search(t)]
+
+
+@pytest.mark.asyncio
+async def test_an_outing_together_ends_for_both_when_one_stops(pair):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    await gather(tobin, minutes=40, **{"with": "sela"})
+    await gather(sela, **{"with": "Tobin"})
+    with sela.acting():
+        from app import tools as T
+        assert await T.stop_working(sela.ctx) == " (you stopped out scavenging at the ruins early)"
+    await tobin.step()
+    assert tobin.state.session() is None
+    (haul,) = [e["data"] for e in tobin.state.events(60) if e["kind"] == "haul"]
+    assert haul["read"]["line"].endswith("(You cut it short.)")
+
+
+@pytest.mark.asyncio
+async def test_asking_someone_along_needs_them_here_and_going_alone_takes_it_back(pair):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    assert await gather(tobin, **{"with": "Nobody"}) == "error: there's no one called 'Nobody' to go with"
+    assert await gather(tobin, **{"with": "Tobin"}) == "error: there's no one called 'Tobin' to go with"
+    sela.state.update_agent(location="shelter")
+    assert await gather(tobin, **{"with": "Sela"}) == "error: Sela isn't here"
+    sela.state.update_agent(location="ruins")
+    await gather(tobin, **{"with": "Sela"})
+    with tobin.acting():
+        assert [p["with"] for p in M.plans(tobin.state) if p["module"] == "gathering"] == [["sela"]]
+    assert (await gather(tobin, minutes=30)).startswith("you set about scavenging at the ruins for 30 min.")       # alone after all
+    with tobin.acting():
+        assert [p for p in M.plans(tobin.state) if p["module"] == "gathering"] == []
+    assert tobin.state.session()["party"] == ""
+    asked = await gather(sela, **{"with": "Tobin"})                           # nothing to join: she asks him instead
+    assert asked.startswith("you ask Tobin to come scavenging at the ruins with you (30 min).")

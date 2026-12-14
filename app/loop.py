@@ -8,12 +8,16 @@ from dataclasses import replace
 
 from . import invented_places as invented
 from . import abilities
+from . import precedents
+from . import tiers
 from . import creations as cr
 from . import expectations as exp
 from . import guide
 from . import world_pack
 from . import library as lib
 from . import memory as mem
+from . import joint
+from . import word
 from . import metrics
 from . import builder
 from . import calendar
@@ -174,6 +178,7 @@ def build(settings: Settings, backend: LLMBackend, gm_backend: LLMBackend | None
         s = replace(settings, agent_key=key, world_db_path=world_path(settings),
                     db_path=settings.db_path if first else os.path.join(os.path.dirname(settings.db_path), "agents", f"{key}.db"),
                     daily_token_budget=settings.agent_budgets.get(key, settings.daily_token_budget),
+                    daily_budget_usd=settings.agent_budgets_usd.get(key, settings.daily_budget_usd),
                     persona_path=settings.persona_path if first else "", outreach=settings.outreach if first else "off")
         os.makedirs(os.path.dirname(s.db_path) or ".", exist_ok=True)
         world = Agent(s, State(s), backend, get_policy(s), gm_backend=gm_backend, world=world).world
@@ -373,6 +378,8 @@ class Agent:
             self.request_wake()
         if await stakes.step(self.state, self.s):                          # a stat that ran out, or the agent recovering
             self.request_wake()
+        if await joint.step(self.state, self.s, self.runner):               # a session with someone the other has left
+            self.request_wake()
         if await self.finish_work():
             self.request_wake()
         if await happenings.step(self.state, self.s, self.gm):
@@ -395,6 +402,9 @@ class Agent:
                 return bool(await places.arrive(self.state, self.s, self.gm, self.library, self.rng))
             if sess["kind"] == "module":
                 return bool(await modules.end_session(self.state, self.s, self.ctx.runner))
+            if sess["kind"] == "joint":               # a session it joined someone for (joint.py): over, and it is told
+                joint.finished(self.state, sess)
+                return True
             self.state.end_session()                  # a kind nothing finishes any more (work, reading, a gather from before): it just ends
             return False
 
@@ -490,6 +500,7 @@ class Agent:
         if not self.outreach.can_send():  # a postcard is only offered when one could actually go out
             specs = [sp for sp in specs if sp.name != "send_postcard"]
 
+        tier, key, why = tiers.turn(self.state, self.s, self.backend)     # one model for the whole turn (docs/DESIGN-model-tiers.md)
         for step in range(max(1, self.s.max_calls_per_tick)):
             if self.state.budget_exceeded():
                 if not self._budget_logged:
@@ -504,12 +515,15 @@ class Agent:
             self._budget_logged = False
 
             await self.outreach.typing([m["id"] for m in inbox])  # "typing..." wherever the agent is about to answer
-            resp = await metrics.complete(self.backend,
-                system=self._system_prompt(), messages=messages, tools=specs,
+            resp = await metrics.complete(self.backend, purpose="turn", tier=tier, fallback=step == 0,     # later calls replay earlier
+                system=self._system_prompt(), messages=messages, tools=specs,                             # answers: no other model
                 max_tokens=self.s.llm_max_tokens,
             )
-            self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
+            self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens, resp.tier)
             if step == 0:
+                if resp.tier == "large":
+                    tiers.claim(self.state, key)
+                tier = resp.tier                                      # the tier that answered is the turn's
                 self.state.consume_inbox([m["id"] for m in inbox])
                 self._shown_inbox = [m["id"] for m in inbox]
                 if inbox:
@@ -517,7 +531,8 @@ class Agent:
                 self.ticks += 1
             self.state.log("tick", reason=reason, step=step, text=resp.text,
                            tokens=resp.usage.input_tokens + resp.usage.output_tokens,
-                           tools=[c.name for c in resp.tool_calls])
+                           tools=[c.name for c in resp.tool_calls],
+                           **({"tier": "large"} if tier == "large" else {}), **({"why": why} if tier == "large" and step == 0 else {}))
             if inbox and resp.text and not any(c.name == "say" for c in resp.tool_calls):  # a plain-text reply (`say` is the reliable path;
                 # beside a `say`, the words are the agent's own closing thoughts, not a second reply)
                 self.state.log("say", text=resp.text, to=[m["id"] for m in inbox])
@@ -593,7 +608,7 @@ class Agent:
                     ended = "budget"
                     break
                 on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), ch), time.time(), 1)
-                resp = await metrics.complete(self.backend, system=talk.system(self._persona(), ch),
+                resp = await metrics.complete(self.backend, purpose="talk", tier="small", system=talk.system(self._persona(), ch),
                                                    messages=[{"role": "user", "content": talk.prompt(self.state, ch, clock_line(time.time()), time.time(), on_mind)}],
                                                    tools=talk.specs(self.tools), max_tokens=self.s.llm_max_tokens)
                 self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
@@ -709,7 +724,7 @@ class Agent:
                                   and m.get("sender") == listener.identity.name])
         partner = {"name": listener.identity.name, "about": listener.identity.kind, "key": listener.identity.key}
         on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), partner), time.time(), 1)
-        resp = await metrics.complete(self.backend, system=talk.system(self._persona(), partner),
+        resp = await metrics.complete(self.backend, purpose="talk", tier="small", system=talk.system(self._persona(), partner),
                                            messages=[{"role": "user", "content": talk.prompt(self.state, partner, clock_line(time.time()), time.time(), on_mind)}],
                                            tools=talk.specs(self.tools), max_tokens=self.s.llm_max_tokens)
         self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
@@ -930,7 +945,7 @@ class Agent:
                 note += (f"  [{places.label(r['key'])}: you've heard of it; go_to {r['key']} to walk there]"
                          if r["walk_minutes"] is not None else
                          f"  [{places.label(r['key'])}: you've heard of it, but it's too far to walk]")
-            return fmt(m) + note
+            return fmt(m) + word.label(self.state, m, time.time()) + note
         lines: list[str] = []
         diary = self.state.memories("diary", limit=DIARY_SHOWN)
         lines += ["Your diary (latest entries):"] + [fmt(m) for m in diary] if diary else ["Your diary is empty."]
@@ -980,6 +995,7 @@ class Agent:
         lines += mem.perception(self.state)
         lines += reminders.step(self.state, self.s, reminders.cue(self.state, inbox, time.time(), talk.partner(self.state)), time.time(),
                                 self.s.reminders_shown)
+        lines += precedents.step(self.state, self.s, time.time())
         lines += np.perception(self.state, self.s)
         lines += self.outreach.perception()
         lines += self._gallery()
@@ -989,6 +1005,7 @@ class Agent:
         lines += self._free_time(time.time())
         lines += self._belongings()
         lines += modules.status_lines(self.state)
+        lines += joint.lines(self.state)
         lines += self._projects()
         lines += nb.perception(self.state)
         lines += self._journal()

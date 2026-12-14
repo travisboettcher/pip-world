@@ -16,6 +16,7 @@ from prometheus_client import CollectorRegistry, Counter, Histogram, generate_la
 from prometheus_client.core import GaugeMetricFamily
 
 from . import health
+from .llm import router
 from .llm.base import UnparseableResponse
 
 REGISTRY = CollectorRegistry(auto_describe=True)
@@ -31,6 +32,10 @@ LLM_ERRORS = Counter("world_llm_errors", "Model calls that failed or answered un
                      "(unparseable, unusable, timeout, http, connection, other)", ["backend", "model", "kind"], registry=REGISTRY)
 LLM_TOKENS = Counter("world_llm_tokens", "Tokens sent (in) and received (out), by backend and model", ["backend", "model", "direction"],
                      registry=REGISTRY)
+LLM_PURPOSES = Counter("world_llm_calls_by_purpose", "Model calls, by what they were for and the tier that answered (small, large)",
+                       ["purpose", "tier"], registry=REGISTRY)
+LLM_FALLBACKS = Counter("world_llm_fallbacks", "Calls the large tier failed and the small tier answered, by purpose", ["purpose"],
+                        registry=REGISTRY)
 LLM_SECONDS = Histogram("world_llm_call_duration_seconds", "How long a model call took, by backend", ["backend"], registry=REGISTRY,
                         buckets=(0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 180))
 TOOL_CALLS = Counter("world_tool_calls", "Tool calls the agents made, by tool", ["tool"], registry=REGISTRY)
@@ -61,8 +66,7 @@ def error_kind(e: BaseException) -> str:
     return "other"
 
 
-async def complete(backend, **kwargs):
-    """backend.complete(**kwargs), counted: the call, its time, its tokens, tool calls it couldn't read, or the error it raised."""
+async def _counted(backend, **kwargs):
     labels = _labels(backend)
     LLM_CALLS.labels(*labels).inc()
     started = time.monotonic()
@@ -78,6 +82,29 @@ async def complete(backend, **kwargs):
     if resp.unparsed:
         LLM_ERRORS.labels(*labels, "unparseable").inc(resp.unparsed)
     return resp
+
+
+async def complete(backend, purpose: str = "", tier: str | None = None, fallback: bool = True, **kwargs):
+    """backend.complete(**kwargs) on the tier the purpose (or the caller) names, counted: the call, its time, its tokens, tool calls it
+    couldn't read, or the error it raised. The large tier failing is answered by the small one, once, unless the caller can't have that
+    (a turn part-way through, whose earlier answers the other model can't take up). The answer says which tier gave it."""
+    chosen, name = router.pick(backend, purpose, tier)
+    fell = False
+    try:
+        resp = await _counted(chosen, **kwargs)
+    except Exception:
+        if name != "large" or not fallback:
+            raise
+        LLM_FALLBACKS.labels(_purpose(purpose)).inc()
+        name, fell = "small", True
+        resp = await _counted(router.small_of(backend), **kwargs)
+    LLM_PURPOSES.labels(_purpose(purpose), name).inc()
+    resp.tier, resp.fell_back = name, fell
+    return resp
+
+
+def _purpose(purpose: str) -> str:
+    return purpose if purpose in router.PURPOSES else "other"
 
 
 def unusable(backend) -> None:

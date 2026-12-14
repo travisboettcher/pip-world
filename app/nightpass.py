@@ -59,12 +59,14 @@ def _no_room(plans: dict, p: dict) -> bool:
 
 def facts(state, settings, now: float, tool_names=()) -> dict:
     """Everything the pass sees, as text blocks, plus the set of ids it may cite and refer to."""
-    notes, lines = {}, []
+    notes, lines, owed = {}, [], []
     for section in SECTIONS:
         for m in state.memories(section, status="open", limit=40):
             notes[m["id"]] = m
             edited = f", edited {mem.ago(m['edited_at'], now)}" if m["edited_at"] else ""
-            lines.append(f"[n{m['id']}] ({section}, written {mem.ago(m['ts'], now)}{edited}) {clip(m['text'], 170)}")
+            to = f", owed to {m['person']}" if m["person"] else ""
+            (owed if to else lines).append(f"[n{m['id']}] ({section}{to}, written {mem.ago(m['ts'], now)}{edited}) {clip(m['text'], 170)}")
+    lines = owed + lines                                         # word given to someone comes first (docs/DESIGN-together.md)
     plans, plines = {}, []
     everything = _plans(state)
     for status in ("active", "paused"):
@@ -93,7 +95,9 @@ def facts(state, settings, now: float, tool_names=()) -> dict:
     for t in sorted(tool_names):
         if t in used and (now - used[t]) / 86400 >= UNUSED_TOOL_DAYS and t not in ("say", "set_activity"):
             quiet.append(f"you haven't used {t} for {round((now - used[t]) / 86400)} days")
-    return {"notes": notes, "note_lines": lines, "plans": plans, "plan_lines": plines, "quiet": quiet[:8]}
+    from . import joint
+    return {"notes": notes, "note_lines": lines, "plans": plans, "plan_lines": plines, "quiet": quiet[:8],
+            "joint_lines": joint.lines(state, now)[1:]}              # plans of others it is part of: facts, not its to pause
 
 
 def review_focus(state, now: float) -> tuple[list[dict], int]:
@@ -298,6 +302,8 @@ def _task(state, settings, now, reflection: dict, f: dict, leftover: list[dict],
         parts.append("Your open notes:\n" + "\n".join(f["note_lines"]))
     if f["plan_lines"]:
         parts.append("Your plans:\n" + "\n".join(f["plan_lines"]))
+    if f.get("joint_lines"):
+        parts.append("Plans of others you're part of (theirs to run; you can lend a hand):\n" + "\n".join(f["joint_lines"]))
     if leftover:
         parts.append("You meant to focus on these, and nothing in the log shows they moved:\n"
                      + "\n".join(f"[f{x['id']}] {x['text']}" for x in leftover))

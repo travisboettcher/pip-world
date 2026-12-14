@@ -60,7 +60,7 @@ def test_the_narrator_speaks_of_whoever_the_agent_is():
 
     b = Rec()
     gm = GameMaster(b, None, agent=Agent("Wren", "she", "a survivor"))
-    gm.state = type("S", (), {"budget_exceeded": lambda self: False, "add_usage": lambda self, i, o: None, "log": lambda self, *a, **k: None})()
+    gm.state = type("S", (), {"budget_exceeded": lambda self: False, "add_usage": lambda self, i, o, tier="small": None, "log": lambda self, *a, **k: None})()
     asyncio.run(gm.use("- a lamp", "light it", "Wren is idle.", [{"name": "tend", "help": "trim it"}]))
     asyncio.run(gm.write_happening("found", "good", "minor", "joy", "", {"period": "evening", "names": []}, []))
     text = "\n".join(b.tasks)
