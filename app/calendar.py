@@ -22,6 +22,7 @@ WEEK = 7 * 86400
 AHEAD_DAYS = 3                  # how far ahead the agent is shown
 EARLY, LATE = 30 * 60, 60 * 60  # at the place from half an hour before to an hour after: kept; an hour after, it is settled
 RECORD_EVENTS = 500             # how far back the count of meetings with someone looks
+EVERYONE = "everyone"           # who an entry open to all is with (hosting: DESIGN-together.md, "Open to everyone")
 
 
 def parse(text: str, now: float) -> float | None:
@@ -108,8 +109,15 @@ def told(m: dict) -> str:
 def together(state, person: str) -> bool:
     """Is the agent with `person` (another agent, or a character) just now?"""
     here = places.present_at(state)
-    return bool(here) and (any(a.identity.name == person for a in others.here(here))
-                           or any(c["name"] == person for c in places.company_at(state, here)))
+    return bool(here) and (any(person in (a.identity.name, EVERYONE) for a in others.here(here))
+                           or any(person in (c["name"], EVERYONE) for c in places.company_at(state, here)))
+
+
+def came(state) -> str:
+    """Who has come to something open to everyone, where the agent is: their names, or that no one has yet."""
+    here = places.present_at(state)
+    names = [a.identity.name for a in others.here(here)] + [c["name"] for c in places.company_at(state, here)]
+    return f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} here" if names else "no one has come yet"
 
 
 def linked(state, m: dict) -> bool | None:
@@ -129,7 +137,7 @@ def record(state, person: str) -> str:
     """How the agent's meetings with `person` have gone, as counts (called off ones aside); nothing if there were none."""
     n = dict.fromkeys((o for o, _ in SETTLED), 0)
     for e in state.events_of(("calendar",), limit=RECORD_EVENTS):
-        if e["data"].get("with") == person and e["data"].get("outcome") in n:
+        if person != EVERYONE and e["data"].get("with") == person and e["data"].get("outcome") in n:
             n[e["data"]["outcome"]] += 1
     parts = [f"{n[o]} {words}" for o, words in SETTLED if n[o]]
     return f"Meetings with {person}: {', '.join(parts)}." if parts else ""
@@ -178,7 +186,8 @@ def lines(state, settings, library, now: float | None = None, here: str | None =
                        .replace(", the", ", at the").replace(", home", ", at home"))
         if e["kind"] == "calendar" and d.get("outcome") == "stood_up" and not state.meta(f"cal_told:{e['id']}"):
             state.set_meta(**{f"cal_told:{e['id']}": "1"})
-            out.append(f"- {d['with']} didn't come: {d['text']} ({say_when(d['due_at'])}{at_words(d.get('place') or '')})")
+            who = "No one came" if d["with"] == EVERYONE else f"{d['with']} didn't come"
+            out.append(f"- {who}: {d['text']} ({say_when(d['due_at'])}{at_words(d.get('place') or '')})")
     for m in open_items(state):
         due = m["due_at"]
         if due is None or due - now > AHEAD_DAYS * 86400:
@@ -186,15 +195,17 @@ def lines(state, settings, library, now: float | None = None, here: str | None =
         walk, who = walk_minutes(state, settings, library, m["place"]), m["person"]
         go = due - walk * 60
         if m["place"] and here == m["place"] and now >= due - EARLY:
-            came = f", with {who}, who {'is here' if together(state, who) else 'has not come'}" if who else ""
-            out.append(f"- Now, here: {m['text']} (#{m['id']}, {clock(due)}{came})")
+            with_ = (f", open to everyone: {came(state)}" if who == EVERYONE else
+                     f", with {who}, who {'is here' if together(state, who) else 'has not come'}" if who else "")
+            out.append(f"- Now, here: {m['text']} (#{m['id']}, {clock(due)}{with_})")
         elif now >= go:
             out.append(f"- It's time to set off: {m['text']}{_where(m['place'])}, at {clock(due)} (#{m['id']}{', with ' + who if who else ''})")
         else:
             leave = f"; a {round(walk)}-minute walk: set off by {clock(go)}" if walk else ""
             link = {None: "", True: f"; {who} has put it down too", False: f"; {who} hasn't put it down, that you know of"}[
-                linked(state, m) if who else None]
-            out.append(f"- {say_when(due)} ({_until(due, now)}){_where(m['place'])}{' with ' + who if who else ''}: {m['text']} "
+                linked(state, m) if who and who != EVERYONE else None]
+            with_ = ", open to everyone" if who == EVERYONE else " with " + who if who else ""
+            out.append(f"- {say_when(due)} ({_until(due, now)}){_where(m['place'])}{with_}: {m['text']} "
                        f"(#{m['id']}{leave}{link})")
     return ["Your calendar (what's coming; it will remind you):"] + out if out else []
 

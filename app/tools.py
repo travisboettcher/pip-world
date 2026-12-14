@@ -25,6 +25,7 @@ from . import others
 from . import places
 from . import search
 from . import stakes
+from . import talk
 from . import wishes
 from . import emotions as emo
 from . import sleep as sleepmod
@@ -479,7 +480,8 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
             "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm'"},
             "where": {"type": "string", "description": "for the calendar, optional: the place"},
             "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"},
-            "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met)"},
+            "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met), or "
+                     "\"everyone\" for something open to whoever comes (it needs `where`)"},
             "for": {"type": "string", "description": "for a todo, optional: who you've said you'll do it for"}},
            ["section", "text"]))
 async def note_to_self(ctx: ToolContext, args: dict) -> ToolResult:
@@ -534,7 +536,12 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
     if args.get("repeat") not in (None, "", "weekly"):
         return ToolResult("error: repeat is weekly, or leave it out", followup=True)
     weekly, person, other = args.get("repeat") == "weekly", "", None
-    if args.get("with"):
+    everyone = str(args.get("with") or "").strip().lower() == calendar.EVERYONE     # hosting: open to whoever comes
+    if everyone and not place:
+        return ToolResult("error: an entry open to everyone needs `where`: the place people are to come to", followup=True)
+    if everyone:
+        person = calendar.EVERYONE
+    elif args.get("with"):
         person, other = known_person(ctx.state, args["with"])
         if not person:
             return ToolResult(f"error: you haven't met anyone called {str(args['with'])!r} (a calendar entry `with` someone is for "
@@ -543,12 +550,29 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         return ToolResult(f"not written: {problem}")
     mid = ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0, person=person)
     seen = ""
+    if everyone:
+        seen = _posted(ctx, next(m for m in calendar.open_items(ctx.state) if m["id"] == mid))
     if other is not None:                                        # their calendar is their own: they are told only as words, if here
         m = next(m for m in calendar.open_items(ctx.state) if m["id"] == mid)
         seen = (f"; {person} is here and saw you put it down" if calendar.tell(ctx.state, other, m) else
                 f"; {person} isn't here and won't know unless you tell {other.identity.them} (in person, or write_letter)")
-    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}" + (f", with {person}" if person else "")
+    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}"
+                      + (", open to everyone" if everyone else f", with {person}" if person else "")
                       + (", every week" if weekly else "") + seen)
+
+
+def _posted(ctx: "ToolContext", m: dict) -> str:
+    """Something open to everyone, made known where it is put down: written on a thing that stands here to be written on (the
+    first, if there is one), and seen by the other agents who are here. What became of it, for the tool's answer."""
+    board = next((r for r in leaving._here(ctx.state) if leaving.fixed(r) and writing.writable(r)), None)
+    if board:
+        writing.write(ctx.state, board, f"Open to everyone: {calendar.told(m)}", time.time(),
+                      save=lambda attrs: leaving.set_attrs(ctx.state, board["id"], attrs))
+    saw = [a.identity.name for a in others.here(places.present_at(ctx.state)) if calendar.tell(ctx.state, a, m)]
+    if not board and not saw:
+        return "; no one will know unless you tell them, or write it on something that stands where people pass"
+    return ((f"; posted on the {board['name']} here" if board else "")
+            + (f"; {talk.names(saw)} {'is' if len(saw) == 1 else 'are'} here and saw you put it down" if saw else ""))
 
 
 def known_person(state, name, noted: bool = False) -> tuple[str, Any]:

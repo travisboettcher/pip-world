@@ -300,8 +300,8 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
 - [x] **Fixtures** (built 2026-12-14, DESIGN-logbooks.md, "Things that belong to a place"): a thing that stays where it is and is
       used there with `use_item` by whoever comes by; from the world's data (a notice board at the library, a tally board at the
       village) or left to stay by an agent (`leave` with `stays`)
-- [ ] **Hosting.** A calendar entry open to everyone (posted on a fixture) with a place and a time: a fair, a reading, a work party.
-      The meeting of DESIGN-together.md with no named guest, and the first use of a scene of several
+- [x] **Hosting** (built 2026-12-14, DESIGN-together.md, "Open to everyone"): a calendar entry with everyone, at a place and a
+      time, written on a fixture where it is put down; met when anyone comes, and the gathering is a talk of several
 - [ ] **A window.** A `sight` source (provider behind an interface: a camera entity, a folder of photos) gives an agent one real
       picture a day to `look` at, draw and talk about. The world has had real weather since 0.40.0; this is the first real thing seen
 - [ ] **A sign in the owner's world.** The other direction: one allowlisted effect outside (a lamp, a line on a display) that a

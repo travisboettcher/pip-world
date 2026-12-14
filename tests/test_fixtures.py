@@ -15,7 +15,7 @@ from tests.test_agents import two
 BOARD = {"name": "notice board", "description": "a slab of door nailed to a post", "writable": True}
 
 
-def build(tmp_path, fixtures=(BOARD,)):
+def build(tmp_path, fixtures=(BOARD,), tools=("say", "give", "use_item", "leave", "pick_up")):
     os.makedirs(tmp_path / "data", exist_ok=True)
     d = tmp_path / "ashfall"
     if not d.exists():
@@ -25,7 +25,7 @@ def build(tmp_path, fixtures=(BOARD,)):
     (d / "places.json").write_text(json.dumps(places))
     W._data.cache_clear()                                                    # as a restart reads the pack's data again
     s = Settings(world_pack=str(d), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
-                 tools=["say", "give", "use_item", "leave", "pick_up"])
+                 tools=list(tools))
     w = loop.build(s, FakeBackend())
     for a in w.agents:
         a.state.update_agent(location="ruins")

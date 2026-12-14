@@ -728,3 +728,27 @@ async def test_the_village_has_a_tally_board_anyone_there_chalks_on(pair):
     with sela.acting():
         assert "- Tobin, just now: Tobin: rope wanted, tins to trade." in (await T.REGISTRY["use_item"][1](sela.ctx, {"item": "tally board", "purpose": "read"})).text
         assert (await T.REGISTRY["pick_up"][1](sela.ctx, {"item": "tally board"})).text.startswith("error: the tally board belongs here")
+
+
+# --- hosting: Marta calls a swap at the village, open to everyone, and it goes up on the tally board -------------------------------------
+@pytest.mark.asyncio
+async def test_marta_calls_a_swap_at_the_village_and_tobin_reads_of_it_on_the_tally_board(pair):
+    from app import calendar as cal, others, tools as T
+    w, tobin, sela = pair
+    marta = next(a for a in w.agents if a.identity.key == "marta")
+    marta.state.update_agent(location="village")
+    with marta.acting():
+        put = (await T.REGISTRY["note_to_self"][1](marta.ctx, {"section": "calendar", "text": "A swap at the well: bring what you can spare",
+                                                              "when": "tomorrow 10:00", "where": "village", "with": "everyone"})).text
+    assert put.endswith(", open to everyone; posted on the tally board here")
+    tobin.state.update_agent(location="village")
+    with tobin.acting():
+        others.seen(tobin.state)
+        read = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "tally board", "purpose": "read"})).text
+        assert "- Marta, just now: Open to everyone: " in read and "A swap at the well: bring what you can spare" in read
+        mine = (await T.REGISTRY["note_to_self"][1](tobin.ctx, {"section": "calendar", "text": "Marta's swap at the well", "when": "tomorrow 10:00",
+                                                               "where": "village", "with": "Marta"})).text
+        assert mine.startswith("in your calendar") and ", with Marta" in mine
+    (m,) = marta.state.memories("calendar", status="open")
+    with marta.acting():
+        assert "open to everyone: Tobin is here" in "\n".join(cal.lines(marta.state, marta.s, marta.library, m["due_at"]))
