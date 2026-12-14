@@ -1160,10 +1160,11 @@ def published(state, key: str, default=None):
     return default
 
 
-def plans(state) -> list[dict]:
+def plans(state, module: str | None = None) -> list[dict]:
     """What live modules publish as the agent's `plans` (the crafting module's projects; a world's repairs or expeditions), for the night
     pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit}]. `can` is which of pause and resume the
-    module answers (asked with {"plan": id}); `limit` the most it lets go at once (its `plan_limit`), or None. Malformed ones are left out."""
+    module answers (asked with {"plan": id}); `limit` the most it lets go at once (its `plan_limit`), or None. Malformed ones are left out.
+    With `module`, only that module's (looked up by name: what joint.py asks of every other agent on every module call)."""
     from . import joint
     out, met = [], []
 
@@ -1171,7 +1172,7 @@ def plans(state) -> list[dict]:
         if not met:
             met.append(joint.met_keys(state))
         return met[0]
-    for m in state.modules("live"):
+    for m in state.modules("live") if module is None else state.live_modules_named(module):   # one module's: a narrow read
         facts = m.get("facts") or {}
         raw = facts.get("plans")
         if not isinstance(raw, list):

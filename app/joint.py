@@ -49,7 +49,7 @@ def name_of(key: str) -> str:
 def plan_of(owner_state, module: str, plan_id) -> dict | None:
     """A plan the owner of `owner_state` publishes from `module`, by its id."""
     from . import modules
-    return next((p for p in modules.plans(owner_state) if p["module"] == module and p["id"] == plan_id), None)
+    return next((p for p in modules.plans(owner_state, module) if p["id"] == plan_id), None)
 
 
 def party(owner_state, plan: dict, key: str) -> bool:
@@ -76,8 +76,8 @@ def read(state, module: str) -> list[dict]:
     from . import modules
     me, out = world_pack.active().agent.key, []
     for a in others.others():
-        for p in modules.plans(a.state):
-            if p["module"] != module or not party(a.state, p, me):
+        for p in modules.plans(a.state, module):
+            if not party(a.state, p, me):
                 continue
             out.append({"owner": a.identity.key, "owner_name": a.identity.name, "plan": p["id"], "name": p["name"], "status": p["status"],
                         "progress": p["progress"], "about": p["about"], "brief": p["brief"], "together": together(state, a),
