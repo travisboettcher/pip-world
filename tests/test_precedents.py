@@ -586,3 +586,25 @@ def test_subjects_that_make_no_group_dont_hide_one_that_does(tmp_path):
     rushed(st, 11, 0.2, 71, subject="wells", outcome="good"), rushed(st, 12, 15, 72, subject="vanes"), rushed(st, 13, 14, 73, subject="vanes")
     rushed(st, 14, 13, 74, subject="vanes")
     assert [g["subject"] for g in P.groups(st, NOW - DAY)] == ["clockmaking"]
+
+
+def test_a_score_is_capped_for_shared_words_and_kept_to_three_places(tmp_path):
+    st = state(tmp_path)
+    st.update_agent(location="the ruins")
+    kept(st, situation="mending the cracked brass pump handle again", subject="")
+    kept(st, situation="searching the cellar", subject="", age_days=9)
+    many = {"module": "x", "situation": "mending the cracked brass pump handle again", "subject": "", "hard": False}
+    assert P.choose(st, st.s, many, NOW)[0]["score"] == 1.5                  # all its words shared: one for that, and the place
+    two = {"module": "x", "situation": "searching another cellar", "subject": "", "hard": False}
+    assert P.choose(st, st.s, two, NOW)[0]["score"] == 1.167
+
+
+def test_what_is_shown_is_logged_again_when_it_changes(tmp_path):
+    st = state(tmp_path)
+    a = kept(st)
+    b = kept(st, situation="fitting the escapement wheel", approach="filed before fitting", subject="clocks", age_days=9)
+    facing(st, {"situation": "bending the cane for the weathervane frame", "subject": "kites"})
+    P.step(st, st.s, NOW)
+    facing(st, {"situation": "fitting the escapement wheel again", "subject": "clocks"})
+    P.step(st, st.s, NOW + 60)
+    assert [[x["id"] for x in e["data"]["shown"]] for e in reversed(st.events_of(["precedents_shown"], 5))] == [[a], [b]]

@@ -447,3 +447,18 @@ async def test_a_turn_stays_small_all_through_even_if_a_reason_turns_up_within_i
     st.s.large_turns_per_day = 0
     await agent.tick("manual")
     assert len(small.calls) == 2 and large.calls == []
+
+
+# --- edges the mutants found ----------------------------------------------------------------------------------------------------------
+def test_a_waking_that_doesnt_say_how_long_is_no_nights_sleep(tmp_path):
+    st = state(tmp_path)
+    st.log("woke", early=False)
+    assert tiers.reason(st) is None
+
+
+def test_only_the_last_five_happenings_are_looked_at(tmp_path):
+    st = state(tmp_path)
+    st.log("happening", id=1, severity="major", title="a storm", text="t")
+    for i in range(5):
+        st.log("happening", id=2 + i, severity="minor", title="a leaf", text="t")
+    assert tiers.reason(st) is None
