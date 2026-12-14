@@ -146,3 +146,20 @@ def test_the_leave_tool_says_a_thing_can_be_left_to_stay_and_use_item_that_it_wo
     assert leave.parameters["properties"]["stays"] == {"type": "boolean", "description": "optional: true to leave it as part of this place: "
                                                        "anyone here can use it where it stands (use_item), and only you can take it back"}
     assert "Something that stands where you are (listed under \"Here to use\") is used the same way, there." in use.description
+
+
+@pytest.mark.asyncio
+async def test_a_fixtures_name_and_description_at_their_edges(tmp_path):
+    world = build(tmp_path, [{"name": "n" * 60}, {"name": "post"}, {"name": "Post", "description": "a second one"}, {"name": "m" * 61}])
+    try:
+        wren, _ = world.agents
+        assert seen(wren) == ["Here to use, where it stands (use_item):", "- " + "n" * 60, "- post"]     # sixty fits; named once; no words, none shown
+        rows = wren.state.db.execute("SELECT name, kind, qty, description, left_by FROM left_things ORDER BY id").fetchall()
+        assert [tuple(r) for r in rows] == [("n" * 60, "fixture", 1, "", ""), ("post", "fixture", 1, "", "")]
+        with wren.acting():
+            assert leaving.fixture(wren.state, "") is None and leaving.fixture(wren.state, "the post")["name"] == "post"
+        wren.state.add_item("rope", 3, "material", "frayed")
+        assert await act(wren, "leave", item="rope", quantity=2, stays=True) == \
+            "you leave 2 x rope at the ruins, to stay: anyone here can use them where they stand, and only you can take them back"
+    finally:
+        W.set_active(W.load(Settings()))

@@ -92,8 +92,8 @@ def leave(state, item: dict, qty: int, for_, now: float | None = None, stays: bo
     state.log("left", item=item["name"], qty=qty, place=where, for_name=for_.name if for_ else "")
     it = "it" if qty == 1 else "them"
     if stays:
-        return (f"you leave {qty} x {item['name']} at {places.label(where)}, to stay: anyone here can use {it} where {it} "
-                f"stand{'s' if qty == 1 else ''}, and only you can take {it} back")
+        return (f"you leave {qty} x {item['name']} at {places.label(where)}, to stay: anyone here can use {it} where "
+                f"{'it stands' if qty == 1 else 'they stand'}, and only you can take {it} back")
     if not for_:
         return f"you leave {qty} x {item['name']} at {places.label(where)}; anyone here can pick {it} up"
     if for_.key == me.key:

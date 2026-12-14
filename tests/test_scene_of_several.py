@@ -304,3 +304,21 @@ async def test_the_world_turn_after_a_talk_of_several_says_who_it_was_with_and_w
     seen = ivo.backend.calls[-1]["messages"][0]["content"]
     assert "- you talked with Wren and Hester (2 lines; Hester said goodbye)" in seen
     assert "- you talked with Wren (2 of your lines; Wren said goodbye)" in seen              # between two, as it was
+
+
+@pytest.mark.asyncio
+async def test_one_who_cant_join_a_full_talk_is_heard_only_by_the_one_spoken_to(world, monkeypatch):
+    wren, ivo, hester = world.agents
+    monkeypatch.setattr(talk, "SCENE_MOST", 2)
+    seen = {}
+
+    def hester_speaks():
+        seen["answer"] = opens(hester, ivo, "Ivo, a word when you're done.")
+        seen["asked"] = next(iter(world.among.values())).asked
+    world.between = [hester_speaks]
+    wren.backend.script = [says("Morning."), says("Bye.", goodbye=True)]
+    opens(ivo, wren, "Morning.")
+    await turn(wren)
+    assert seen == {"answer": "said it to Ivo; he heard you", "asked": None}
+    assert ("Hester", "Ivo, a word when you're done.") not in lines(wren, "inbox")           # not in it: not overheard
+    assert [m["sender"] for m in ivo.state.pending_inbox()] == ["Hester"]                    # his to answer, after
