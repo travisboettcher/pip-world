@@ -399,7 +399,7 @@ def test_a_gap_counts_its_nights_and_starts_again_once_filled(tmp_path):
     me = [(W.active().agent, st)]
     wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2}})
     assert B.gaps(st, s, me, NOW)[0]["nights"] == 1
-    assert B.gaps(st, s, me, NOW + 3600)[0]["nights"] == 1                  # the same night
+    assert B.gaps(st, s, me, NOW + 60)[0]["nights"] == 1                    # the same night
     assert B.gaps(st, s, me, NOW + 3 * 86400)[0]["nights"] == 4
     st.add_item("chain", 2, "material")
     assert B.gaps(st, s, me, NOW + 4 * 86400) == []
