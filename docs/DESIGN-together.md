@@ -1,6 +1,8 @@
 # Design: doing things together (meetings, joint plans, word given)
 
-Status (2026-12-13): **designed, not built.** Nothing here is decided; the owner's decisions are listed at the end.
+Status (2026-12-13): **releases 1 to 4 built** (meetings, owed to-dos, the joint hooks proved on gathering in Ashfall, crafting on
+them); release 5 (watching a fortnight) is the worlds' to do. The owner's decisions at the end were taken as proposed, so that the
+thing could be built; each is easy to change and is marked there. "As built", at the end, says where the code differs from the design.
 
 ## Why
 Agents meet, talk, give and write (DESIGN-multi-agent.md), but nothing they do can be done *by two of them*. DESIGN-multi-agent.md says
@@ -150,3 +152,66 @@ Whether "with" shows up in the diaries.
 4. **Does a stood-up meeting move feelings?** Proposed: a small fixed appraisal (trust down a little, sadness up a little), like
    other events; the reading of it stays the agent's.
 5. **Is "meeting is left to chance" still the rule for first meetings?** This design leaves it alone: `with` needs someone already met.
+
+## As built (2026-12-13)
+The code: `app/calendar.py` (meetings), `app/word.py` (owed to-dos), `app/joint.py` (parties, the `joint` read, requests between
+instances, sessions with someone, the ledger) and the hooks in `app/modules.py`; `module_library/gathering.py` and `crafting.py`.
+Tests: `tests/test_together.py`, `tests/test_joint.py`, `tests/test_crafting_together.py`, and the pair outing in `tests/test_ashfall.py`.
+
+**The decisions, taken as proposed.** (1) The other is told only as words in the talk when present ("(puts down in their calendar,
+with you: ...)", "(names you on a plan of theirs: ...)"); otherwise the writer is told they don't know. The one exception the design
+asked for: a meeting called off reaches someone who is away by the world's post, as a short note in the caller's name. (2) No step for
+saying yes to being named. (3) Apart or together is the module's choice. (4) Being stood up moves feelings by a small fixed amount
+(`emotions.STOOD_UP`: trust -4, sadness +4). (5) `with` needs someone already met.
+
+**Meetings.**
+- `note_to_self(section: calendar, ..., with)`: an agent the writer has met, or a character. One column, `memories.person`, holds who a
+  note is with or for.
+- Linking is read, not stored: an entry reads as linked while the other has an open entry naming this agent on the same day.
+- "Met" means the two were at the same place at one of the monitor's looks inside the window (half an hour before to an hour after),
+  at the entry's place if it has one, anywhere if it has none. Both there at different times is `stood_up` for each.
+- The first look that finds them together wakes both. That is how "a meeting starts a scene when they arrive" was built: no scene is
+  started by the engine; both are awake, see each other, and talk as they would.
+- The count is shown in the talk ("Meetings with Ivo: 2 kept, 1 they didn't come to, 1 you missed."), computed from the agent's own
+  `calendar` events; it is not written into the people notes, which stay the agent's own words.
+- A meeting with a character settles on the agent's side only. The read for a module that an agent expects one of its characters is
+  not built.
+
+**Owed to-dos.**
+- `note_to_self(section: todo, text, for)`: an agent met, a character, or anyone the agent has notes on.
+- Evidence on crossing off, since the to-do was written: something handed over (`give`), a meeting met, a letter sent. Talk alone is
+  said ("you've talked with Ivo since") and isn't evidence. A contribution to their plan is not yet read as evidence.
+- `word_given` and `word_kept` are in the day's counts; the night pass lists owed to-dos first, marked "owed to".
+
+**Joint plans.**
+- Plan ids are whole numbers, as plans' ids already were.
+- **A session with someone is joined, not imposed.** The design had the owner's instance start it; as built, the one who *joins*
+  proposes it (`session: {..., with: <owner's key>, plan}`) and the engine starts it only if the joiner is a party to that plan of the
+  owner's, the two are together, and the owner is free and awake. So an owner asks by publishing a plan that names someone, and their
+  joining is the yes: no agent is made busy by another without having said so. Its end is heard once, in the owner's instance, with
+  `session.parties` and `session.plan`.
+- It ends for both within one beat of either stopping: each agent's step looks at the other's side (`joint.step`), not a hook in every
+  place a session can end.
+- A `request` with `to` goes either way between the owner and a party, to the same module only, 24 a pair a day. A world's module has
+  24 requests a day of any kind, which it reaches first.
+- The ledger is written only by the owner's instance, with a `contribution` proposal (`{plan, who, what, minutes?}`, `who` the owner
+  or a party). The engine does not infer contributions from requests or sessions.
+- A party is shown "Plans of others you're part of" by the engine (turn and night pass): whose, the brief, whether the owner is here,
+  the last three ledger lines. The night pass can't set a focus on someone else's plan by reference; it sees them as facts.
+- `made_with` is `{plan, who}` on a `creation`; the engine keeps those with a ledger line on that plan. Both sides log
+  `made_together` (a first, the first time).
+
+**Gathering (Ashfall's pair outing).** `gather` with someone asks them along (a plan naming them, as long as the trip); their own
+`gather` with the asker is the yes. The asker's instance draws the haul for two pairs of hands (twice the time, the same cap on
+draws), splits it (an odd one to each in turn), keeps half and hands the other's instance its share. Told in plain words on both
+sides, with no narrator call at all (the design allowed one). Not at a shop's stock, which goes on account to one. `raids` is not
+sized for company.
+
+**Crafting.** `start_project` and `revise_plan` take `with`. A party's `work_on`, naming the project ("Wren's Tide gauge"), is a
+session of their own at their own home (the tool is home's): the time counts in full if the owner is with them, at half the pace
+apart, and never finishes the owner's step (the last of it, and the materials, are the owner's). Not built: the session of two judged
+on the better of their abilities, practice for the less practised (the helper practises the world's default abilities), and steps
+marked as shareable (any current step can be helped).
+
+**Not built.** Release 5's watching; the measures as a page (they are in the event log: `calendar`, `word`, `lent_a_hand`,
+`made_together`, and the `plan_contributions` table); the intent stack; scenes of several.

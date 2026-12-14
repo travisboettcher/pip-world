@@ -411,3 +411,90 @@ def test_the_night_pass_names_owed_todos_first(world):
         lines = nightpass.facts(wren.state, wren.s, time.time())["note_lines"]
     assert " (todo, owed to Ivo, written " in lines[0] and lines[0].endswith("Mend the latch at the lockup")
     assert " (todo, written " in lines[1] and lines[1].endswith("Sort the shelf of tins")
+
+
+# --- edges --------------------------------------------------------------------------------------------------------------------------
+
+def test_a_meeting_due_now_says_whether_they_have_come(world):
+    wren, ivo = world.agents
+    put_down(wren, "Trade wire for the lamp", where="ruins", **{"with": "Ivo"})
+    (m,) = wren.state.memories("calendar")
+    due = tomorrow_at(9)
+    assert shown(wren, due - cal.EARLY)[1] == f"- Now, here: Trade wire for the lamp (#{m['id']}, 9:00 am, with Ivo, who is here)"
+    ivo.state.update_agent(location="lockup")
+    assert shown(wren, due)[1] == f"- Now, here: Trade wire for the lamp (#{m['id']}, 9:00 am, with Ivo, who has not come)"
+    wren.state.update_agent(location="shelter")
+    with wren.acting():
+        walk = cal.walk_minutes(wren.state, wren.s, wren.library, "ruins")
+    assert shown(wren, due - walk * 60)[1] == f"- It's time to set off: Trade wire for the lamp at the ruins, at 9:00 am (#{m['id']}, with Ivo)"
+    put_down(wren, "Sweep the shelter", when="tomorrow 9:00", where="shelter")
+    (_, plain) = wren.state.memories("calendar")
+    assert f"- Now, here: Sweep the shelter (#{plain['id']}, 9:00 am)" in shown(wren, due)       # no one named: as it was
+
+
+def test_a_meeting_at_home_is_told_as_at_home(world):
+    wren, ivo = world.agents
+    wren.state.update_agent(location="shelter"), ivo.state.update_agent(location="shelter")
+    out = put_down(wren, "Mend the stove together", where="shelter", **{"with": "Ivo"})
+    assert ", at home, with Ivo; Ivo is here" in out.text
+    (m,) = wren.state.memories("calendar")
+    with wren.acting():
+        assert cal.told(m) == f"{cal.say_when(tomorrow_at(9))}, at home: Mend the stove together"
+        assert cal.at_words("") == "" and cal.at_words("ruins") == ", at the ruins"
+    step(wren, tomorrow_at(9) + cal.LATE + 1)                                 # never looked in on while it was due: missed, though at home
+    assert outcomes(wren) == [("Mend the stove together", "missed", "Ivo")]
+
+
+def test_met_only_inside_its_window(world):
+    wren, ivo = world.agents
+    put_down(wren, "Trade wire for the lamp", where="ruins", **{"with": "Ivo"})
+    due = tomorrow_at(9)
+    step(wren, due - cal.EARLY - 1)                                           # together, but a second too early
+    ivo.state.update_agent(location="lockup")
+    step(wren, due - cal.EARLY)                                               # in the window: she is there, he has gone
+    step(wren, due + cal.LATE + 1)
+    assert outcomes(wren) == [("Trade wire for the lamp", "stood_up", "Ivo")]
+    put_down(wren, "Trade again", when="tomorrow 15:00", where="ruins", **{"with": "Ivo"})
+    ivo.state.update_agent(location="ruins")
+    wren._wake.clear(), ivo._wake.clear()
+    assert step(wren, tomorrow_at(15) + cal.LATE) is True                     # the last second of it counts
+    assert ivo._wake.is_set()
+    ivo._wake.clear()
+    assert step(wren, tomorrow_at(15) + cal.LATE) is False and not ivo._wake.is_set()     # woken to it once
+    step(wren, tomorrow_at(15) + cal.LATE + 1)
+    assert outcomes(wren)[-1] == ("Trade again", "met", "Ivo")
+
+
+def test_calling_off_a_meeting_with_a_character_tells_no_one(world):
+    wren, ivo = world.agents
+    wren.state.add_character("Hester", "neighbor", None, "a tinker", 0, 0, about="a tinker", place="ruins")
+    put_down(wren, "Ask about the kettle", where="ruins", **{"with": "Hester"})
+    (m,) = wren.state.memories("calendar")
+    assert run(wren, "resolve_note", id=m["id"]).text == f"crossed off #{m['id']}: called off"
+    assert outcomes(wren) == [("Ask about the kettle", "called_off", "Hester")]
+    assert wren.state.memories("calendar", status=None)[0]["outcome"] == "called off"
+    assert wren.state.db.execute("SELECT COUNT(*) FROM agent_post").fetchone()[0] == 0 and wren.state.events_of(("put_down",)) == []
+
+
+def test_a_meeting_already_met_is_crossed_off_as_any_note(world):
+    wren, ivo = world.agents
+    put_down(wren, "Trade wire for the lamp", where="ruins", **{"with": "Ivo"})
+    (m,) = wren.state.memories("calendar")
+    step(wren, tomorrow_at(9))                                                # they are together as it comes due
+    assert run(wren, "resolve_note", id=m["id"], outcome="done").text == f"crossed off #{m['id']}"
+    assert outcomes(wren) == [] and wren.state.memories("calendar", status=None)[0]["outcome"] == "done"
+
+
+def test_an_owed_todos_label_and_what_passed(world):
+    from app import word
+    wren, ivo = world.agents
+    with wren.acting():
+        assert word.label(wren.state, {"person": "", "ts": 0}, time.time()) == ""
+        assert word.passed(wren.state, "Ivo", 0) == ([], False)
+        wren.state.log("gift", sender="Ivo", item="lamp", qty=1, item_kind="tool", coins=0, text="1 x lamp", source="agent")
+        assert word.passed(wren.state, "Ivo", 0) == ([], True)               # what he handed her is seeing him, not her word kept
+        wren.state.log("gave", to_name="Ivo", item="wire", qty=2, coins=0, text="2 x wire")
+        wren.state.log("gave", to_name="Ivo", item="wire", qty=2, coins=0, text="2 x wire")
+        wren.state.log("gave", to_name="Hester", item="wire", qty=1, coins=0, text="1 x wire")
+        assert word.passed(wren.state, "Ivo", 0) == (["you gave Ivo 2 x wire"], True)              # each once
+        assert word.passed(wren.state, "Ivo", time.time() + 5) == ([], False)

@@ -20,14 +20,14 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 | M5 | World packs: a world-neutral engine ([design](DESIGN-world-packs.md), [guide](GUIDE-world-pack.md)) | Deployed (0.46.0); engine audit done (0.53.0) |
 | M6 | Multiple agents in one world ([design](DESIGN-multi-agent.md)) | Deployed on both worlds (Pip's neighbours are agents since 0.67.0) |
 | M7 | The engine's dashboard ([design](DESIGN-dashboard.md)) | Built (0.58.0) |
-| M8 | Doing things together, model tiers, precedents ([together](DESIGN-together.md), [tiers](DESIGN-model-tiers.md), [precedents](DESIGN-precedents.md)) | Designed (2026-12-13), not built |
+| M8 | Doing things together, model tiers, precedents ([together](DESIGN-together.md), [tiers](DESIGN-model-tiers.md), [precedents](DESIGN-precedents.md)) | Built on a branch (2026-12-13): tiers releases 1-3 and 5, precedents 1, 2 and 4, together 1-4; not yet deployed or watched |
 
 ## Next
-- [ ] **Doing things together** (designed 2026-12-13, [DESIGN-together.md](DESIGN-together.md)): a calendar entry with someone, settled
+- [x] **Doing things together** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-together.md](DESIGN-together.md)): a calendar entry with someone, settled
       for both; plans with parties, joint sessions and a ledger of who did what; to-dos owed to someone and word kept as a count
-- [ ] **Model tiers** (designed 2026-12-13, [DESIGN-model-tiers.md](DESIGN-model-tiers.md)): a large tier for the reflection, the night
+- [x] **Model tiers** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-model-tiers.md](DESIGN-model-tiers.md)): a large tier for the reflection, the night
       pass, the builder, plan reviews and designs; usage by tier and a money budget; a fortnight of alternate nights to measure it
-- [ ] **Precedents** (designed 2026-12-13, [DESIGN-precedents.md](DESIGN-precedents.md)): situation, approach and outcome from modules'
+- [x] **Precedents** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-precedents.md](DESIGN-precedents.md)): situation, approach and outcome from modules'
       events, brought back when a module says what the agent is facing; groups offered to the reflection
 - [x] **A shared dashboard in the engine** (owner, 2026-11-17; built 0.58.0, [DESIGN-dashboard.md](DESIGN-dashboard.md)): Pip's page
       as the engine's panels, a pack's `dashboard.json` choosing tabs and adding its own; Everyone (each agent side by side, what passes
