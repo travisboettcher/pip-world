@@ -509,3 +509,80 @@ async def test_with_precedents_off_the_reflection_says_nothing_of_them(tmp_path)
     gm.queue(report(summary="A day.", self="Me."))
     await mem.reflect(st, s, agent.gm, "persona")
     assert "Things you tried more than once" not in gm.calls[0]["messages"][0]["content"]
+
+
+# --- edges the mutants found ------------------------------------------------------------------------------------------------------------
+def test_a_precedent_kept_on_the_road_has_no_place_and_one_kept_at_something_has_its_plan(tmp_path):
+    st = state(tmp_path)
+    st.start_session(0, 0, 30, NOW + 1800, kind="walk", target="the woods")
+    P.record(st, "module:x", {"situation": "s", "approach": "a", "outcome": "good"}, None, NOW)
+    p = st.precedents()[0]
+    assert (p["place"], p["plan"], p["subject"], p["lesson"], p["people"]) == ("", "", "", "", [])
+    st.start_session(0, 0, 30, NOW + 1800, kind="module", target="crafting", about="the kite")
+    P.record(st, "module:x", cane(), None, NOW)
+    assert st.precedents()[0]["plan"] == "the kite"
+
+
+def test_how_long_ago_is_told_by_the_time_given(tmp_path):
+    st = state(tmp_path)
+    pid = kept(st, lesson="wet cane bends")
+    later = NOW + DAY
+    told = '- 13 days ago (kites), bending the cane for the kite frame: you tried "soaked the cane overnight first", and it went well. ' \
+           'You learned: wet cane bends'
+    assert P.line(st.precedent(pid), later) == told
+    facing(st, {"situation": "bending the cane for the weathervane frame", "subject": "kites"})
+    assert P.step(st, st.s, later) == ["You've been here before:", told]
+    assert P.recall(st, "kites", later) == ["What you tried before:", told]
+
+
+def test_the_turn_counts_what_was_taken_up_at_its_own_time(tmp_path):
+    st = state(tmp_path)
+    pid = kept(st)
+    facing(st, {"situation": "bending the cane frame"})
+    P.step(st, st.s, NOW)
+    st.log("tool", tool="work_on", args={"approach": "I soaked the cane overnight"}, result="ok")
+    P.step(st, st.s, NOW + 500)
+    assert st.precedent(pid)["uses"] == [NOW - 12 * DAY, NOW + 500]
+
+
+def test_what_was_done_before_it_was_shown_is_not_taking_it_up(tmp_path):
+    st = state(tmp_path)
+    kept(st)
+    st.log("tool", tool="work_on", args={"approach": "I soaked the cane overnight"}, result="ok")
+    facing(st, {"situation": "bending the cane frame"})
+    P.step(st, st.s, NOW)
+    st.log("tool", tool="rest", args={}, result="ok")
+    assert P.taken_up(st, NOW + 60) == []
+
+
+def test_shown_none_shows_none(tmp_path):
+    st = state(tmp_path, precedents_shown=0)
+    kept(st)
+    facing(st, {"situation": "bending the cane for the weathervane frame", "subject": "kites"})
+    assert P.choose(st, st.s, P.faced(st)[0], NOW) == []
+    assert P.step(st, st.s, NOW) == [] and st.events_of(["precedents_shown"], 5) == []
+
+
+def test_a_group_gathers_on_its_commonest_word_and_is_worded_as_the_latest_try(tmp_path):
+    st = state(tmp_path)
+    for n, (age, approach) in enumerate([(9, "zinc alpha one"), (8, "zinc alpha two"), (7, "zinc alpha three"), (6, "zinc beta"), (0.5, "beta zinc")]):
+        rushed(st, n, age, 40 + n, approach=approach)
+    assert P.groups(st, NOW - DAY) == [{"subject": "clockmaking", "outcome": "bad", "like": "zinc", "events": [40, 41, 42, 43, 44], "n": 5}]
+
+
+def test_a_group_is_worded_in_the_order_of_its_latest_try(tmp_path):
+    st = state(tmp_path)
+    rushed(st, 1, 9, 51, approach="filed slowly once"), rushed(st, 2, 5, 52, approach="filed slowly twice")
+    rushed(st, 3, 0.5, 53, approach="slowly filed again")
+    assert P.groups(st, NOW - DAY)[0]["like"] == "slowly filed"
+
+
+def test_subjects_that_make_no_group_dont_hide_one_that_does(tmp_path):
+    st = state(tmp_path)
+    rushed(st, 1, 20, 61, subject="kites"), rushed(st, 2, 19, 62, subject="kites")                            # too few, older
+    rushed(st, 3, 18, 63, subject="pumps"), rushed(st, 4, 17, 64, subject="pumps"), rushed(st, 5, 16, 65, subject="pumps")   # nothing new, older
+    rushed(st, 6, 9, 66), rushed(st, 7, 5, 67), rushed(st, 8, 0.5, 68)
+    rushed(st, 9, 0.4, 69, subject="lamps"), rushed(st, 10, 0.3, 70, subject="lamps")                         # too few, newer
+    rushed(st, 11, 0.2, 71, subject="wells", outcome="good"), rushed(st, 12, 15, 72, subject="vanes"), rushed(st, 13, 14, 73, subject="vanes")
+    rushed(st, 14, 13, 74, subject="vanes")
+    assert [g["subject"] for g in P.groups(st, NOW - DAY)] == ["clockmaking"]

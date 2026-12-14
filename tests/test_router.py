@@ -245,3 +245,25 @@ def test_the_large_tiers_key_is_a_secret():
     from app.config import SECRET_SETTINGS
     assert "llm_large_api_key" in SECRET_SETTINGS
     assert "k2" not in repr(Settings(llm_large_api_key="k2"))
+
+
+# --- edges the mutants found ------------------------------------------------------------------------------------------------------
+class Heard:
+    model = "little"
+
+    def __init__(self):
+        self.got = None
+
+    async def complete(self, system, messages, tools, max_tokens):
+        self.got = (system, messages, tools, max_tokens)
+        return LLMResponse(text="ok", tool_calls=[], usage=Usage())
+
+
+@pytest.mark.asyncio
+async def test_a_plain_call_on_the_router_reaches_the_small_tier_whole():
+    from app.llm.router import small_of
+    small = Heard()
+    r = Router(small, FakeBackend())
+    await r.complete("sys", [{"role": "user", "content": "hi"}], [{"name": "t"}], 7)
+    assert small.got == ("sys", [{"role": "user", "content": "hi"}], [{"name": "t"}], 7)
+    assert small_of(r) is small and small_of(small) is small
