@@ -56,8 +56,9 @@ class Day:
 DAY = [act("note_to_self", section="diary", text="The door seal is going again."), act("go_to", place="ruins"), act("gather", minutes=30),
        act("eat", item="tinned beans"), act("where_to", what="wire"), act("go_to", place="village"), act("say", to="Marta", text="Any work?"),
        act("go_to", place="home"), act("start_project", name="Door seal", goal="keep the ash out", steps=[{"name": "cut the rubber", "minutes": 30}]),
-       act("recall", query="door"), act("feel", emotion="fear"), act("work_on", project="Door seal", minutes=30),
-       act("experiment", project="Door seal", hypothesis="tyre rubber seals better than cloth"), act("set_activity", activity="mending", minutes=30),
+       act("recall", query="door"), act("feel", emotion="fear"),
+       act("experiment", project="Door seal", hypothesis="tyre rubber seals better than cloth"),    # before the work: a good session finishes the project
+       act("work_on", project="Door seal", minutes=30), act("set_activity", activity="mending", minutes=30),
        act("rest", minutes=60), act("sleep")]
 
 
