@@ -21,7 +21,7 @@ from . import sandbox
 
 DIR = Path(__file__).parent / "builder"
 RULE_PROPOSES = ("state", "publish", "perceive", "event", "schedule", "show", "wake", "voices", "ask", "speak", "happen")   # a rule can't offer, take or change a thing
-RULE_READS = tuple(r for r in M.READS if r != "subject")
+RULE_READS = tuple(r for r in M.READS if r not in ("subject", "joint"))   # joint plans are an agent's own (joint.py)
 SYSTEM = "You are the world of a small simulation, adding to yourself carefully. You answer only through the report tool."
 RECENT_EVENTS, MAX_TOKENS = 40, 4000
 

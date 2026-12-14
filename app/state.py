@@ -21,7 +21,7 @@ log = logging.getLogger("state")
 # The world's tables (docs/DESIGN-multi-agent.md): in a file of their own, attached to each agent's as `world`, so agents can share a world
 # and keep their minds apart. SQLite finds a table in the agent's file first, then the world's, so queries name them as before.
 WORLD_TABLES = ("places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
-                "left_things")
+                "left_things", "plan_contributions")
 
 
 def world_path(settings: Settings, path: str | None = None) -> str:
@@ -144,6 +144,10 @@ CREATE TABLE IF NOT EXISTS agent_module_store ( -- an agent-scoped module's stor
 CREATE TABLE IF NOT EXISTS agent_post ( -- letters between a world's agents, on their way (others.py)
   id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, text TEXT NOT NULL, enclosed TEXT NOT NULL DEFAULT '',
   sent_at REAL NOT NULL, deliver_at REAL NOT NULL, delivered_at REAL
+);
+CREATE TABLE IF NOT EXISTS plan_contributions ( -- who did what on whose plan (joint.py): the ledger of joint plans
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, module TEXT NOT NULL, plan TEXT NOT NULL, who TEXT NOT NULL,
+  what TEXT NOT NULL, minutes REAL NOT NULL DEFAULT 0, ts REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS left_things ( -- things left at a place, for anyone or for one person (leaving.py)
   id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL,
@@ -313,6 +317,8 @@ class State:
                 ("work_session", "about", "TEXT NOT NULL DEFAULT ''"),      # what a module's session is about (a project's name)
                 ("work_session", "kind", "TEXT NOT NULL DEFAULT 'work'"),   # work | walk | read
                 ("work_session", "target", "TEXT NOT NULL DEFAULT ''"),     # walk: place; read: book title
+                ("work_session", "party", "TEXT NOT NULL DEFAULT ''"),      # a session with someone (joint.py): who joined the owner
+                ("work_session", "plan", "TEXT NOT NULL DEFAULT ''"),       # ...and on which of the owner's plans
                 ("characters", "told", "TEXT NOT NULL DEFAULT '[]'"),      # what a neighbor has told the agent (phrases)
                 ("characters", "upcoming", "TEXT NOT NULL DEFAULT '[]'"),  # a neighbor's plans: [{what, due_at}]
                 ("letters", "gist", "TEXT NOT NULL DEFAULT ''"),           # the sender's one-line summary of it
@@ -959,13 +965,26 @@ class State:
         return dict(row) if row else None
 
     def start_session(self, project_id: int, stage: int, minutes: float, ends_at: float, kind: str = "work",
-                      target: str = "", expect: str = "", about: str = "") -> None:
-        """The one thing the agent is busy with in real time: work on a project, a walk, or a module's session (`about` what)."""
+                      target: str = "", expect: str = "", about: str = "", party: str = "", plan: str = "") -> None:
+        """The one thing the agent is busy with in real time: work on a project, a walk, or a module's session (`about` what; with a
+        `party` who joined it on a `plan`, joint.py), or the mirror of someone else's session it joined (kind "joint")."""
         with self.lock:
             self.db.execute("INSERT OR REPLACE INTO work_session (id, project_id, stage, minutes, started_at, ends_at, "
-                            "kind, target, expect, about) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (project_id, stage, minutes, time.time(), ends_at, kind, target, expect, about))
+                            "kind, target, expect, about, party, plan) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (project_id, stage, minutes, time.time(), ends_at, kind, target, expect, about, party, plan))
             self.db.commit()
+
+    def add_contribution(self, owner: str, module: str, plan: str, who: str, what: str, minutes: float, now: float) -> None:
+        """One line of the ledger of joint plans (the world's): `who` did `what` on `owner`'s plan."""
+        with self.lock:
+            self.db.execute("INSERT INTO plan_contributions (owner, module, plan, who, what, minutes, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (owner, module, plan, who, what, minutes, now))
+            self.db.commit()
+
+    def contributions(self, owner: str, module: str, plan: str) -> list[dict]:
+        with self.lock:
+            return [dict(r) for r in self.db.execute("SELECT * FROM plan_contributions WHERE owner = ? AND module = ? AND plan = ? "
+                                                     "ORDER BY id", (owner, module, plan))]
 
     def end_session(self) -> None:
         with self.lock:

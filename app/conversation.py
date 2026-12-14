@@ -50,6 +50,10 @@ def _said(e: dict) -> tuple[str, bool, str, bool] | None:
         return d.get("name") if kind == "companion" else d.get("sender"), False, d["text"], False
     if kind == "gift" and d.get("source") == "agent":
         return d.get("sender"), False, d["text"], True
+    if kind == "named":                                    # named on a plan before the one named (joint.py)
+        return d["to_name"], True, f"(name them on a plan of yours: {d['text']})", False
+    if kind == "named_by":
+        return d["sender"], False, f"(names you on a plan of theirs: {d['text']})", False
     if kind == "put_down":                                 # a meeting put down, or crossed out, before the one it is with (calendar.py)
         return d["to_name"], True, f"({'cross out of' if d.get('off') else 'put down in'} your calendar, with them: {d['text']})", False
     if kind == "saw_put_down":
@@ -78,7 +82,7 @@ def timeline(state, partner: str, since: float, now: float) -> list[str]:
     has just said (found 2026-12-13). The partner's lines and the latest of the others' are counted apart, so a busy talk elsewhere
     crowds none of this one's out."""
     with_partner, with_others = [], []
-    for e in reversed(state.events_of(("companion", "inbox", "say", "gave", "gift", "put_down", "saw_put_down"), limit=400)):
+    for e in reversed(state.events_of(("companion", "inbox", "say", "gave", "gift", "put_down", "saw_put_down", "named", "named_by"), limit=400)):
         if e["ts"] < since or not (said := _said(e)):
             continue
         if said[0] == partner:

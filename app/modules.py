@@ -29,10 +29,10 @@ API, APIS = 2, (1, 2)                                 # api 1 manifests are stil
 KINDS = ("thing", "rule", "part", "place")
 HOOKS = ("on_install", "on_tick", "on_time", "on_event", "on_action", "on_message", "on_answer", "on_request", "on_source")
 READS_V1 = ("time", "weather", "agent", "subject", "items", "facts", "works", "places", "visitors", "people", "creations", "happenings", "here", "abilities", "made",
-            "answers", "making", "found", "wishes", "agents")
+            "answers", "making", "found", "wishes", "agents", "joint")
 PROPOSES_V1 = ("state", "publish", "perceive", "log", "schedule", "offer", "consume", "runtime", "wake", "show", "affect", "find", "voices",
                "ask", "speak", "happen", "store", "status", "take", "give", "request", "session", "practice", "deplete", "doing",
-               "character", "letter", "coins", "part_with", "whereabouts", "notes", "source", "event", "creation")
+               "character", "letter", "coins", "part_with", "whereabouts", "notes", "source", "event", "creation", "contribution")
 # api 2 (docs/DESIGN-engine-audit.md, D): a line for the record or a whole event is an `event` (api 1's `log`); things, coins and a
 # creation go out by `take` (`consume`, `coins`, `part_with`) and in by `give` (`find`, `coins`); the weather is a published fact.
 FOLDED = {"log", "consume", "find", "coins", "part_with"}
@@ -438,6 +438,9 @@ def context(state, settings, m: dict, now: float, **extra) -> dict:
     if "agents" in reads:                                   # the world's agents, as anyone could see them (others.py: no one's mind)
         from . import others
         ctx["agents"] = others.read(state)
+    if "joint" in reads:                                    # the plans of this module that others publish naming this agent (joint.py)
+        from . import joint
+        ctx["joint"] = joint.read(state, m["name"])
     if "answers" in reads:                                  # what each live module can be asked to do (a `request` to one that can't is refused)
         ctx["answers"] = {x["name"]: sorted(x["manifest"].get("answers") or {}) for x in state.modules("live") if x["manifest"].get("answers")}
     if "made" in reads:                                     # the agent's works: what it drew and wrote
@@ -537,9 +540,11 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
             if budget[key] >= cap[key]:
                 raise Refused(f"it has used today's {cap[key]} `{key}`")
             changes.append((key, _take(state, man, result[key]) if key == "take" else _give(state, man, result[key]) if key == "give"
-                            else _request(state, m, result[key])))
+                            else _request(state, m, result[key], now)))
     if "session" in result:
-        changes.append(("session", _session(state, result["session"])))
+        changes.append(("session", _session(state, m, result["session"])))
+    if "contribution" in result:
+        changes.append(("contribution", _contribution(state, m, result["contribution"])))
     if "practice" in result:
         changes.append(("practice", _practice(result["practice"])))
     if "deplete" in result:
@@ -865,10 +870,26 @@ def _attrs(a) -> dict:
     return a
 
 
-def _request(state, m: dict, v) -> dict:
-    """Something asked of another live module, which answers it in its on_request."""
-    if not isinstance(v, dict) or set(v) - {"module", "what", "args"} or not isinstance(v.get("args", {}), dict) or _size(v.get("args", {})) > ARGS_MAX:
-        raise Refused("`request` is {module, what, args?}")
+def _request(state, m: dict, v, now: float | None = None) -> dict:
+    """Something asked of another live module, which answers it in its on_request; with `to`, of the same module's instance of another
+    agent, between the parties of a plan (joint.py)."""
+    if not isinstance(v, dict) or set(v) - {"module", "what", "args", "to", "plan"} or not isinstance(v.get("args", {}), dict) \
+            or _size(v.get("args", {})) > ARGS_MAX or ("plan" in v) != ("to" in v) or ("plan" in v and not _plan_id(v["plan"])):
+        raise Refused("`request` is {module, what, args?}, or {module, what, args?, to, plan} to the same module of another's")
+    if "to" in v:
+        from . import joint
+        if v.get("module") != m["name"]:
+            raise Refused(f"a `request` with `to` asks the same module of someone else's ({m['name']})")
+        other = joint.agent(v["to"])
+        if other is None:
+            raise Refused(f"there is no one called {v['to']!r} to ask")
+        answering(state, m["name"], v.get("what"))
+        me = world_pack.active().agent.name
+        if not joint.shared(state, other, m["name"], v["plan"]):
+            raise Refused(f"{me} and {other.identity.name} aren't together on plan {v['plan']}")
+        if joint.asked(state, other.identity.key, now or time.time()) >= joint.JOINT_REQUESTS_PER_DAY:
+            raise Refused(f"it has asked {other.identity.name} {joint.JOINT_REQUESTS_PER_DAY} times today")
+        return {"module": m["name"], "what": v["what"], "args": v.get("args", {}), "to": v["to"], "plan": v["plan"]}
     target = answering(state, v.get("module"), v.get("what"))
     if target["id"] == m["id"]:
         raise Refused("a module changes its own state itself, not by asking")
@@ -1130,7 +1151,13 @@ def plans(state) -> list[dict]:
     """What live modules publish as the agent's `plans` (the crafting module's projects; a world's repairs or expeditions), for the night
     pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit}]. `can` is which of pause and resume the
     module answers (asked with {"plan": id}); `limit` the most it lets go at once (its `plan_limit`), or None. Malformed ones are left out."""
-    out = []
+    from . import joint
+    out, met = [], []
+
+    def known() -> set:
+        if not met:
+            met.append(joint.met_keys(state))
+        return met[0]
     for m in state.modules("live"):
         facts = m.get("facts") or {}
         raw = facts.get("plans")
@@ -1147,7 +1174,10 @@ def plans(state) -> list[dict]:
                         "last_touched": float(touched) if _number(touched, 0, 1e11) else 0.0,
                         "progress": round(progress) if _number(progress, 0, 100) else None,
                         "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit,
-                        "stuck": p.get("stuck") is True})                # the module's word that the agent can't see its way on
+                        "stuck": p.get("stuck") is True,                 # the module's word that the agent can't see its way on
+                        "with": joint.parties(p.get("with"), known()) if p.get("with") else [],      # its parties (joint.py)
+                        "open": p.get("open") is True,
+                        "brief": p["brief"][:joint.BRIEF_MAX] if isinstance(p.get("brief"), str) else ""})
     return out
 
 
@@ -1198,16 +1228,45 @@ def notes_on(state, name: str) -> list[str]:
     return [m["notes"][name] for m in state.modules("live") if name in (m.get("notes") or {})]
 
 
-def _session(state, v) -> dict:
-    """Something that takes real time: the agent is busy with it until it ends (then on_time runs)."""
-    if not isinstance(v, dict) or set(v) - {"minutes", "label", "working", "about"} or not _number(v.get("minutes"), *SESSION_MINUTES) \
-            or not isinstance(v.get("working", False), bool) or not isinstance(v.get("about", ""), str) or len(v.get("about", "")) > 60:
-        raise Refused(f"`session` is {{minutes ({SESSION_MINUTES[0]} to {SESSION_MINUTES[1]}), label, working?, about?}}: about is what it's "
-                      "about (a project's name), at most 60 characters")
+def _session(state, m: dict, v) -> dict:
+    """Something that takes real time: the agent is busy with it until it ends (then on_time runs). With someone (`with`, `plan`): the
+    agent joins the owner of a plan it is party to, where they both are; both are busy, and its end is heard in the owner's instance."""
+    if not isinstance(v, dict) or set(v) - {"minutes", "label", "working", "about", "with", "plan"} or not _number(v.get("minutes"), *SESSION_MINUTES) \
+            or not isinstance(v.get("working", False), bool) or not isinstance(v.get("about", ""), str) or len(v.get("about", "")) > 60 \
+            or ("with" in v) != ("plan" in v) or ("plan" in v and not _plan_id(v["plan"])):
+        raise Refused(f"`session` is {{minutes ({SESSION_MINUTES[0]} to {SESSION_MINUTES[1]}), label, working?, about?, with?, plan?}}: "
+                      "about is what it's about (a project's name), at most 60 characters; `with` and `plan` are someone and their plan")
     if state.session():
         raise Refused(f"{world_pack.active().agent.name} is busy with something else")
     label = _text(v.get("label"), "session.label")
-    return {"minutes": float(v["minutes"]), "label": label[:80], "working": v.get("working", False), "about": v.get("about", "").strip()}
+    out = {"minutes": float(v["minutes"]), "label": label[:80], "working": v.get("working", False), "about": v.get("about", "").strip()}
+    if "with" in v:
+        from . import joint
+        owner, why = joint.why_not(state, m["name"], v["with"], v["plan"])
+        if owner is None:
+            raise Refused(why)
+        out.update({"with": owner.identity.key, "plan": v["plan"]})
+    return out
+
+
+def _contribution(state, m: dict, v) -> list:
+    """What someone did on a plan this module publishes, for the ledger (joint.py): {plan, who, what, minutes?}, or a few of them. `who`
+    is this agent or one of the plan's parties."""
+    from . import joint
+    rows, me, out = v if isinstance(v, list) else [v], world_pack.active().agent.key, []
+    if not 1 <= len(rows) <= joint.PARTIES_MAX + 1 or not all(
+            isinstance(c, dict) and not set(c) - {"plan", "who", "what", "minutes"} and isinstance(c.get("who"), str)
+            and isinstance(c.get("what"), str) and c["what"].strip() and _number(c.get("minutes", 0), 0, joint.MINUTES_MAX) for c in rows):
+        raise Refused("`contribution` is {plan, who, what, minutes?}, or a list of them")
+    for c in rows:
+        plan = joint.plan_of(state, m["name"], c.get("plan"))
+        if not plan:
+            raise Refused("`contribution.plan` is one of the plans it publishes")
+        if c["who"] != me and not joint.party(state, plan, c["who"]):
+            raise Refused("`contribution.who` is the plan's owner or one of its parties")
+        out.append({"plan": plan["id"], "who": c["who"], "what": _text(c["what"], "contribution.what")[:joint.WHAT_MAX],
+                    "minutes": float(c.get("minutes", 0))})
+    return out
 
 
 def _voices(state, m: dict, v) -> list:
@@ -1323,6 +1382,9 @@ def apply(state, m: dict, changes: list, now: float) -> dict:
     """Make the checked changes. Returns what the caller needs: {"wake": bool, "reply": str}."""
     budget, fields, out = _budget(m, now), {}, {"wake": False, "reply": ""}
     for kind, val in changes:
+        if kind == "facts" and "plans" in val:                # someone newly named on a plan hears it, if they are here (joint.py)
+            from . import joint
+            joint.tell_named(state, m.get("facts"), val)
         if kind in ("state", "facts", "offers", "due", "show"):
             fields[kind] = val
         elif kind == "perceive":
@@ -1354,6 +1416,13 @@ def apply(state, m: dict, changes: list, now: float) -> dict:
                 if g.get("at"):
                     state.add_find(g["at"], g["item"], now)
             budget["give"] += 1
+        elif kind == "request" and val.get("to"):               # the same module's instance of another agent (joint.py)
+            from . import joint
+            joint.ask(state, joint.agent(val["to"]), val["module"], val["what"], val["args"], val["plan"], now)
+            budget["request"] += 1
+        elif kind == "contribution":
+            for c in val:
+                state.add_contribution(world_pack.active().agent.key, m["name"], str(c["plan"]), c["who"], c["what"], c["minutes"], now)
         elif kind == "request":
             target = live_named(state, val["module"])
             if target:
@@ -1390,6 +1459,9 @@ def apply(state, m: dict, changes: list, now: float) -> dict:
             for e in val["expect"]:
                 state.add_expectation(e["kind"], None, e.get("group", ""), e["subject"], e, event_id)        # `group`: what it's about (a craft)
             budget["event"] += 1
+        elif kind == "session" and val.get("with"):           # with someone: both busy, heard in the owner's instance (joint.py)
+            from . import joint
+            joint.start(state, m["name"], val, now)
         elif kind == "session":
             state.start_session(0, int(val["working"]), val["minutes"], now + val["minutes"] * 60, kind="module", target=m["name"], expect=val["label"],
                                 about=val["about"])
@@ -1655,8 +1727,11 @@ def busy_line(state, now: float) -> str:
     left = max(1, round((sess["ends_at"] - now) / 60))
     if sess["kind"] == "walk":
         return f"you're on your way to {places.label(sess['target'])} (about {left} min to go)"
-    if sess["kind"] == "module":
-        return f"you're {busy_with(sess)} (about {left} min left); rest, or going somewhere, stops it early"
+    if sess["kind"] in ("module", "joint"):
+        from . import joint
+        who = sess["party"] if sess["kind"] == "module" else sess["target"]
+        return (f"you're {busy_with(sess)}{' with ' + joint.name_of(who) if who else ''} (about {left} min left); rest, or going "
+                "somewhere, stops it early")
     return f"you're in the middle of something (about {left} min left); rest, or going somewhere, stops it early"
 
 
@@ -1671,8 +1746,9 @@ async def end_session(state, settings, runner, interrupted: bool = False, now: f
     done = {"label": busy_with(sess), "module": sess["target"], "interrupted": interrupted}
     run = runner or (LocalRunner() if m and m["author"] == SHIPPED else None)
     if m and run and "on_time" in m["manifest"]["hooks"]:
-        await call(state, settings, run, m, "on_time", now, session={"label": done["label"], "interrupted": interrupted,
-                                                                      "minutes": round((now - sess["started_at"]) / 60)})
+        await call(state, settings, run, m, "on_time", now, session={
+            "label": done["label"], "interrupted": interrupted, "minutes": round((now - sess["started_at"]) / 60),
+            **({"parties": [sess["party"]], "plan": int(sess["plan"])} if sess["party"] else {})})
     return done
 
 

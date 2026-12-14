@@ -56,7 +56,7 @@ async def test_a_proposal_that_fits_waits_for_the_owner(tmp_path):
     assert r == {"outcome": "proposed", "name": "market-bell", "module": m["id"], "status": "waiting", "clean": True, "revised": False}
     assert (m["author"], m["kind"], m["reason"], m["source"]) == ("world", "rule", "A bell for the hours.", BELL)
     assert m["manifest"]["hooks"] == ["on_install", "on_time"] and m["manifest"]["proposes"] == list(B.RULE_PROPOSES)
-    assert m["manifest"]["reads"] == [r for r in M.READS if r != "subject"] and m["report"]["logged"]
+    assert m["manifest"]["reads"] == [r for r in M.READS if r not in ("subject", "joint")] and m["report"]["logged"]
     assert gm.calls[0]["system"] == B.SYSTEM and gm.calls[1]["system"] == B.SYSTEM
 
 

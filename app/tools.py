@@ -66,6 +66,9 @@ async def stop_working(ctx: "ToolContext") -> str:
     if sess["kind"] == "module":
         done = await modules.end_session(ctx.state, ctx.settings, ctx.runner, interrupted=True)
         return f" (you stopped {done['label']} early)" if done else ""
+    if sess["kind"] == "joint":                                # it had joined someone's session (joint.py): theirs ends at their next step
+        ctx.state.end_session()
+        return f" (you stopped {sess['expect']} early)"
     if sess["kind"] != "walk":                                 # a session from before its feature was a module (reading, work): it just ends
         ctx.state.end_session()
     return ""

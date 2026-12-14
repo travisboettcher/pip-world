@@ -16,6 +16,7 @@ from . import guide
 from . import world_pack
 from . import library as lib
 from . import memory as mem
+from . import joint
 from . import word
 from . import metrics
 from . import builder
@@ -377,6 +378,8 @@ class Agent:
             self.request_wake()
         if await stakes.step(self.state, self.s):                          # a stat that ran out, or the agent recovering
             self.request_wake()
+        if await joint.step(self.state, self.s, self.runner):               # a session with someone the other has left
+            self.request_wake()
         if await self.finish_work():
             self.request_wake()
         if await happenings.step(self.state, self.s, self.gm):
@@ -399,6 +402,9 @@ class Agent:
                 return bool(await places.arrive(self.state, self.s, self.gm, self.library, self.rng))
             if sess["kind"] == "module":
                 return bool(await modules.end_session(self.state, self.s, self.ctx.runner))
+            if sess["kind"] == "joint":               # a session it joined someone for (joint.py): over, and it is told
+                joint.finished(self.state, sess)
+                return True
             self.state.end_session()                  # a kind nothing finishes any more (work, reading, a gather from before): it just ends
             return False
 
@@ -999,6 +1005,7 @@ class Agent:
         lines += self._free_time(time.time())
         lines += self._belongings()
         lines += modules.status_lines(self.state)
+        lines += joint.lines(self.state)
         lines += self._projects()
         lines += nb.perception(self.state)
         lines += self._journal()
