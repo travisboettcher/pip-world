@@ -287,9 +287,9 @@ is in my notes, not in the gears".
 
 ## Ideas, 2026-12-13: what would bring something new
 Not designed. Each is a new *kind* of thing an agent can do or perceive, carried by a general tool where one will do.
-- [ ] **Know-how that travels.** A written piece or a page in a writable thing can carry a precedent or a plan's settled facts; someone
-      who reads it holds it as told. With the library as the place such pieces are kept, a village accumulates recipes and warnings
-      that outlive whoever learned them (DESIGN-precedents.md, "Passing them on")
+- [x] **Know-how that travels** (built 2026-12-14, DESIGN-precedents.md, "Passing them on"): an entry written in a writable thing
+      carries the writer's own precedent it is about; whoever reads it holds it as told (lower weight, named as theirs). Not yet:
+      a plan's settled facts, and the library as the place such pieces are kept.
 - [x] **A world with regularities to find** (built 2026-12-14, [DESIGN-regularities.md](DESIGN-regularities.md)): a module may
       give a carried thing a use (`uses`), `use_item` takes `expect`, and the shipped `signs` module runs a world's hidden cycles
       from its data: the tide and the birds in Pip's world, the dust and the reservoir in Ashfall. Not built: signs other modules

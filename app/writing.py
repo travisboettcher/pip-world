@@ -42,11 +42,27 @@ def write(state, item: dict, text: str, now: float) -> tuple[str, bool]:
     text = " ".join(str(text or "").split())
     if not text:
         return "error: write what? (nothing was written)", True
-    attrs = _kept(item["attrs"], pages(item) + [{"text": text[:ENTRY_CHARS], "by": world_pack.active().agent.name, "at": now}])
+    from . import precedents
+    me = world_pack.active().agent.name
+    knows = precedents.written(state, text)                 # something the writer learned that the page is about travels with it
+    entry = {"text": text[:ENTRY_CHARS], "by": me, "at": now, **({"knows": {**knows, "from": me}} if knows else {})}
+    attrs = _kept(item["attrs"], pages(item) + [entry])
     state.set_item_attrs(item["id"], attrs)
     n = len(attrs["pages"])
     return (f"you write in your {item['name']} ({n} entr{'y' if n == 1 else 'ies'} in it now"
-            + (f"; cut to {ENTRY_CHARS} characters)" if len(text) > ENTRY_CHARS else ")")), False
+            + (f"; cut to {ENTRY_CHARS} characters)" if len(text) > ENTRY_CHARS else ")")
+            + (f". It carries what you learned: {precedents.carried(knows)}." if knows else "")), False
+
+
+def take_in(state, item: dict, now: float) -> str:
+    """Reading a thing, the reader takes in what others' pages (those a reading shows) carry: precedents of its own, as told. What to
+    add to the reading, or ""."""
+    from . import precedents
+    got = precedents.learn(state, pages(item)[-PAGES_SHOWN:], world_pack.active().agent.name, now)
+    by = {}
+    for who, p in got:
+        by.setdefault(who, []).append(precedents.carried(p))
+    return "".join(f"\nYou take in what {who} learned: {'; '.join(what)}." for who, what in by.items())
 
 
 def read(item: dict, now: float) -> str:

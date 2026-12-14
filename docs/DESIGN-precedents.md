@@ -99,10 +99,20 @@ First built, a precedent only informs: the agent reads it and chooses. A later s
   one level of familiarity. The engine's clamp (a verdict within one step of the die) still holds.
 - `PRECEDENT_EFFECT=off|on`, off until the first weeks show whether agents take precedents up at all.
 
-## Passing them on (not in this design, but the reason to shape it this way)
-A precedent is three short sentences with a subject, so it can be written down. A writable thing (DESIGN-logbooks.md) or a written
-piece could carry one to another agent, who would then hold it as something read rather than lived (`source: told`, lower weight).
-That is how know-how would spread through a village. Left out here; the table's `source` leaves room.
+## Passing them on (built 2026-12-14)
+A precedent is three short sentences with a subject, so it can be written down, and it is: no new tool, and no model call.
+- **Writing it.** When an agent writes an entry in a writable thing (`use_item(write=...)`, DESIGN-logbooks.md), `precedents.written`
+  looks for one of their own *lived* precedents that the entry is about (it shares at least `WRITTEN_WORDS`, 2, content words with
+  the entry; the most shared wins, the newer of equals). The page then carries it as `knows`: situation, approach, outcome, lesson
+  and who lived it. The answer says so ("It carries what you learned: ..."). Something only told is never passed on as one's own.
+- **Reading it.** When another agent reads the thing (`use_item(purpose="read")`), `precedents.learn` records what the pages carry
+  that the reader doesn't already hold (same situation and approach), at most `TOLD_MOST` (3) a reading, newest first, with
+  `source: "told:<who>"`. The reading ends "You take in what <who> learned: ...". One's own pages teach one nothing.
+- **Holding it.** A told precedent is chosen like any other with its score times `TOLD_WEIGHT` (0.8), so a lived one about the same
+  thing comes first, and its line says whose it is: "<who> wrote that they tried ... They learned: ...".
+The page goes wherever the thing goes (given, enclosed in a letter, left at a place and picked up), so know-how spreads by the
+ways things already move. With precedents off, pages carry nothing and reading takes nothing in. Proved in the Ashfall day
+(`test_what_tobin_learned_at_the_ruins_reaches_sela_on_a_slate`) and `tests/test_knowhow.py`.
 
 ## Cost
 No model calls. One more FTS query a turn when a module publishes `facing`, and at most two lines of prompt (about 100 tokens).

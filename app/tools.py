@@ -628,7 +628,7 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
         text, refused = writing.write(ctx.state, item, args["write"], time.time())
         return ToolResult(text, followup=refused)
     if writing.writable(item) and READING.search(purpose):
-        return ToolResult(writing.read(item, time.time()), followup=True)
+        return ToolResult(writing.read(item, time.time()) + writing.take_in(ctx.state, item, time.time()), followup=True)
     if answers := modules.user_of(ctx.state, item["name"]):         # a module gives this thing a use (what it shows, here and now)
         r = await modules.use(ctx.state, ctx.settings, ctx.runner, answers, item["name"], purpose, args.get("expect") or "")
         return ToolResult(r, followup=r.startswith(("error", "that didn't work")))

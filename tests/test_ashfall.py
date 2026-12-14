@@ -645,3 +645,29 @@ async def test_the_reservoir_is_read_only_where_it_can_be_seen(pair, monkeypatch
     monkeypatch.setattr("time.time", lambda: low + 84 * 3600)
     tobin.state.update_agent(location="village")
     assert await read(tobin, item="notched stick", purpose="measure") == "At the village, your notched stick shows the reservoir: high."
+
+
+# --- know-how that travels: what one learned out scavenging, written on a slate and handed over ----------------------------------------
+@pytest.mark.asyncio
+async def test_what_tobin_learned_at_the_ruins_reaches_sela_on_a_slate(pair):
+    from app import precedents as P, tools as T
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    for a in (tobin, sela):
+        a.state.s.precedents = "on"
+    with tobin.acting():
+        from app import others
+        others.seen(tobin.state)
+        P.record(tobin.state, "module:gathering", {"situation": "scavenging at the ruins after rain", "approach": "worked the cellars first",
+                                                   "outcome": "good", "lesson": "the cellars flood last", "subject": "the ruins"}, None, time.time() - 5 * 86400)
+        tobin.state.add_item("slate", 1, "tool", "a school slate", {"writable": True})
+        wrote = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "slate", "purpose": "note", "write": "After rain, work the cellars at the ruins first."})).text
+        assert wrote.endswith('It carries what you learned: scavenging at the ruins after rain: "worked the cellars first" went well.')
+        gave = (await T.REGISTRY["give"][1](tobin.ctx, {"to": "Sela", "item": "slate", "quantity": 1})).text
+        assert "slate" in gave and not gave.startswith("error")
+    with sela.acting():
+        read = (await T.REGISTRY["use_item"][1](sela.ctx, {"item": "slate", "purpose": "read"})).text
+        assert read.endswith('You take in what Tobin learned: scavenging at the ruins after rain: "worked the cellars first" went well.')
+        (p,) = sela.state.precedents()
+        assert (p["source"], p["subject"], p["place"]) == ("told:Tobin", "the ruins", "ruins")     # where she read it
+        assert P.recall(sela.state, "the ruins", time.time() + 60)[1].startswith("- just now (the ruins), scavenging at the ruins after rain: Tobin wrote that they tried")

@@ -21,6 +21,8 @@ that meet (`State.add_item`) keep both sets of pages, in the order they were wri
   kept; reading says when older pages have worn away.
 - `use_item(item=..., purpose="read")` (or "look through", "check"...) shows the newest `PAGES_SHOWN` (10), oldest first, each with who
   wrote it and how long ago.
+- An entry about something the writer learned by doing carries that precedent, and a reader takes it in as told
+  (DESIGN-precedents.md, "Passing them on").
 - Writing in something that isn't writable is refused; another use of a writable tool reminds the agent it can write in it, and the
   belongings line says "(you can write in it; N entries)".
 
