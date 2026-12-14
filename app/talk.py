@@ -13,6 +13,7 @@ import asyncio
 import json
 import time
 
+from . import calendar
 from . import conversation as conv
 from . import places
 from .llm.base import ToolSpec
@@ -159,13 +160,14 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
     """The agent's turn in a talk: who it is with, why it came, what it has with it, and everything said this visit."""
     people = {p["name"]: p["notes"] for p in state.people()}
     about = people.get(ch["name"]) or ch.get("about") or ""
-    todos = [m["text"] for m in reversed(state.memories("todo", status="open", limit=40)) if State.related(ch["name"], m["text"])][:TODOS_SHOWN]
+    todos = [m["text"] for m in reversed(state.memories("todo", status="open", limit=40)) if m["person"] == ch["name"] or State.related(ch["name"], m["text"])][:TODOS_SHOWN]
     carried = [f"{i['name']} x{i['qty']}" for i in state.items()][:CARRIED_SHOWN]
     said = conv.timeline(state, ch["name"], float(state.meta("arrived_at") or 0), now)
     a, parted = state.agent(), parting_lines(state, ch, now)
     return "\n".join(
         [clock, f"You are at {places.label(state.agent()['location'])}, talking with {ch['name']}.",
          *( [f"What you think of {ch['name']}: {about}"] if about else []),
+         *( [kept] if (kept := calendar.record(state, ch["name"])) else []),
          *( ["What you meant to do about them:"] + [f"- {clip(t, 160)}" for t in todos] if todos else []),
          f"You were {a['activity']}" + (f" ({a['description']})" if a["description"] else "") + f", feeling {a['mood']}.",
          f"You have with you: {', '.join(carried) if carried else 'nothing much'}; {state.coins()} coins.", *on_mind,

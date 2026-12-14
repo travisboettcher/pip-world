@@ -59,12 +59,14 @@ def _no_room(plans: dict, p: dict) -> bool:
 
 def facts(state, settings, now: float, tool_names=()) -> dict:
     """Everything the pass sees, as text blocks, plus the set of ids it may cite and refer to."""
-    notes, lines = {}, []
+    notes, lines, owed = {}, [], []
     for section in SECTIONS:
         for m in state.memories(section, status="open", limit=40):
             notes[m["id"]] = m
             edited = f", edited {mem.ago(m['edited_at'], now)}" if m["edited_at"] else ""
-            lines.append(f"[n{m['id']}] ({section}, written {mem.ago(m['ts'], now)}{edited}) {clip(m['text'], 170)}")
+            to = f", owed to {m['person']}" if m["person"] else ""
+            (owed if to else lines).append(f"[n{m['id']}] ({section}{to}, written {mem.ago(m['ts'], now)}{edited}) {clip(m['text'], 170)}")
+    lines = owed + lines                                         # word given to someone comes first (docs/DESIGN-together.md)
     plans, plines = {}, []
     everything = _plans(state)
     for status in ("active", "paused"):

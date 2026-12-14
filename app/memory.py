@@ -141,6 +141,9 @@ def compute_day_stats(state, since: float, until: float) -> dict:
             c["messages_from_outside"] += d.get("source", "web") != "web"
         elif k == "letter_sent":
             c["letters_sent"] += 1
+        elif k == "word":                                    # a to-do owed to someone (word.py): written, and crossed off with something to show
+            c["word_given"] += d.get("what") == "given"
+            c["word_kept"] += d.get("what") == "kept"
         elif k == "made_work":
             c["pictures_drawn"] += d.get("what") == "drawing"
             c["pieces_written"] += d.get("what") == "writing"
@@ -356,6 +359,7 @@ STAT_LABELS = [("visitor_messages", "messages from visitors"),
                ("notes_written", "journal entries"), ("letters_sent", "letters sent"), ("hours_slept", "hours slept"),
                ("tool_errors", "tool errors"),
                ("focus_kept", "focus items kept"), ("focus_total", "focus items reviewed"),
+               ("word_given", "things you said you'd do for someone"), ("word_kept", "of them done with something to show"),
                ("postcards_sent", "postcards sent"), ("messages_from_outside", "messages from outside"),
                ("pictures_drawn", "pictures drawn"), ("pieces_written", "pieces written")]
 EARLIER_BELIEFS = 8

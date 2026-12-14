@@ -16,6 +16,7 @@ from . import guide
 from . import world_pack
 from . import library as lib
 from . import memory as mem
+from . import word
 from . import metrics
 from . import builder
 from . import calendar
@@ -938,7 +939,7 @@ class Agent:
                 note += (f"  [{places.label(r['key'])}: you've heard of it; go_to {r['key']} to walk there]"
                          if r["walk_minutes"] is not None else
                          f"  [{places.label(r['key'])}: you've heard of it, but it's too far to walk]")
-            return fmt(m) + note
+            return fmt(m) + word.label(self.state, m, time.time()) + note
         lines: list[str] = []
         diary = self.state.memories("diary", limit=DIARY_SHOWN)
         lines += ["Your diary (latest entries):"] + [fmt(m) for m in diary] if diary else ["Your diary is empty."]

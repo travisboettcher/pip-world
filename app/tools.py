@@ -33,6 +33,7 @@ from .config import Settings
 from .llm.base import ToolSpec
 from .memory import STOP_WORDS
 from . import calendar
+from . import word
 from .state import RESOLVABLE, SECTIONS, State, clamp
 from .text import clip
 from . import world as world_content
@@ -465,16 +466,18 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
 
 @tool("note_to_self",
       "Write in your journal. Sections: diary (written at home: rare, important moments only, discoveries and your reflections on them, visitors), todo (concrete tasks "
-      "you plan to do soon), wishlist (anything you wish for: something to have, something you'd like to do, something you wish you could do but can't, "
+      "you plan to do soon; give `for` if you've told someone you'll do it for them), wishlist (anything you wish for: something to have, something you'd like to do, something you wish you could do but can't, "
       "something you wish you understood), ambitions (bigger goals you want to work toward over time), "
       "learned (facts or skills you picked up), calendar (a commitment with a time: somewhere to be, someone to meet; give `when`, "
-      "and `where` if it's somewhere; it reminds you when it's time). Entries are remembered across wakes.",
+      "`where` if it's somewhere and `with` if it's with someone you've met; it reminds you when it's time). Entries are remembered across wakes.",
       _obj({"section": {"type": "string", "enum": list(SECTIONS)},
             "text": {"type": "string", "description": "1-2 sentences"},
             "kind": {"type": "string", "enum": list(wishes.KINDS), "description": "for the wishlist: a thing to have, an activity to do, an ability you wish you had, or an idea you wish you understood"},
             "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm'"},
             "where": {"type": "string", "description": "for the calendar, optional: the place"},
-            "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"}},
+            "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"},
+            "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met)"},
+            "for": {"type": "string", "description": "for a todo, optional: who you've said you'll do it for"}},
            ["section", "text"]))
 async def note_to_self(ctx: ToolContext, args: dict) -> ToolResult:
     section = args.get("section", "diary")
@@ -482,6 +485,16 @@ async def note_to_self(ctx: ToolContext, args: dict) -> ToolResult:
         return ToolResult(f"error: section must be one of {list(SECTIONS)}", followup=True)
     text = str(args["text"])[:500]
     kind = ""
+    if args.get("with") and section != "calendar":
+        return ToolResult("error: `with` is for the calendar (someone to meet)", followup=True)
+    owed = ""
+    if args.get("for"):
+        if section != "todo":
+            return ToolResult("error: `for` is for a to-do (something you've said you'll do for someone)", followup=True)
+        owed = known_person(ctx.state, args["for"], noted=True)[0]
+        if not owed:
+            return ToolResult(f"error: you don't know anyone called {str(args['for'])!r} (a to-do `for` someone is for someone you know)",
+                              followup=True)
     if section == "wishlist":
         kind = str(args.get("kind") or "thing").strip().lower()
         if kind not in wishes.KINDS:
@@ -495,8 +508,10 @@ async def note_to_self(ctx: ToolContext, args: dict) -> ToolResult:
         return ToolResult(f"not written: {problem}")
     if section == "todo" and (booked := next((m for m in calendar.open_items(ctx.state) if overlapping(text, m["text"])), None)):
         return ToolResult(f"not written: that's in your calendar (#{booked['id']}), which will remind you when it's time")
-    ctx.state.add_memory(text, section, kind)
-    return ToolResult(f"wrote in {section}")
+    mid = ctx.state.add_memory(text, section, kind, person=owed)
+    if owed:
+        word.given(ctx.state, {"id": mid, "text": text, "person": owed})
+    return ToolResult(f"wrote in {section}" + (f", for {owed}" if owed else ""))
 
 
 def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
@@ -515,18 +530,45 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
             return ToolResult(f"error: you don't know a place called {args['where']!r} (you know: {known})", followup=True)
     if args.get("repeat") not in (None, "", "weekly"):
         return ToolResult("error: repeat is weekly, or leave it out", followup=True)
-    weekly = args.get("repeat") == "weekly"
+    weekly, person, other = args.get("repeat") == "weekly", "", None
+    if args.get("with"):
+        person, other = known_person(ctx.state, args["with"])
+        if not person:
+            return ToolResult(f"error: you haven't met anyone called {str(args['with'])!r} (a calendar entry `with` someone is for "
+                              "someone you've met)", followup=True)
     if problem := check_note(ctx, "calendar", text):
         return ToolResult(f"not written: {problem}")
-    ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0)
-    return ToolResult(f"in your calendar: {calendar.say_when(due)}" + (f", {places.label(place) if place != places.home_key() else 'at home'}"
-                      .replace(", the", ", at the") if place else "") + (", every week" if weekly else ""))
+    mid = ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0, person=person)
+    seen = ""
+    if other is not None:                                        # their calendar is their own: they are told only as words, if here
+        m = next(m for m in calendar.open_items(ctx.state) if m["id"] == mid)
+        seen = (f"; {person} is here and saw you put it down" if calendar.tell(ctx.state, other, m) else
+                f"; {person} isn't here and won't know unless you tell {other.identity.them} (in person, or write_letter)")
+    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}" + (f", with {person}" if person else "")
+                      + (", every week" if weekly else "") + seen)
+
+
+def known_person(state, name, noted: bool = False) -> tuple[str, object]:
+    """Someone the agent can name in a note: another agent it has met (name, the agent), or a character (name, None), or (`noted`)
+    someone it has notes on; ("", None) for anyone else."""
+    q = str(name or "").strip().lower()
+    if other := others.named(q):
+        return (other.identity.name, other) if others.met(state, other) else ("", None)
+    names = [c["name"] for c in state.characters()] + ([p["name"] for p in state.people()] if noted else [])
+    return next(((n, None) for n in names if q and n.lower() == q), ("", None))
 
 
 @tool("resolve_note",
       "Cross off a todo, wishlist or ambitions item (by its #id) once you've done it, achieved it or let it go.",
       _obj({"id": {"type": "integer"}, "outcome": {"type": "string", "description": "how it turned out"}}, ["id"]))
 async def resolve_note(ctx: ToolContext, args: dict) -> ToolResult:
+    outcome = str(args.get("outcome") or "")[:300]
+    meeting = next((m for m in calendar.open_items(ctx.state) if m["id"] == int(args["id"]) and m["person"]
+                    and not ctx.state.meta(f"cal_met:{m['id']}:{m['due_at']}")), None)
+    if meeting:                                                  # a meeting crossed out before it was met: called off, and they are told
+        return ToolResult(f"crossed off #{args['id']}: called off" + calendar.call_off(ctx.state, meeting, outcome))
+    if owed := next((m for m in ctx.state.memories("todo", status="open", limit=200) if m["id"] == int(args["id"]) and m["person"]), None):
+        return ToolResult(f"crossed off #{args['id']}" + word.settle(ctx.state, owed, outcome))
     err = ctx.state.resolve_memory(int(args["id"]), str(args.get("outcome") or "")[:300])
     return ToolResult(f"error: {err}" if err else f"crossed off #{args['id']}", followup=bool(err))
 

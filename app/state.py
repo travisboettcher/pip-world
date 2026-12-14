@@ -295,6 +295,7 @@ class State:
                 ("memories", "due_at", "REAL"),                          # a calendar entry's time (calendar.py)
                 ("memories", "place", "TEXT NOT NULL DEFAULT ''"),        # ...and where, if anywhere
                 ("memories", "every", "REAL NOT NULL DEFAULT 0"),         # ...and how often it comes round (seconds; 0: once)
+                ("memories", "person", "TEXT NOT NULL DEFAULT ''"),       # who a note is with or for, by name (docs/DESIGN-together.md)
                 ("inbox", "sender", "TEXT NOT NULL DEFAULT 'A visitor'"),
                 ("inbox", "gift", "INTEGER NOT NULL DEFAULT 0"),
                 ("characters", "about", "TEXT NOT NULL DEFAULT ''"),
@@ -621,14 +622,15 @@ class State:
 
     # --- memories (the journal) ----------------------------------------
     def add_memory(self, text: str, section: str = "diary", kind: str = "", due_at: float | None = None, place: str = "",
-                   every: float = 0) -> int:
-        """Write a note; a wish may have a `kind` (see wishes.py), a calendar entry a time, a place and a repeat (calendar.py)."""
+                   every: float = 0, person: str = "") -> int:
+        """Write a note; a wish may have a `kind` (see wishes.py), a calendar entry a time, a place and a repeat (calendar.py); a
+        calendar entry or a to-do may name a `person` it is with or for (docs/DESIGN-together.md)."""
         if section not in SECTIONS:
             raise ValueError(f"unknown section {section!r}; options: {list(SECTIONS)}")
         with self.lock:
             now = time.time()
-            cur = self.db.execute("INSERT INTO memories (ts, text, section, kind, due_at, place, every) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                  (now, text, section, kind, due_at, place, every))
+            cur = self.db.execute("INSERT INTO memories (ts, text, section, kind, due_at, place, every, person) "
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (now, text, section, kind, due_at, place, every, person))
             self._index(f"note:{section}", cur.lastrowid, now, text, commit=False, importance=NOTE_IMPORTANCE.get(section, 3))
             self.db.commit()
             return cur.lastrowid
