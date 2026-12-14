@@ -159,6 +159,9 @@ def notes(d, *keys):
     return "".join(" (" + d[k] + ")" for k in keys if d.get(k))
 
 
+PRECEDENT_OUTCOME = {"good": "good", "neutral": "mixed", "bad": "bad"}      # a tally's word, as how a try went
+
+
 def read_of(kind, d):
     """How the engine reads one of crafting's events: what is remembered of it and shown (line), whether it is a moment of the day, how much
     it weighs, how it feels, the firsts and turning points it stands for, what it says of the agent's crafts and abilities, the day's
@@ -177,7 +180,11 @@ def read_of(kind, d):
         counts = {"work_sessions": 1, "minutes_worked": d["minutes"], "sessions_with_approach": 1 if d.get("approach") else 0,
                   WORK_COUNTS.get(result, "_"): 1, "projects_finished": 1 if done else 0, "predictions_made": 1 if d.get("expected") else 0,
                   "surprises": 1 if d.get("surprise") else 0}
-        return {"line": "Working on " + project + " (" + d["stage"] + "), " + result + ": " + d["text"] + learned + notes(d, "expectation") + tail,
+        tried = {"precedent": {"situation": clip(project + ": " + d["stage"], 197), "approach": clip(d["approach"], 197),
+                               "outcome": PRECEDENT_OUTCOME[verdict], "subject": clip(d["craft"], 37),
+                               **({"lesson": clip(d["learned"], 197)} if d.get("learned") else {})}} if d.get("approach") else {}
+        return {**tried,
+                "line": "Working on " + project + " (" + d["stage"] + "), " + result + ": " + d["text"] + learned + notes(d, "expectation") + tail,
                 "moment": ("You finished " + project + "! " + d["text"]) if done else
                 ("Working on " + project + ": " + d["text"] + (" (that stage is done)" if d["finished_stage"] else "") + notes(d, "step_note", "expectation")
                  + lost + learned) if notable else None,
@@ -197,7 +204,10 @@ def read_of(kind, d):
         outcome = d["outcome"]
         found = " You learned: " + d["finding"] if d.get("finding") else ""
         verdict = EXPERIMENT_TALLY.get(outcome, "bad")
-        return {"line": "Experiment on " + project + " (" + d["hypothesis"] + "): " + d["text"] + found + notes(d, "expectation"),
+        return {"precedent": {"situation": clip(project + ": an experiment", 197), "approach": clip(d["hypothesis"], 197),
+                              "outcome": PRECEDENT_OUTCOME[verdict], "subject": clip(d.get("craft") or "", 37),
+                              **({"lesson": clip(d["finding"], 197)} if d.get("finding") else {})},
+                "line": "Experiment on " + project + " (" + d["hypothesis"] + "): " + d["text"] + found + notes(d, "expectation"),
                 "moment": "Experiment on " + project + " (" + d["hypothesis"] + "): " + d["text"]
                 + (" You now know: " + d["finding"] if d.get("finding") else "")
                 + (" New steps opened up: " + ", ".join(d["added"]) + "." if d.get("added") else "") + notes(d, "expectation"),
@@ -304,6 +314,13 @@ def is_stuck(p):
     """Going, and the agent can't see its way on: at a crossroads, or its last two tries both went badly."""
     last = [h["result"] for h in p["history"] if h.get("kind") != "experiment"][-2:]
     return p["status"] == "active" and (crossroads(p) or (len(last) == 2 and all(r in ("setback", "blowup") for r in last)))
+
+
+def faced(p):
+    """What the agent is up against on a project that is going: its current step, or the question it has to find its way past."""
+    i = current_stage(p)
+    what = p["stages"][i]["name"] if i is not None else (p["questions"][0] if p["questions"] else "what comes next")
+    return {"situation": clip(p["name"] + ": " + what, 197), "subject": clip(p["craft"], 37), "hard": is_stuck(p)}
 
 
 def percent(p):
@@ -599,7 +616,8 @@ def published(ctx, store):
               "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {})}
              for p in going + [p for p in out if p not in going][-5:]]
     return {"projects": out[-40:], "skills": {c: {"xp": round(x, 1), "level": level(x)} for c, x in sk.items()},
-            "plans": plans, "plan_limit": min(ctx["params"]["cap"], ctx["params"]["most"] + extra)}
+            "plans": plans, "plan_limit": min(ctx["params"]["cap"], ctx["params"]["most"] + extra),
+            "facing": [faced(p) for p in sorted(ps.values(), key=lambda p: p["id"]) if p["status"] == "active"]}
 
 
 def finish(ctx, out, store=None):

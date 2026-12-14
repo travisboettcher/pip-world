@@ -34,7 +34,7 @@ def large_settings(s: Settings) -> Settings:
     """The large tier's settings: the same backend, address and key unless it names its own (docs/DESIGN-model-tiers.md)."""
     return dataclasses.replace(s, llm_model=s.llm_model_large, llm_effort=s.llm_effort_large or s.llm_effort,
                                llm_backend=s.llm_backend_large or s.llm_backend, llm_base_url=s.llm_base_url_large or s.llm_base_url,
-                               llm_api_key=s.llm_api_key_large or s.llm_api_key)
+                               llm_api_key=s.llm_large_api_key or s.llm_api_key)
 
 
 def get_backend(s: Settings) -> LLMBackend:

@@ -216,7 +216,7 @@ def test_the_large_tier_takes_its_own_settings():
     big = large_settings(s)
     assert (big.llm_backend, big.llm_model, big.llm_effort, big.llm_base_url, big.llm_api_key) == ("anthropic", "big", "high", "http://a", "k1")
     s = Settings(llm_backend="anthropic", llm_model_large="big", llm_backend_large="openai_compat", llm_base_url_large="http://b",
-                 llm_api_key_large="k2")
+                 llm_large_api_key="k2")
     big = large_settings(s)
     assert (big.llm_backend, big.llm_base_url, big.llm_api_key, big.llm_effort) == ("openai_compat", "http://b", "k2", "low")
 
@@ -227,7 +227,7 @@ def test_tier_settings_from_the_environment(monkeypatch):
                  "LARGE_SHARE": "0.4", "LARGE_TURNS_PER_DAY": "3"}.items():
         monkeypatch.setenv(k, v)
     s = Settings.from_env()
-    assert (s.llm_model_large, s.llm_effort_large, s.llm_backend_large, s.llm_base_url_large, s.llm_api_key_large) == \
+    assert (s.llm_model_large, s.llm_effort_large, s.llm_backend_large, s.llm_base_url_large, s.llm_large_api_key) == \
         ("big", "high", "fake", "http://b", "k2")
     assert s.llm_large_for == ["reflect", "builder"]
     assert (s.llm_large_mode, s.llm_large_weight, s.large_share, s.large_turns_per_day) == ("alternate", 12.5, 0.4, 3)
@@ -243,5 +243,5 @@ def test_tier_defaults(monkeypatch):
 
 def test_the_large_tiers_key_is_a_secret():
     from app.config import SECRET_SETTINGS
-    assert "llm_api_key_large" in SECRET_SETTINGS
-    assert "k2" not in repr(Settings(llm_api_key_large="k2"))
+    assert "llm_large_api_key" in SECRET_SETTINGS
+    assert "k2" not in repr(Settings(llm_large_api_key="k2"))

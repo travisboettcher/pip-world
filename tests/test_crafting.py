@@ -601,3 +601,49 @@ async def test_a_project_at_a_crossroads_or_set_back_twice_running_is_published_
     assert {p["name"]: p.get("stuck", False) for p in M.published(st, "plans")} == {
         "going": False, "crossroads": True, "twice": True, "once": False, "on hold": False}
     assert [p["name"] for p in M.plans(st) if p["stuck"]] == ["crossroads", "twice"]
+
+
+# --- precedents (docs/DESIGN-precedents.md): what was tried and how it went, and what is faced now ---------------------------------------
+WORKED = {"project": "Kite", "stage": "bend the cane for the frame", "result": "setback", "craft": "kites", "abilities": ["handiness"],
+          "minutes": 40, "text": "The cane split.", "finished_stage": False, "project_done": False, "interrupted": False, "percent": 20,
+          "approach": "forced it dry", "learned": "soak it first"}
+
+
+def test_a_work_session_with_an_approach_is_a_precedent():
+    assert G["read_of"]("work", WORKED)["precedent"] == {"situation": "Kite: bend the cane for the frame", "approach": "forced it dry",
+                                                         "outcome": "bad", "lesson": "soak it first", "subject": "kites"}
+    for result, outcome in (("blowup", "bad"), ("slow", "mixed"), ("good", "good"), ("breakthrough", "good")):
+        p = G["read_of"]("work", {**WORKED, "result": result, "learned": None})["precedent"]
+        assert (p["outcome"], "lesson" in p) == (outcome, False)
+    long = M._read(G["read_of"]("work", {**WORKED, "approach": "a" * 400, "project": "p" * 300, "learned": "l" * 300, "text": "t"}))["precedent"]
+    assert all(190 <= len(long[k]) <= 200 for k in ("situation", "approach", "lesson"))                  # cut to what the engine takes
+
+
+def test_a_session_with_no_approach_or_cut_short_is_no_precedent():
+    assert "precedent" not in G["read_of"]("work", {**WORKED, "approach": ""})
+    assert "precedent" not in G["read_of"]("work", {k: v for k, v in WORKED.items() if k != "approach"})
+    assert "precedent" not in G["read_of"]("work", {**WORKED, "interrupted": True})
+
+
+def test_an_experiment_is_a_precedent_of_what_was_guessed():
+    d = {"project": "Kite", "hypothesis": "a longer tail steadies it", "outcome": "insight", "minutes": 30, "text": "It held.", "craft": "kites",
+         "finding": "the tail wants to be twice the spar", "interrupted": False}
+    assert G["read_of"]("experiment", d)["precedent"] == {"situation": "Kite: an experiment", "approach": "a longer tail steadies it",
+                                                          "outcome": "good", "lesson": "the tail wants to be twice the spar", "subject": "kites"}
+    assert [G["read_of"]("experiment", {**d, "outcome": o, "finding": None})["precedent"]["outcome"] for o in ("nothing", "clue", "surprise")] == \
+        ["bad", "mixed", "good"]
+    assert "precedent" not in G["read_of"]("experiment", {**d, "interrupted": True})
+
+
+async def test_crafting_says_what_the_agent_is_facing(tmp_path):
+    from tests.test_projects import given
+    s, st, gm, agent = make(tmp_path)
+    bad = [{"ts": 1.0 + i, "stage": "cut", "result": "setback", "minutes": 30, "text": "t"} for i in range(2)]
+    await given(st, {"name": "kite", "craft": "kites", "stages": [{"name": "cut the frame", "minutes": 60, "progress": 60},
+                                                                 {"name": "bend the cane", "minutes": 60, "progress": 10}], "history": bad},
+                {"name": "clock", "stages": [{"name": "file", "minutes": 60, "progress": 60}], "questions": ["why does it hum?"]},
+                {"name": "raft", "status": "paused", "stages": [{"name": "lash", "minutes": 60, "progress": 0}]},
+                {"name": "third", "stages": [{"name": "glue", "minutes": 60, "progress": 0}]})
+    assert M.facing(st) == [{"module": "crafting", "situation": "kite: bend the cane", "subject": "kites", "hard": True},
+                            {"module": "crafting", "situation": "clock: why does it hum?", "subject": "clockmaking", "hard": True}]
+    assert M.published(st, "facing")[2] == {"situation": "third: glue", "subject": "clockmaking", "hard": False}

@@ -218,6 +218,11 @@ CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS precedents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, source TEXT NOT NULL, situation TEXT NOT NULL, approach TEXT NOT NULL,
+  outcome TEXT NOT NULL, lesson TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', event INTEGER, place TEXT NOT NULL DEFAULT '',
+  people TEXT NOT NULL DEFAULT '[]', plan TEXT NOT NULL DEFAULT '', uses TEXT NOT NULL DEFAULT '[]', shown_at REAL NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS usage_large (
   day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
@@ -1804,6 +1809,45 @@ class State:
             rows = self.db.execute("SELECT text, source, ref, ts FROM recall_index WHERE recall_index MATCH ? "
                                    "ORDER BY bm25(recall_index) LIMIT ?", (match, limit)).fetchall()
         return sorted((dict(r) for r in rows), key=lambda r: float(r["ts"]))
+
+    # --- precedents (docs/DESIGN-precedents.md) ------------------------
+    @staticmethod
+    def _precedent(r) -> dict:
+        return {**dict(r), "people": json.loads(r["people"]), "uses": json.loads(r["uses"])}
+
+    def add_precedent(self, ts: float, people=(), **fields) -> int:
+        """A situation, what was tried and how it went, with its context. Being written is its first use."""
+        vals = {"ts": ts, **fields, "people": json.dumps(list(people)), "uses": json.dumps([ts])}
+        with self.lock:
+            cur = self.db.execute(f"INSERT INTO precedents ({', '.join(vals)}) VALUES ({', '.join('?' for _ in vals)})", tuple(vals.values()))
+            self.db.commit()
+            return cur.lastrowid
+
+    def precedents(self, limit: int = 500) -> list[dict]:
+        """The newest precedents, newest first."""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM precedents ORDER BY ts DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        return [self._precedent(r) for r in rows]
+
+    def precedent(self, pid: int) -> dict | None:
+        with self.lock:
+            r = self.db.execute("SELECT * FROM precedents WHERE id = ?", (pid,)).fetchone()
+        return self._precedent(r) if r else None
+
+    def use_precedents(self, ids, now: float) -> None:
+        """The agent used these (recalled them, or acted on one shown): each use keeps them easy to bring back."""
+        with self.lock:
+            for pid in ids:
+                r = self.db.execute("SELECT uses FROM precedents WHERE id = ?", (pid,)).fetchone()
+                if r:
+                    self.db.execute("UPDATE precedents SET uses = ? WHERE id = ?", (json.dumps((json.loads(r["uses"]) + [now])[-USES_KEPT:]), pid))
+            self.db.commit()
+
+    def mark_precedents_shown(self, ids, now: float) -> None:
+        with self.lock:
+            for pid in ids:
+                self.db.execute("UPDATE precedents SET shown_at = ? WHERE id = ?", (now, pid))
+            self.db.commit()
 
     # --- usage / budget ----------------------------------------------
     def add_usage(self, input_tokens: int, output_tokens: int, tier: str = "small") -> None:

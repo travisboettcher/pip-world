@@ -345,3 +345,34 @@ async def test_getting_home_is_never_a_first_visit(tmp_path):
     (arrived,) = st.events(1)
     assert arrived["data"] == {"place": "workshop", "label": "home", "first_time": False, "description": ""}
     assert gm.calls == []
+
+
+# --- precedents (docs/DESIGN-precedents.md): an outing is something tried, with an outcome ------------------------------------------------
+def test_an_outing_is_a_precedent_about_the_place():
+    g = code()
+    here = {"gerund": "scavenging", "label": "the ruins"}
+    assert g["tried"](here, 30, [{"name": "wire", "qty": 2}, {"name": "tin", "qty": 1}], False) == {
+        "situation": "scavenging at the ruins", "approach": "spent about 30 minutes there", "outcome": "good", "subject": "the ruins"}
+    assert g["tried"](here, 45, [{"name": "wire", "qty": 2}], True) == {
+        "situation": "scavenging at the ruins when it was picked over", "approach": "spent about 45 minutes there", "outcome": "mixed",
+        "subject": "the ruins"}
+    assert g["tried"]({"gerund": "foraging", "label": "x" * 60}, 10, [], False)["outcome"] == "bad"
+    assert len(g["tried"]({"gerund": "foraging", "label": "x" * 60}, 10, [], False)["subject"]) == 40
+    read = g["haul"]("You find wire.", [{"name": "wire", "qty": 2}], g["tried"](here, 30, [{"name": "wire", "qty": 2}], False))["read"]
+    assert M._read(read)["precedent"]["situation"] == "scavenging at the ruins"
+    assert "precedent" not in g["haul"]("You find wire.", [], None)["read"]
+
+
+async def test_a_trip_leaves_a_precedent_whether_told_by_the_model_or_cut_short(tmp_path):
+    s, st, gm, agent = setup(tmp_path, [report(text="You turn over rusty heaps.")], precedents="on")
+    await gather(agent, minutes=40)
+    await finish(agent, s)
+    p = st.precedents()[0]
+    assert (p["source"], p["situation"].split(" when")[0], p["approach"], p["subject"]) == \
+        ("module:gathering", "scavenging at the junkyard", "spent about 40 minutes there", "the junkyard")
+    assert p["event"] == next(e["id"] for e in st.events(20) if e["kind"] == "haul")
+    (tmp_path / "b").mkdir()
+    s, st, gm, agent = setup(tmp_path / "b", speed=1, precedents="on")
+    await gather(agent, minutes=60)
+    await call(agent, "rest")
+    assert st.precedents()[0]["approach"] == "spent about 0 minutes there" and st.precedents()[0]["outcome"] == "bad"

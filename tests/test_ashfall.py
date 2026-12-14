@@ -89,7 +89,7 @@ async def test_a_day_in_ashfall_has_nothing_of_pips_world_in_it(tmp_path, ashfal
     monkeypatch.delenv("TOOLS", raising=False)
     s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "a.db"), persona_path="/nonexistent", pacing="manual", min_tick_interval=0,
                  sleep=True, emotions="on", night_pass="apply", reflect_hour=21, modules="on", module_library="on", module_runner="local",
-                 happenings="on")
+                 happenings="on", precedents="on")
     s.tools = Settings.from_env().tools + ["program"]
     st = State(s)
     narrator = Recorder()
@@ -116,6 +116,15 @@ async def test_a_day_in_ashfall_has_nothing_of_pips_world_in_it(tmp_path, ashfal
                     for t in said if PIPS_WORLD.search(t)})
     assert leaks == []
     assert "Wren" in agent_llm.texts[0] and "health" in agent_llm.texts[0] and "radiation" in agent_llm.texts[0]
+    # Precedents (docs/DESIGN-precedents.md), from two modules shaped differently: an outing (about the place) and an experiment on
+    # a project (about its craft). Back at the ruins later in the day, the morning's outing comes to mind.
+    tried = st.precedents()
+    assert {"module:gathering", "module:crafting"} <= {p["source"] for p in tried}
+    outing = next(p for p in tried if p["source"] == "module:gathering")
+    assert outing["situation"].startswith("scavenging at the ruins") and outing["subject"] == "the ruins" and outing["place"] == "ruins"
+    guess = next(p for p in tried if p["source"] == "module:crafting")
+    assert guess["approach"] == "tyre rubber seals better than cloth" and guess["situation"] == "Door seal: an experiment"
+    assert any("You've been here before:\n- " in t and "scavenging at the ruins" in t for t in agent_llm.texts)
 
 
 # --- what a pack chooses, and the engine adapting to it -----------------------------------------------------------------------------

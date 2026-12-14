@@ -62,7 +62,7 @@ def _float(name: str, default: float) -> float:
 
 # The settings that hold credentials (docs/DESIGN-security.md). Their values never enter a prompt, an event, a page or a message: they are
 # left out of a Settings' repr, and `scrub` hides them in any text that came back from a service (an error that quotes its own URL).
-SECRET_SETTINGS = ("llm_api_key", "llm_api_key_large", "hass_token", "tavily_api_key", "matrix_access_token")
+SECRET_SETTINGS = ("llm_api_key", "llm_large_api_key", "hass_token", "tavily_api_key", "matrix_access_token")
 HIDDEN = "[hidden]"
 
 
@@ -96,7 +96,7 @@ class Settings:
     llm_effort_large: str = ""
     llm_backend_large: str = ""
     llm_base_url_large: str = ""
-    llm_api_key_large: str = field(default="", repr=False)
+    llm_large_api_key: str = field(default="", repr=False)
     llm_large_for: list = field(default_factory=lambda: ["reflect", "night_pass", "builder", "review", "design"])
     llm_large_mode: str = "on"        # on | alternate (large on even days, small on odd: a trial) | off
     llm_large_weight: float = 1.0     # what a large-tier token counts for in the day's token budget (the ratio of the two prices)
@@ -206,6 +206,9 @@ class Settings:
     character_booths: str = "off"           # on: neighbors sell their own wares at home and at a market one day a week (the trade module's `wares`); off here for tests
     reminders: str = "off"                  # on: old memories come to mind by themselves (reminders.py); log: chosen and logged, not shown; off here for tests
     reminders_shown: int = 2                # slots in a world turn (a conversation scene has one)
+    precedents: str = "off"                 # on: what was tried before comes back when the like is faced (precedents.py); log: kept, chosen and logged, not shown; off here for tests
+    precedents_shown: int = 2
+    precedents_per_day: int = 12            # the most kept a day
     remind_cooldown_hours: float = 12       # a memory brought to mind stays out of mind this long, unless someone or somewhere new cues it
     wish_share: str = "off"                 # on: wishes that are not things are shared with the agent's friend, one a day (off here so a bare Settings() sends nothing)
 
@@ -258,6 +261,8 @@ class Settings:
             reminders=(e("REMINDERS") or "on").lower() if (e("REMINDERS") or "on").lower() in ("on", "log", "off") else "on",
             reminders_shown=_int("REMINDERS_SHOWN", 2),
             remind_cooldown_hours=_float("REMIND_COOLDOWN_HOURS", 12),
+            precedents=(e("PRECEDENTS") or "on").lower() if (e("PRECEDENTS") or "on").lower() in ("on", "log", "off") else "on",
+            precedents_shown=_int("PRECEDENTS_SHOWN", 2), precedents_per_day=_int("PRECEDENTS_PER_DAY", 12),
             wish_share=(e("WISH_SHARE") or "on").lower() if (e("WISH_SHARE") or "on").lower() in ("on", "off") else "on",
             version=e("PIP_VERSION") or "dev",
             revision=(e("PIP_REVISION") or "")[:7],
@@ -273,7 +278,7 @@ class Settings:
             llm_effort=e("LLM_EFFORT", "low"),
             llm_model_large=e("LLM_MODEL_LARGE", ""), llm_effort_large=e("LLM_EFFORT_LARGE", ""),
             llm_backend_large=e("LLM_BACKEND_LARGE", ""), llm_base_url_large=e("LLM_BASE_URL_LARGE", ""),
-            llm_api_key_large=e("LLM_API_KEY_LARGE", ""),
+            llm_large_api_key=e("LLM_API_KEY_LARGE", ""),
             llm_large_for=[p.strip().lower() for p in (e("LLM_LARGE_FOR") or "reflect,night_pass,builder,review,design").split(",") if p.strip()],
             llm_large_mode=(e("LLM_LARGE_MODE") or "on").lower(), llm_large_weight=_float("LLM_LARGE_WEIGHT", 1.0),
             large_share=_float("LARGE_SHARE", 0.3), large_turns_per_day=_int("LARGE_TURNS_PER_DAY", 2),

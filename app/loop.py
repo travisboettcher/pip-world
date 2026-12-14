@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from . import invented_places as invented
 from . import abilities
+from . import precedents
 from . import tiers
 from . import creations as cr
 from . import expectations as exp
@@ -987,6 +988,7 @@ class Agent:
         lines += mem.perception(self.state)
         lines += reminders.step(self.state, self.s, reminders.cue(self.state, inbox, time.time(), talk.partner(self.state)), time.time(),
                                 self.s.reminders_shown)
+        lines += precedents.step(self.state, self.s, time.time())
         lines += np.perception(self.state, self.s)
         lines += self.outreach.perception()
         lines += self._gallery()

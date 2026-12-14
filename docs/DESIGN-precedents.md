@@ -1,6 +1,6 @@
 # Design: precedents ("you've been here before")
 
-Status (2026-12-13): **designed, not built.** The roadmap's open item under "Introspection and a sense of self": "Precedents (Soar): a
+Status (2026-12-13): **releases 1, 2 and 4 built** (see "As built" at the end); the engine's own sources (3), the effect on the dice (5) and the backfill are not. The roadmap's open item under "Introspection and a sense of self": "Precedents (Soar): a
 project crossroads Pip resolves is stored as situation -> approach -> outcome". Sources: RESEARCH-self.md (Soar's impasse, substate
 and chunking; ACT-R's retrieval), DESIGN-reminders.md (the machinery this extends), DESIGN-expectations.md.
 
@@ -139,3 +139,33 @@ and agreeing outcomes; a cited group validates. The engine-neutral test passes: 
 3. **Should experience ever move the dice?** Proposed: not at first; decide from the measures.
 4. **Backfill?** Crafting's past `work` and `experiment` events hold an approach and a verdict, so the first agents could start
    with their history as precedents. Proposed: yes, once, from events that have both.
+
+## As built (2026-12-13)
+`app/precedents.py`, the `precedents` table and its `State` methods, `modules.facing`, `read.precedent` in `modules._read`; tests in
+`tests/test_precedents.py`, and in the Ashfall day. The owner's decisions 1 and 2 were taken as proposed.
+- **Likeness is counted in words, not BM25.** The design borrowed the reminders' relevance, but BM25 depends on the size of the
+  index, and an agent has dozens of precedents, not hundreds of memories. Two situations are alike by the content words they share:
+  three is fully alike (1.0), the same subject adds 0.5, being at the same place away from home or with someone who was there adds
+  0.5, and it takes 1.0 and at least one shared word to be shown. So three shared words are enough alone, two need the subject or
+  the place, and the subject alone never is. The newest 500 are looked through; there is no index to keep.
+- **The place is something faced, and it is the engine's.** Away from home, where the agent is counts as a situation ("at the
+  ruins", subject the place's label), so a module that only records precedents about a place needs to publish nothing. Modules'
+  `facing` comes first; four things faced are looked up a turn.
+- **The block stays while the situation does.** It is shown every turn the agent still faces the thing (it may not decide on the
+  first), and logged (`precedents_shown`) only when what is shown changes. Being shown is not a use; a tool call sharing three
+  content words with what was tried is, and so is `recall` finding it.
+- **Fading** is the reminders' activation with a line at about four weeks unused. Nothing is deleted.
+- **Recall** adds "What you tried before:" (three at most) when the query names a precedent's subject or shares two content words
+  with what was faced, tried or learned.
+- **Crafting** makes a precedent of every work session that had an approach (not only the notable ones: an ordinary success is the
+  "went well" half of the pair), with the ruling's lesson, and of every experiment (the hypothesis is what was tried); it publishes
+  each going project's current step, or its open question, as `facing`, `hard` when the project is stuck. Crossroads got through by
+  a revision, and abandoned projects, make none yet.
+- **Gathering** makes a precedent of each outing, about the place: how long was given to it, and whether it came to anything
+  (and whether the place was picked over). It is Ashfall's second user in practice, since Ashfall's `raids` are happenings with no
+  approach of the agent's in them.
+- **Groups** (`precedents.groups`): three or more about the same subject, with the same plain outcome, whose approaches share a
+  word, and at least one new since the last reflection. They are cited by the events they came from (`e12`), so the reflection's
+  citations and the support check needed no new kind of evidence.
+- **Not built**: precedents from expectations, meetings and word given (release 3); `PRECEDENT_EFFECT`; the backfill from past
+  `work` and `experiment` events; a precedent winning the talk scene's slot; passing one on in writing.

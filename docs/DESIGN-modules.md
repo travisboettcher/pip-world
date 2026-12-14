@@ -623,6 +623,12 @@ engine knowing nothing of it, a pack's or the engine's own modules (not the worl
   feed read only this: none of them knows a kind of crafting's any more. Crafting's events say all of it (`read_of`), and its events
   from before 0.46.0 were given their `read` once, from the shipped module's own `read_of`, with a missing craft filled in from the
   project. Starting and giving up on a project are crafting's events too (`project_started`, `project_abandoned`).
+- **Tiers and precedents (2026-12-13; DESIGN-model-tiers.md, DESIGN-precedents.md)**: a published plan may say `stuck: true` (the
+  agent can't see its way on: one reason for a turn on the large model); the `narrator` source's `ask` takes `weight: "heavy"` from a
+  shipped module (a question whose answer is lived with: a `review` to the model tiers); an event's `read` may carry `precedent`
+  (`{situation, approach, outcome: good|mixed|bad, lesson?, subject?}`, 200 characters each, the subject 40: something the agent
+  tried and how it went, kept with where it was and with whom, 12 a day); and a module may publish `facing`
+  (`[{situation, subject?, hard?}]`, two at most: what the agent is up against now), by which precedents are brought back.
 - The garden is the first feature built on them: `module_library/garden.py`; gathering the second: `module_library/gathering.py`;
   the neighbourhood the third: `module_library/neighborhood.py`; trade the fourth: `module_library/trade.py`; reading the fifth:
   `module_library/reading.py`; the sky the sixth: `module_library/sky.py`; crafting the seventh (0.42.0): `module_library/crafting.py`,

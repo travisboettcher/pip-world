@@ -18,6 +18,7 @@ from . import leaving
 from . import creations as cr
 from . import memory as mem
 from . import modules
+from . import precedents
 from . import reminders
 from . import neighbors as nb
 from . import others
@@ -628,15 +629,17 @@ async def tend(ctx: ToolContext, args: dict) -> ToolResult:
       _obj({"query": {"type": "string", "description": "what you're trying to remember, in a few words"}}, ["query"]))
 async def recall(ctx: ToolContext, args: dict) -> ToolResult:
     hits = ctx.state.recall(str(args["query"])[:200])
+    tried = precedents.recall(ctx.state, str(args["query"])[:200], time.time()) if ctx.settings.precedents != "off" else []
     if not hits:
-        return ToolResult("nothing comes to mind", followup=True)
+        return ToolResult("\n".join(tried) or "nothing comes to mind", followup=True)
     because = {}
     for h in hits:
         if h["source"] in ("insight", "change", "turning"):  # show what a belief rests on, so the agent can check it
             texts = [ctx.state.event_text(i) if k == "event" else ctx.state.reflection_text(i)
                      for k, i in ctx.state.reflection_cites(int(h["ref"]))]
             because[(h["source"], str(h["ref"]))] = [t for t in texts if t][:2]
-    return ToolResult("You remember:\n" + reminders.recall_lines(ctx.state, hits, because, time.time()), followup=True)
+    return ToolResult("You remember:\n" + reminders.recall_lines(ctx.state, hits, because, time.time())
+                      + ("\n" + "\n".join(tried) if tried else ""), followup=True)
 
 
 @tool("write_letter", "Write a letter to someone you write to. It takes a few hours to arrive, and they'll write "

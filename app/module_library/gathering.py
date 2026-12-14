@@ -86,10 +86,10 @@ def on_time(ctx):
     text = words(here["label"], round(minutes), found, depleted) + account
     items = [{"name": f[0], "qty": min(MOST, f[2])} for f in found]
     if s["interrupted"]:                                     # cut short: told plainly, at once
-        out.update(event=haul(text + " (You cut it short.)", items), wake=True)
+        out.update(event=haul(text + " (You cut it short.)", items, tried(here, minutes, items, depleted)), wake=True)
         return out
     got = ", ".join(str(i["qty"]) + " " + i["name"] for i in items) or "nothing"
-    out["store"]["trip"]["told"] = {"text": text, "items": items, "account": account}
+    out["store"]["trip"]["told"] = {"text": text, "items": items, "account": account, "tried": tried(here, minutes, items, depleted)}
     out["ask"] = {"purpose": "haul", "most": 300, "prompt": (
         ctx["agent"]["name"] + " spent about " + str(round(minutes)) + " minutes " + here["gerund"] + " at " + here["label"]
         + ". What was found (already decided; mention only these, invent no other finds): " + got + "."
@@ -99,10 +99,20 @@ def on_time(ctx):
     return out
 
 
-def haul(text, items):
-    """What came of a trip, as the engine reads it: a moment of the day, how the `gather` tool went, and a first for each new find."""
+def tried(here, minutes, items, depleted):
+    """The outing as something tried (a precedent: docs/DESIGN-precedents.md): where and in what state, how long was given to it, and
+    whether it was worth it. It is about the place."""
+    return {"situation": (here["gerund"] + " at " + here["label"])[:170] + (" when it was picked over" if depleted else ""),
+            "approach": "spent about " + str(round(minutes)) + " minutes there",
+            "outcome": "good" if len(items) > 1 else "mixed" if items else "bad", "subject": here["label"][:40]}
+
+
+def haul(text, items, precedent):
+    """What came of a trip, as the engine reads it: a moment of the day, how the `gather` tool went, a first for each new find, and the
+    outing as something tried."""
     read = {"line": text, "moment": text, "public": text, "tally": [{"group": "tool", "name": "gather", "outcome": "good" if items else "bad"}],
-            "firsts": [{"key": "found:" + i["name"], "label": "found " + i["name"]} for i in items[:8]]}
+            "firsts": [{"key": "found:" + i["name"], "label": "found " + i["name"]} for i in items[:8]],
+            **({"precedent": precedent} if precedent else {})}
     return {"kind": "haul", "data": {"items": items}, "read": read}
 
 
@@ -112,4 +122,4 @@ def on_answer(ctx):
         return {}
     said = " ".join(ctx["answer"]["text"].split())[:300]
     text = (said + told["account"]) if said else told["text"]           # the model's words, or the plain ones if none came
-    return {"store": {"trip": {"told": None}}, "event": haul(text, told["items"]), "wake": True}
+    return {"store": {"trip": {"told": None}}, "event": haul(text, told["items"], told.get("tried")), "wake": True}

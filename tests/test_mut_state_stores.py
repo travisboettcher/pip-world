@@ -604,7 +604,9 @@ def test_explicit_path_overrides_settings(tmp_path, clock):
 def test_usage_accumulates_per_day_and_budget(tmp_path, clock):
     st = mk(tmp_path, daily_token_budget=100)
     day = date.today().isoformat()
-    assert st.usage_today() == {"day": day, "input_tokens": 0, "output_tokens": 0, "calls": 0, "total_tokens": 0, "budget": 100}
+    nothing = {"input_tokens": 0, "output_tokens": 0, "calls": 0, "total_tokens": 0}
+    assert st.usage_today() == {"day": day, **nothing, "budget": 100, "spent": 0, "cost_usd": None, "budget_usd": None,
+                                "large": {**nothing, "cost_usd": None}}             # the large tier's part: docs/DESIGN-model-tiers.md
     assert st.budget_exceeded() is False
     st.add_usage(30, 20)
     st.add_usage(10, 5)

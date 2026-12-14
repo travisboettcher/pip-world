@@ -62,7 +62,7 @@ SOURCE_DEPTH, SOURCE_ARGS_MAX = 3, 16_000           # sources asked in one go: j
 # a module's own events, and how the engine reads one (`read`): what is remembered of it and shown among recent events (`line`), the
 # agent's day (`moment`), its weight (`importance`), feelings, firsts, a turning point (`goal`), what it says of the agent's abilities
 # (`tally`), the day's counts and the public feed's line
-READ_KEYS = ("line", "moment", "importance", "feel", "firsts", "goal", "tally", "counts", "public")
+READ_KEYS = ("line", "moment", "importance", "feel", "firsts", "goal", "tally", "counts", "public", "precedent")
 READ_TEXT, READ_FEEL_MOST, READ_FIRSTS, READ_TALLY, READ_COUNTS = 1_200, 20, 8, 8, 8
 TALLY_GROUPS, TALLY_OUTCOMES = ("craft", "ability", "tool"), ("good", "neutral", "bad")
 EXPECT_KINDS, EVENT_MAX = ("session", "step", "experiment"), 4_000  # the expectations an event may settle; an event's size
@@ -1079,6 +1079,12 @@ def _read(v) -> dict:
         raise Refused(f"`event.read.counts` maps up to {READ_COUNTS} names (lowercase words) to numbers: the day's counts")
     if counts:
         out["counts"] = {k: n for k, n in counts.items()}
+    if v.get("precedent") is not None:                      # what was faced, what was tried, how it went (docs/DESIGN-precedents.md)
+        from . import precedents
+        try:
+            out["precedent"] = precedents.check(v["precedent"])
+        except ValueError as e:
+            raise Refused(f"`event.read.precedent`: {e}") from None
     return out
 
 
@@ -1142,6 +1148,27 @@ def plans(state) -> list[dict]:
                         "progress": round(progress) if _number(progress, 0, 100) else None,
                         "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit,
                         "stuck": p.get("stuck") is True})                # the module's word that the agent can't see its way on
+    return out
+
+
+FACING_EACH, FACING_TEXT = 2, 200
+
+
+def facing(state) -> list[dict]:
+    """What live modules publish as what the agent is up against now (`facing`: a step of a plan, a place with something to find), for
+    precedents to be brought back by (docs/DESIGN-precedents.md): [{module, situation, subject, hard}], two a module at most. `hard` is
+    the module's word that the agent can't see its way on. Malformed ones are left out."""
+    out = []
+    for m in state.modules("live"):
+        raw = (m.get("facts") or {}).get("facing")
+        if not isinstance(raw, list):
+            continue
+        ok = [f for f in raw if isinstance(f, dict) and isinstance(f.get("situation"), str) and f["situation"].strip()
+              and len(f["situation"]) <= FACING_TEXT]
+        for f in ok[:FACING_EACH]:
+            subject = f.get("subject") if isinstance(f.get("subject"), str) else ""
+            out.append({"module": m["name"], "situation": " ".join(f["situation"].split()), "subject": " ".join(subject.lower().split()),
+                        "hard": f.get("hard") is True})
     return out
 
 
@@ -1357,6 +1384,9 @@ def apply(state, m: dict, changes: list, now: float) -> dict:
             budget["creation"] += 1
         elif kind == "event":
             event_id = state.log(val["kind"], **val["data"], by=m["name"])                # `read`, if given, among its data
+            if (val["data"].get("read") or {}).get("precedent"):
+                from . import precedents
+                precedents.record(state, f"module:{m['name']}", val["data"]["read"]["precedent"], event_id, now)
             for e in val["expect"]:
                 state.add_expectation(e["kind"], None, e.get("group", ""), e["subject"], e, event_id)        # `group`: what it's about (a craft)
             budget["event"] += 1
@@ -1699,7 +1729,8 @@ async def _answered(state, settings, gm, a: dict, purpose: str | None = None) ->
     if a.get("mentions"):
         from . import invented_places
         mention = invented_places.mention_instruction(state, settings)
-    raw = await gm.structured(a["prompt"] + (f"\n{mention}" if mention else ""), a["schema"], bool(mention), purpose) if gm else None
+    heavy = {"purpose": purpose} if purpose else {}             # an ordinary question is asked as it always was
+    raw = await gm.structured(a["prompt"] + (f"\n{mention}" if mention else ""), a["schema"], bool(mention), **heavy) if gm else None
     data, why = check_args(a["schema"], {k: v for k, v in (raw or {}).items() if k in a["schema"]["properties"]}) if raw else ({}, "none")
     out = {"text": "", "data": None if why else {k: (clip_text(v) if isinstance(v, str) else v) for k, v in data.items()}}
     if raw and mention and isinstance(raw.get("mentions_place"), dict):
