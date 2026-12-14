@@ -17,6 +17,11 @@ Served on port 8000 (`/state`, `/events`, `POST /inbox`, `POST /tick`, and the d
   vendor answers in `tests/fixtures/llm/` through a mocked HTTP layer (`tests/test_llm_backends.py`).
 - `PACING`: `heartbeat_events` (default) | `fixed_tick` | `manual` (only `POST /tick`)
 - `MAX_CALLS_PER_TICK` (default 3): extra LLM calls in one wake happen only when a tool result needs a response (currently `web_search` and tool errors). `1` restores one-call-per-tick.
+- Model tiers (DESIGN-model-tiers.md): `LLM_MODEL_LARGE` (with `LLM_EFFORT_LARGE`, and `LLM_BACKEND_LARGE`, `LLM_BASE_URL_LARGE`,
+  `LLM_API_KEY_LARGE` if it is another service) takes the purposes in `LLM_LARGE_FOR` (default `reflect,night_pass,builder,review,design`);
+  `LLM_LARGE_MODE` `on|alternate|off`; `LLM_LARGE_WEIGHT` is what a large token counts against the token budget; `LARGE_SHARE` (0.3) the
+  most of a day the large tier may take; `LARGE_TURNS_PER_DAY` (2) an agent's own large turns. A budget in money: `LLM_PRICE_IN`,
+  `LLM_PRICE_OUT`, `LLM_PRICE_IN_LARGE`, `LLM_PRICE_OUT_LARGE` (USD per million tokens) and `DAILY_BUDGET_USD` (`DAILY_BUDGET_USD_<KEY>`).
 - `TOOLS`: comma list of registered tools. `DAILY_TOKEN_BUDGET` (default 5M, ~$0.70/day on Haiku 5.5) caps spend; ticks pause when hit.
 
 Add a backend in `brain/app/llm/` and register it in `llm/__init__.py`; add a pacing policy in `pacing.py`.

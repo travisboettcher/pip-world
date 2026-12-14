@@ -153,3 +153,19 @@ async def test_a_failing_channel_does_not_break_the_handler(tmp_path):
     ch.fail = True
     await ch.inject("u1", "/status", message_id="f1")                             # must not raise
     assert st.pending_inbox() == []
+
+
+def test_usage_says_what_the_large_tier_took_and_what_the_day_cost(tmp_path):
+    """docs/DESIGN-model-tiers.md: the day's tokens are known for each tier, and in money where prices are set."""
+    s, st, *_ = make(tmp_path, daily_token_budget=10_000, llm_large_weight=5.0)
+    st.add_usage(1200, 300)
+    st.add_usage(400, 100, "large")
+    assert ask(st, s, "/usage") == ("Usage\n2,000 of 10,000 tokens today (40%). Calls: 2.\n"
+                                    "Of those, 500 were the larger model's (1 call); each counts 5 against the budget.")
+    (tmp_path / "b").mkdir()
+    s2, st2, *_ = make(tmp_path / "b", daily_budget_usd=2.0, llm_price_in=1.0, llm_price_out=5.0, llm_price_in_large=10.0, llm_price_out_large=50.0)
+    st2.add_usage(100_000, 20_000)
+    st2.add_usage(10_000, 2_000, "large")
+    st2.add_usage(10_000, 2_000, "large")
+    assert ask(st2, s2, "/usage") == ("Usage\n$0.60 of $2.00 today (30%). 144,000 tokens, calls: 3.\n"
+                                      "Of those, 24,000 were the larger model's (2 calls): $0.40.")

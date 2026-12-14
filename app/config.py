@@ -44,13 +44,25 @@ def _log_format(raw: str) -> str:
     return fmt
 
 
+def _usd_budgets() -> dict:
+    """{agent key: dollars a day} from DAILY_BUDGET_USD_<KEY>; one that isn't a number is left out."""
+    out = {}
+    for k, v in os.environ.items():
+        if k.startswith("DAILY_BUDGET_USD_"):
+            try:
+                out[k[len("DAILY_BUDGET_USD_"):].lower()] = float(v)
+            except ValueError:
+                pass
+    return out
+
+
 def _float(name: str, default: float) -> float:
     return float(os.environ.get(name) or default)
 
 
 # The settings that hold credentials (docs/DESIGN-security.md). Their values never enter a prompt, an event, a page or a message: they are
 # left out of a Settings' repr, and `scrub` hides them in any text that came back from a service (an error that quotes its own URL).
-SECRET_SETTINGS = ("llm_api_key", "hass_token", "tavily_api_key", "matrix_access_token")
+SECRET_SETTINGS = ("llm_api_key", "llm_api_key_large", "hass_token", "tavily_api_key", "matrix_access_token")
 HIDDEN = "[hidden]"
 
 
@@ -78,6 +90,26 @@ class Settings:
     llm_vision: str = ""              # '' = the backend's default; '0' off, '1' on (can the model look at pictures?)
     looks_per_day: int = 20
     llm_effort: str = "low"
+    # Model tiers (docs/DESIGN-model-tiers.md): with a large model set, the purposes in llm_large_for go to it. Its backend, address
+    # and key are the small tier's unless given.
+    llm_model_large: str = ""
+    llm_effort_large: str = ""
+    llm_backend_large: str = ""
+    llm_base_url_large: str = ""
+    llm_api_key_large: str = field(default="", repr=False)
+    llm_large_for: list = field(default_factory=lambda: ["reflect", "night_pass", "builder", "review", "design"])
+    llm_large_mode: str = "on"        # on | alternate (large on even days, small on odd: a trial) | off
+    llm_large_weight: float = 1.0     # what a large-tier token counts for in the day's token budget (the ratio of the two prices)
+    large_share: float = 0.3          # the most of a day's budget the large tier may take; past it, large purposes run small
+    large_turns_per_day: int = 2      # an agent's own turns on the large tier a day (0: none)
+    # A budget in money: each tier's prices per million tokens (settings, since prices change), and the day's cap. Without prices the
+    # token budget stands, a large token counting llm_large_weight; a large tier without prices of its own is the small one's times it.
+    llm_price_in: float = 0.0
+    llm_price_out: float = 0.0
+    llm_price_in_large: float = 0.0
+    llm_price_out_large: float = 0.0
+    daily_budget_usd: float = 0.0     # 0: the token budget
+    agent_budgets_usd: dict = field(default_factory=dict)   # an agent's own (DAILY_BUDGET_USD_<KEY>)
     llm_max_tokens: int = 2048
     max_calls_per_tick: int = 3
 
@@ -239,6 +271,15 @@ class Settings:
             llm_base_url=e("LLM_BASE_URL", ""),
             llm_api_key=e("LLM_API_KEY", ""),
             llm_effort=e("LLM_EFFORT", "low"),
+            llm_model_large=e("LLM_MODEL_LARGE", ""), llm_effort_large=e("LLM_EFFORT_LARGE", ""),
+            llm_backend_large=e("LLM_BACKEND_LARGE", ""), llm_base_url_large=e("LLM_BASE_URL_LARGE", ""),
+            llm_api_key_large=e("LLM_API_KEY_LARGE", ""),
+            llm_large_for=[p.strip().lower() for p in (e("LLM_LARGE_FOR") or "reflect,night_pass,builder,review,design").split(",") if p.strip()],
+            llm_large_mode=(e("LLM_LARGE_MODE") or "on").lower(), llm_large_weight=_float("LLM_LARGE_WEIGHT", 1.0),
+            large_share=_float("LARGE_SHARE", 0.3), large_turns_per_day=_int("LARGE_TURNS_PER_DAY", 2),
+            llm_price_in=_float("LLM_PRICE_IN", 0.0), llm_price_out=_float("LLM_PRICE_OUT", 0.0),
+            llm_price_in_large=_float("LLM_PRICE_IN_LARGE", 0.0), llm_price_out_large=_float("LLM_PRICE_OUT_LARGE", 0.0),
+            daily_budget_usd=_float("DAILY_BUDGET_USD", 0.0), agent_budgets_usd=_usd_budgets(),
             llm_vision=e("LLM_VISION", ""),
             looks_per_day=_int("LOOKS_PER_DAY", 20),
             llm_max_tokens=_int("LLM_MAX_TOKENS", 2048),

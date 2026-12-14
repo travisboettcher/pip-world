@@ -1140,7 +1140,8 @@ def plans(state) -> list[dict]:
             out.append({"module": m["name"], "id": p["id"], "name": p["name"].strip()[:60], "status": p["status"],
                         "last_touched": float(touched) if _number(touched, 0, 1e11) else 0.0,
                         "progress": round(progress) if _number(progress, 0, 100) else None,
-                        "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit})
+                        "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit,
+                        "stuck": p.get("stuck") is True})                # the module's word that the agent can't see its way on
     return out
 
 
@@ -1449,7 +1450,8 @@ async def call(state, settings, runner, m: dict, hook: str, now: float, trial: b
     from . import sources as src
     q = done.pop("source")
     depth, origin = (int(hook.split(":")[1]), hook.split(":", 2)[2]) if hook.startswith("on_source:") else (0, hook)
-    answer = await src.ask(q["name"], q["op"], q["args"], settings, int(now) * 7919 + m["id"])
+    args = q["args"] if m["author"] == SHIPPED else {k: v for k, v in q["args"].items() if k != "weight"}   # only a reviewed module's
+    answer = await src.ask(q["name"], q["op"], args, settings, int(now) * 7919 + m["id"])                    # question may be heavy
     then = await call(state, settings, runner, m, f"on_source:{depth + 1}:{origin}", now, trial=trial, **{**extra, "source": {**q, "answer": answer}})
     return {**done, "ok": done["ok"] and then["ok"], "error": then["error"] or done["error"], "refused": then["refused"],   # asking was a change
             "wake": done["wake"] or then["wake"], "reply": then["reply"] or done["reply"]}
@@ -1688,7 +1690,7 @@ async def answer(state, settings, gm, runner, now: float | None = None, scope: s
     return wake
 
 
-async def _answered(state, settings, gm, a: dict) -> dict:
+async def _answered(state, settings, gm, a: dict, purpose: str | None = None) -> dict:
     """The model's answer to an ask: {text} for words; {text: "", data} for a schema (data None if what came back didn't fit), with the
     place a character mentioned when the ask carries `mentions`."""
     if "schema" not in a:
@@ -1697,7 +1699,7 @@ async def _answered(state, settings, gm, a: dict) -> dict:
     if a.get("mentions"):
         from . import invented_places
         mention = invented_places.mention_instruction(state, settings)
-    raw = await gm.structured(a["prompt"] + (f"\n{mention}" if mention else ""), a["schema"], bool(mention)) if gm else None
+    raw = await gm.structured(a["prompt"] + (f"\n{mention}" if mention else ""), a["schema"], bool(mention), purpose) if gm else None
     data, why = check_args(a["schema"], {k: v for k, v in (raw or {}).items() if k in a["schema"]["properties"]}) if raw else ({}, "none")
     out = {"text": "", "data": None if why else {k: (clip_text(v) if isinstance(v, str) else v) for k, v in data.items()}}
     if raw and mention and isinstance(raw.get("mentions_place"), dict):

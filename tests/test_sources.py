@@ -302,3 +302,47 @@ def test_a_question_whose_answer_has_an_answer_that_doesnt_fit_is_refused():
     assert M._ask({"prompt": "p", "schema": {"properties": {"ids": {"type": "array", "items": {"type": "string"}}}, "required": ["ids"]}})["schema"]
     with pytest.raises(M.Refused, match="`ask.schema` is"):
         M._ask({"prompt": "p", "schema": {"properties": {"ok": {"type": "string"}, "bad": {"type": "date"}}, "required": ["ok"]}})
+
+
+# --- a heavy question (docs/DESIGN-model-tiers.md) ----------------------------------------------------------------------------------
+async def test_a_heavy_question_is_a_review_and_an_ordinary_one_a_judgement(tmp_path, monkeypatch):
+    s, st, gm, agent = make(tmp_path, [report(verdict="good"), report(verdict="good")])
+    seen = []
+    real = agent.gm.ask
+
+    async def spy(*a, **kw):
+        seen.append(kw.get("tier_purpose"))
+        return await real(*a, **kw)
+    monkeypatch.setattr(agent.gm, "ask", spy)
+    await sources.ask("narrator", "ask", {"prompt": "Review the plan.", "schema": JUDGE, "weight": "heavy"}, s, 1)
+    await sources.ask("narrator", "ask", {"prompt": "Judge the kite.", "schema": JUDGE}, s, 1)
+    assert seen == ["review", None]
+
+
+async def test_a_weight_is_heavy_or_nothing(tmp_path):
+    s, st, gm, agent = make(tmp_path, [report(verdict="good")])
+    for bad in ("light", "large", 1, True):
+        got = await sources.ask("narrator", "ask", {"prompt": "p", "schema": JUDGE, "weight": bad}, s, 1)
+        assert got == {"error": '`weight` is "heavy" for a question worth more thought, or left out'}
+    assert gm.calls == []
+
+
+async def test_only_a_shipped_modules_question_may_be_heavy(tmp_path, monkeypatch):
+    s, st, gm, agent = make(tmp_path, modules="on", module_runner="local")
+    asked = []
+
+    async def fake_ask(name, op, args, settings, seed):
+        asked.append(args)
+        return {"data": None}
+    monkeypatch.setattr(sources, "ask", fake_ask)
+    code = ('def on_action(ctx):\n    return {"source": {"name": "narrator", "op": "ask", "args": {"prompt": "p", "weight": "heavy", '
+            '"schema": {"properties": {"v": {"type": "string"}}, "required": []}}}}\n'
+            'def on_source(ctx):\n    return {}\n')
+    man = dict(hooks=["on_action", "on_source"], proposes=["source"], sources=["narrator"], tools=TOOL)
+    theirs = live(st, rule(name="theirs", **man), code)
+    ours = live(st, rule(name="ours", **man), code, author=M.SHIPPED)
+    for m in (theirs, ours):
+        m = st.module(m["id"])
+        await M.use_tool(st, s, M.LocalRunner(), m, m["manifest"]["tools"][0], {}, NOW)
+    assert ["weight" in a for a in asked] == [False, True]
+    assert asked[0]["prompt"] == "p" and "schema" in asked[0]

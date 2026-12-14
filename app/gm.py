@@ -11,6 +11,7 @@ import json
 import logging
 import re
 
+from .llm import router
 from .llm.base import LLMBackend, ToolSpec
 from . import invented_places
 from . import metrics
@@ -44,20 +45,27 @@ class GameMaster:
         return self._agent or world_pack.active().agent
 
     async def ask(self, task: str, properties: dict, required: list[str], purpose: str,
-                  system: str | None = None, max_tokens: int | None = None) -> dict | None:
-        """One structured call. Returns the report's arguments, or None (caller falls back)."""
+                  system: str | None = None, max_tokens: int | None = None, tier_purpose: str | None = None) -> dict | None:
+        """One structured call. Returns the report's arguments, or None (caller falls back). `purpose` labels it in the log; what
+        it is for, as the model tiers see it, follows from the label unless the caller says (docs/DESIGN-model-tiers.md). A purpose
+        the large tier takes runs on the small one once the large tier has had its share of the day, or when it fails."""
         if self.state.budget_exceeded():
             return None
+        what = tier_purpose or router.purpose_of(purpose)
+        wanted = router.pick(self.backend, what)[1] == "large"
+        roomy = not wanted or self.state.large_room()
         spec = ToolSpec("report", "Report your answer.", {"type": "object", "properties": properties,
                                                             "required": required})
         try:
-            resp = await metrics.complete(self.backend, system=system or self.system, messages=[{"role": "user", "content": task}],
-                                               tools=[spec], max_tokens=max_tokens or self.max_tokens)
+            resp = await metrics.complete(self.backend, purpose=what, tier=None if roomy else "small", system=system or self.system,
+                                          messages=[{"role": "user", "content": task}], tools=[spec], max_tokens=max_tokens or self.max_tokens)
         except Exception as e:
             log.warning("gm %s failed: %s", purpose, e)
             self.state.log("gm_error", purpose=purpose, error=f"{type(e).__name__}: {e}")
             return None
-        self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
+        self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens, resp.tier)
+        if wanted and resp.tier != "large":
+            self.state.log("tier_small", purpose=what, why="failed" if resp.fell_back else "share")
         out = next((c.arguments for c in resp.tool_calls if c.name == "report"), None)
         if out is None and resp.text:
             m = re.search(r"\{.*\}", resp.text, re.S)
@@ -105,10 +113,11 @@ class GameMaster:
                                      **({"action": {"type": "string"}} if actions else {})}, ["text"], "use")
 
     # --- phase 3: companions ------------------------------------------------
-    async def structured(self, prompt: str, schema: dict, mentions: bool = False) -> dict | None:
+    async def structured(self, prompt: str, schema: dict, mentions: bool = False, purpose: str | None = None) -> dict | None:
         """An answer as data, for a module's ask with a schema (modules.py): the engine checks it against the schema."""
         props = {k: {kk: vv for kk, vv in p.items() if kk in ("type", "description", "enum", "items")} for k, p in schema["properties"].items()}
-        return await self.ask(prompt, {**props, **self._mentions("x" if mentions else "")}, schema["required"], "module_structured")
+        return await self.ask(prompt, {**props, **self._mentions("x" if mentions else "")}, schema["required"], "module_structured",
+                              tier_purpose=purpose)
 
     async def words(self, prompt: str, most: int) -> str | None:
         """Words a module asked for (modules.py, `ask`): its own prompt, answered plainly, trimmed to `most` characters. None if none came."""

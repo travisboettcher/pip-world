@@ -1,6 +1,6 @@
 # Design: model tiers (a bigger model for the few calls that shape everything else)
 
-Status (2026-12-13): **designed, not built.** The roadmap's open item "Model escalation (Haiku -> bigger) for hard decisions".
+Status (2026-12-13): **releases 1-3 and 5 built** (see "As built" at the end); the trial's page (4) and sleeping on it (6) are not. The roadmap's open item "Model escalation (Haiku -> bigger) for hard decisions".
 
 ## Why
 Every model call in a world goes through one backend with one model and one effort (`LLM_MODEL`, `LLM_EFFORT=low`): an agent's world
@@ -116,3 +116,29 @@ calls a real API.
 3. Money or weighted tokens for the budget (proposed: money, with the weight as the fallback).
 4. The share (proposed 30%) and large turns a day (proposed 2).
 5. Whether "sleeping on it" is wanted at all.
+
+## As built (2026-12-13)
+`app/llm/router.py` (the purposes, `Router`, `pick`), `metrics.complete` (the routed, counted call and the fallback), `app/tiers.py`
+(large turns), `State.add_usage` / `usage_today` / `large_room` / `budget_exceeded`; tests in `tests/test_router.py` and
+`tests/test_tiers.py`. The owner's decisions were taken as proposed, each a setting.
+- **Purposes** are named at every call: `turn` and `talk` by the loop, the narrator's by its own label (`router.LABELS`; anything
+  unlisted is `narrate`). `world_llm_calls_by_purpose{purpose,tier}` and `world_llm_fallbacks{purpose}` are new metric families; the
+  existing ones keep their labels, so nothing outside the repo has to change.
+- **Usage by tier**: the `usage` table stays the day's total and `usage_large` holds the large tier's part of it (no migration).
+  `usage_today()` adds `large`, `spent` (tokens as the budget counts them), `cost_usd` and `budget_usd`.
+- **The share** is checked before each large call; past it the call runs small and a `tier_small` event says why (`share`, or `failed`
+  when the large tier raised and the small one answered).
+- **No night's reserve.** The design reserved the reflection's cost out of the share. It isn't needed as built: a reflection waits
+  for the day's budget to come back (`memory.due`), so it runs against a fresh day's share.
+- **Large turns**: after a night's sleep (three hours or more, slept through), after a program was turned down, after a major
+  happening, and with a plan a module publishes as `stuck` (once a day a plan). A turning point is not a reason yet. The tier is chosen
+  before the turn; if the large tier fails on the turn's first call the whole turn is small and the reason is kept for another; a
+  failure later in the turn raises, as any failed call does, because the small model can't take up the large one's earlier answers.
+- **A heavy question**: the `narrator` source's `ask` takes `weight: "heavy"` and is then a `review`. Only a shipped module's is
+  honoured (anyone else's `weight` is dropped before the source sees it). Crafting marks its plan review and its design, and
+  publishes `stuck` for a project at a crossroads or with its last two tries gone badly.
+- **Money**: with `LLM_PRICE_IN` or `LLM_PRICE_OUT` set, `DAILY_BUDGET_USD` replaces the token budget; a large tier without prices
+  of its own is the small one's times `LLM_LARGE_WEIGHT`. `/usage` shows whichever is in force, and the large tier's part.
+- **The world's meter is still open**: the builder's night is counted through the world's first agent, on either tier.
+- **Not built**: `GET /tiers` and the dashboard's two columns for the alternating trial (`LLM_LARGE_MODE=alternate` itself works);
+  a model per agent; `note_to_self(section: question)`.

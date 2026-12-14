@@ -961,13 +961,16 @@ async def program(ctx: ToolContext, args: dict) -> ToolResult:
     try:
         man = modules.program_manifest(str(args.get("code") or ""), c, args.get("events"))
     except (modules.Refused, modules.sandbox.Rejected) as e:
+        ctx.state.set_meta(program_refused="1")                   # the next turn is worth more thought (tiers.py)
         return ToolResult(f"your program wasn't accepted: {e}. Fix it and send it again.", followup=True)
     ctx.state.set_meta(programs_day=today, programs_n=str(n + 1))
     old = modules.programs(ctx.state).get(c["name"].lower())
     r = await modules.propose(ctx.state, ctx.settings, ctx.runner, "agent", man, args["code"], f"{world_pack.active().agent.possessive} program for {world_pack.active().agent.their} {c['name']}.",
                               replaces=old["id"] if old and old["status"] != "rejected" and old["name"] == man["name"] else None)
     if "error" in r:
+        ctx.state.set_meta(program_refused="1")
         return ToolResult(f"your program wasn't accepted: {r['error']}. Fix it and send it again.", followup=True)
+    ctx.state.set_meta(program_refused="0")
     m = ctx.state.module(r["id"])
     ctx.state.log("programmed", name=c["name"], version=m["version"], status=m["status"])
     trial = modules.trial_text(r["report"])

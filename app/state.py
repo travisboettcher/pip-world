@@ -218,6 +218,10 @@ CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS usage_large (
+  day TEXT PRIMARY KEY, input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0
+);
 """
 
 NOTE_IMPORTANCE = {"diary": 4, "learned": 4, "ambitions": 4}  # other notes: 3
@@ -1802,25 +1806,55 @@ class State:
         return sorted((dict(r) for r in rows), key=lambda r: float(r["ts"]))
 
     # --- usage / budget ----------------------------------------------
-    def add_usage(self, input_tokens: int, output_tokens: int) -> None:
+    def add_usage(self, input_tokens: int, output_tokens: int, tier: str = "small") -> None:
+        """A call's tokens, in the day's total and, for the large tier, in its own count too (docs/DESIGN-model-tiers.md)."""
         day = date.today().isoformat()
         with self.lock:
-            self.db.execute(
-                "INSERT INTO usage (day, input_tokens, output_tokens, calls) VALUES (?, ?, ?, 1) "
-                "ON CONFLICT(day) DO UPDATE SET input_tokens = input_tokens + excluded.input_tokens, "
-                "output_tokens = output_tokens + excluded.output_tokens, calls = calls + 1",
-                (day, input_tokens, output_tokens),
-            )
+            for table in ("usage", "usage_large") if tier == "large" else ("usage",):
+                self.db.execute(
+                    f"INSERT INTO {table} (day, input_tokens, output_tokens, calls) VALUES (?, ?, ?, 1) "
+                    "ON CONFLICT(day) DO UPDATE SET input_tokens = input_tokens + excluded.input_tokens, "
+                    "output_tokens = output_tokens + excluded.output_tokens, calls = calls + 1",
+                    (day, input_tokens, output_tokens),
+                )
             self.db.commit()
         stats_mod.spend(self, input_tokens + output_tokens)            # what it cost tires whoever made the call (DESIGN-stamina.md)
 
     def usage_today(self) -> dict:
+        """The day's tokens and calls; the large tier's part of them (`large`); `spent`, what counts against the token budget (a large
+        token counts its weight); and, where prices are set, what the day has cost."""
+        day, s = date.today().isoformat(), self.s
         with self.lock:
-            r = self.db.execute("SELECT * FROM usage WHERE day = ?", (date.today().isoformat(),)).fetchone()
-        used = dict(r) if r else {"day": date.today().isoformat(), "input_tokens": 0, "output_tokens": 0, "calls": 0}
+            r = self.db.execute("SELECT * FROM usage WHERE day = ?", (day,)).fetchone()
+            lg = self.db.execute("SELECT input_tokens, output_tokens, calls FROM usage_large WHERE day = ?", (day,)).fetchone()
+        used = dict(r) if r else {"day": day, "input_tokens": 0, "output_tokens": 0, "calls": 0}
+        large = dict(lg) if lg else {"input_tokens": 0, "output_tokens": 0, "calls": 0}
         used["total_tokens"] = used["input_tokens"] + used["output_tokens"]
-        used["budget"] = self.s.daily_token_budget
+        large["total_tokens"] = large["input_tokens"] + large["output_tokens"]
+        used["budget"] = s.daily_token_budget
+        used["spent"] = used["total_tokens"] + (s.llm_large_weight - 1) * large["total_tokens"]
+        priced = s.llm_price_in > 0 or s.llm_price_out > 0
+        large_in = s.llm_price_in_large or s.llm_price_in * s.llm_large_weight
+        large_out = s.llm_price_out_large or s.llm_price_out * s.llm_large_weight
+        large["cost_usd"] = (large["input_tokens"] * large_in + large["output_tokens"] * large_out) / 1e6 if priced else None
+        used["cost_usd"] = (((used["input_tokens"] - large["input_tokens"]) * s.llm_price_in
+                             + (used["output_tokens"] - large["output_tokens"]) * s.llm_price_out) / 1e6 + large["cost_usd"]) if priced else None
+        used["budget_usd"] = s.daily_budget_usd if priced and s.daily_budget_usd > 0 else None
+        used["large"] = large
         return used
 
+    def large_room(self) -> bool:
+        """Whether the large tier may still be used today: the day isn't spent, and the large tier has had less than its share of it."""
+        u = self.usage_today()
+        if self.budget_exceeded():
+            return False
+        if u["budget_usd"] is not None:
+            return u["large"]["cost_usd"] < self.s.large_share * u["budget_usd"]
+        return u["large"]["total_tokens"] * self.s.llm_large_weight < self.s.large_share * u["budget"]
+
     def budget_exceeded(self) -> bool:
-        return self.usage_today()["total_tokens"] >= self.s.daily_token_budget
+        u = self.usage_today()
+        if u["budget_usd"] is not None:                              # a budget in money replaces the token budget
+            return u["cost_usd"] >= u["budget_usd"]
+        return u["spent"] >= u["budget"]
+

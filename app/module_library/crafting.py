@@ -300,6 +300,12 @@ def crossroads(p):
     return p["status"] == "active" and current_stage(p) is None and bool(p["questions"])
 
 
+def is_stuck(p):
+    """Going, and the agent can't see its way on: at a crossroads, or its last two tries both went badly."""
+    last = [h["result"] for h in p["history"] if h.get("kind") != "experiment"][-2:]
+    return p["status"] == "active" and (crossroads(p) or (len(last) == 2 and all(r in ("setback", "blowup") for r in last)))
+
+
 def percent(p):
     total = sum(s["minutes"] for s in p["stages"])
     done = sum(min(s["progress"], s["minutes"]) for s in p["stages"])
@@ -586,10 +592,12 @@ def published(ctx, store):
             last = p["history"][-1] if p["history"] else None
             out[-1].update(needs=dict(st["materials"]) if st and not st["started"] else {},
                            last={"result": last["result"], "text": clip(last["text"], 160)} if last else None)
+    stuck = {p["id"] for p in ps.values() if is_stuck(p)}
     extra = {**meta(ctx), **((store.get("meta") or {}).get("all") or {})}.get("extra_slots", 0)
     going = [p for p in out if p["status"] in ("active", "paused")]
     plans = [{"id": p["id"], "name": p["name"], "status": p["status"], "progress": p["percent"], "last_touched": p["last_worked"],
-              "about": clip(p["goal"], 160)} for p in going + [p for p in out if p not in going][-5:]]
+              "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {})}
+             for p in going + [p for p in out if p not in going][-5:]]
     return {"projects": out[-40:], "skills": {c: {"xp": round(x, 1), "level": level(x)} for c, x in sk.items()},
             "plans": plans, "plan_limit": min(ctx["params"]["cap"], ctx["params"]["most"] + extra)}
 
@@ -609,8 +617,12 @@ def finish(ctx, out, store=None):
 
 
 # --- the narrator's tasks -------------------------------------------------------------------------------------------------------------
+HEAVY = ("review", "design")          # questions whose answers are lived with: the world may give them more thought
+
+
 def ask(prompt, props, required, purpose):
-    return {"name": "narrator", "op": "ask", "args": {"prompt": prompt, "schema": {"properties": props, "required": required}}}
+    return {"name": "narrator", "op": "ask", "args": {"prompt": prompt, "schema": {"properties": props, "required": required},
+                                                      **({"weight": "heavy"} if purpose in HEAVY else {})}}
 
 
 def brief(ctx, p):

@@ -92,10 +92,14 @@ class Sky:
                                                "next_rising": w.next_rising, "next_setting": w.next_setting}}
 
 
+HEAVY = "heavy"          # a question's `weight`: one whose answer is lived with (a plan's review, a design); docs/DESIGN-model-tiers.md
+
+
 class Narrator:
-    """The world's narrator (the GM), asked for a judgement as data within the call: {prompt, schema} -> {data}, checked against the
-    schema as a structured ask's answer is (none if what came back didn't fit, or the day's tokens are spent). The engine adds the world's
-    voice (the narrator's system prompt); the module writes the task."""
+    """The world's narrator (the GM), asked for a judgement as data within the call: {prompt, schema, weight?} -> {data}, checked against
+    the schema as a structured ask's answer is (none if what came back didn't fit, or the day's tokens are spent). The engine adds the
+    world's voice (the narrator's system prompt); the module writes the task. A module never names a model: at most it says a question
+    is a heavy one, and the model tiers decide what that is worth."""
     ops = ("ask",)
     PROMPT_MAX = 12_000
 
@@ -112,13 +116,16 @@ class Narrator:
             return {"error": f"`prompt` is the task, at most {self.PROMPT_MAX} characters"}
         if args.get("schema") is None:
             return {"error": "`schema` is what the answer holds: {properties, required?}"}
+        if args.get("weight") not in (None, HEAVY):
+            return {"error": f'`weight` is "{HEAVY}" for a question worth more thought, or left out'}
         try:
             a = modules._ask({"prompt": "the task", "schema": args["schema"]})
         except modules.Refused as e:
             return {"error": str(e)}
         if self.gm is None:
             return {"data": None}
-        got = await modules._answered(_wired["agent"].state, self.s, self.gm, {**a, "prompt": prompt.strip()})
+        got = await modules._answered(_wired["agent"].state, self.s, self.gm, {**a, "prompt": prompt.strip()},
+                                      purpose="review" if args.get("weight") == HEAVY else None)   # the tiers decide what that buys
         return {"data": got["data"]}
 
 

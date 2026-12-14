@@ -574,3 +574,30 @@ def test_crafting_events_from_before_they_said_how_they_read_are_given_it_once(t
     again = st.log("work", project="Kite", stage="frame", result="good", text="new")
     State(s)
     assert "read" not in {e["id"]: e["data"] for e in st.events(10)}[again]                               # once
+
+
+# --- what the model tiers are told (docs/DESIGN-model-tiers.md) ---------------------------------------------------------------------
+def test_the_review_and_the_design_are_heavy_questions_and_the_everyday_ones_are_not():
+    from app import creations as cr
+    c = ctx_of(making={"capabilities": cr.menu(False), "companion": cr.menu(True)[-1], "companion_from": 4})
+    p = {"name": "radio", "craft": "wireless", "goal": "hear the world", "difficulty": 4, "history": [{"stage": "wind", "text": "wound it."}]}
+    assert G["review_task"](c, "kite", "fly", [{"name": "cut", "minutes": 30, "materials": {}}])["args"]["weight"] == "heavy"
+    assert G["design_task"](c, p, "sound", [])["args"]["weight"] == "heavy"
+    for everyday in ("adjudicate", "narrate", "experiment", "revise"):
+        assert "weight" not in G["ask"]("p", {}, [], everyday)["args"]
+
+
+async def test_a_project_at_a_crossroads_or_set_back_twice_running_is_published_as_stuck(tmp_path):
+    from tests.test_projects import given
+    s, st, gm, agent = make(tmp_path)
+    cut = [{"name": "cut", "minutes": 60, "progress": 30}]
+    done = [{"name": "cut", "minutes": 60, "progress": 60}]
+    bad = lambda *results: [{"ts": 1.0 + i, "stage": "cut", "result": r, "minutes": 30, "text": "t"} for i, r in enumerate(results)]  # noqa: E731
+    await given(st, {"name": "going", "stages": cut, "history": bad("setback", "good")},
+                {"name": "crossroads", "stages": done, "questions": ["why does it hum?"]},
+                {"name": "twice", "stages": cut, "history": bad("good", "setback", "blowup")},
+                {"name": "once", "stages": cut, "history": bad("setback")},
+                {"name": "on hold", "status": "paused", "stages": cut, "history": bad("setback", "setback")})
+    assert {p["name"]: p.get("stuck", False) for p in M.published(st, "plans")} == {
+        "going": False, "crossroads": True, "twice": True, "once": False, "on hold": False}
+    assert [p["name"] for p in M.plans(st) if p["stuck"]] == ["crossroads", "twice"]
