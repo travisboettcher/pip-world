@@ -88,6 +88,7 @@ class World:
         self.agents: list["Agent"] = []
         self.talks: dict[frozenset, asyncio.Task] = {}          # the talks between its agents going on now (Agent._hold_talk), by the pair's keys
         self.talks_since: dict[frozenset, float] = {}           # ...and when each began (/healthz: a talk going on far past its stretch is late)
+        self.among: dict[frozenset, talk.Scene] = {}            # ...and who is in each (more than two once someone joins: talk.Scene)
         others.use(self)                                       # who else lives here, for code acting as one of them
         sources.wire(self)                                     # the books and the like modules may ask (sources.py)
 
@@ -99,6 +100,40 @@ class World:
         """Who the agent is in a talk with just now, if anyone."""
         pair = next((p for p, t in self.talks.items() if agent.identity.key in p and not t.done()), None)
         return next((a for a in self.agents if pair and a is not agent and a.identity.key in pair), None)
+
+    def talking_among(self, agent: "Agent") -> list["Agent"]:
+        """Everyone the agent is in a talk with just now."""
+        pair = next((p for p, t in self.talks.items() if agent.identity.key in p and not t.done()), None)
+        return [a for a in self.agents if pair and a is not agent and a.identity.key in pair]
+
+    def join(self, member: "Agent", joiner: "Agent", asked: "Agent | None" = None) -> bool:
+        """`joiner` comes into the talk `member` is in (one spoke to the other, here): True if there is one with room, and they are
+        in none themself. The next line is `asked`'s: the one spoken to (the member, unless told otherwise)."""
+        pair = next((p for p, t in self.talks.items() if member.identity.key in p and not t.done()), None)
+        scene = self.among.get(pair) if pair else None
+        if not scene or self.talking_among(joiner) or len(scene.members) >= talk.SCENE_MOST:
+            return False
+        scene.join(joiner)
+        scene.asked = asked or member
+        self.rekey(pair, scene)
+        return True
+
+    def ask(self, member: "Agent") -> None:
+        """Someone in the talk `member` is in spoke to them between its lines: theirs is the next line."""
+        pair = next((p for p, t in self.talks.items() if member.identity.key in p and not t.done()), None)
+        if pair in self.among:
+            self.among[pair].asked = member
+
+    def rekey(self, old: frozenset, scene: "talk.Scene") -> None:
+        """A talk whose members changed is known by who is in it now."""
+        for table in (self.talks, self.talks_since, self.among):
+            if old in table:
+                table[scene.key()] = table.pop(old)                      # type: ignore[attr-defined]
+
+    def forget(self, scene: "talk.Scene") -> None:
+        """A talk that is over is no one's any more."""
+        for table in (self.talks, self.talks_since, self.among):
+            table.pop(scene.key(), None)                                 # type: ignore[attr-defined]
 
     def talk_since(self, agent: "Agent") -> float | None:
         """When the talk the agent is in just now began, if it is in one (and its start is known)."""
@@ -483,8 +518,8 @@ class Agent:
         await self.finish_work()  # the heartbeat can land right as a session ends: show its result now
 
         inbox = self.state.pending_inbox()
-        if partner := self.world.talking_with(self):                     # in a talk: what they said meanwhile is part of it, not a new one
-            mine = [m["id"] for m in inbox if m.get("source") == "agent" and m.get("sender") == partner.identity.name]
+        if among := {a.identity.name for a in self.world.talking_among(self)}:   # in a talk: what they said meanwhile is part of it, not a new one
+            mine = [m["id"] for m in inbox if m.get("source") == "agent" and m.get("sender") in among]
             self.state.consume_inbox(mine)
             inbox = [m for m in inbox if m["id"] not in mine]
         if self.s.talk_scenes == "on" and not inbox and self.gm and (ch := talk.waiting(self.state)):
@@ -655,6 +690,8 @@ class Agent:
         except asyncio.TimeoutError:
             return False
         other.talking.release()
+        if self.world.join(other, self, asked=self):                     # they are in a talk: this one is in it too now, and answers
+            return True
         pair = frozenset((self.identity.key, other.identity.key))
         self.world.talks_since[pair] = time.time()
         self.world.talks[pair] = asyncio.create_task(self._hold_talk(other))
@@ -662,70 +699,98 @@ class Agent:
 
     async def _hold_talk(self, other: "Agent") -> None:
         """The talk itself: each speaks in turn from its own small prompt, heard at once, a line taking as long as it takes to say and a
-        pause (talk.line_seconds), with both free between lines. It ends on a goodbye, a silence, one leaving or falling asleep, one
-        running out, or after STRETCH_MINUTES of talk; then each has a world turn."""
-        speaker, listener, lines, ended, spoken, then = self, other, 0, None, 0.0, ""
-        first, second = sorted((self, other), key=lambda a: a.identity.key)        # always in one order: two talks can't deadlock
+        pause (talk.line_seconds), with all free between lines. It ends on a goodbye, a silence, one leaving or falling asleep, one
+        running out, or after STRETCH_MINUTES of talk; then each has a world turn. With more than two in it (someone who spoke to one
+        of them: World.join), one who says goodbye, leaves, sleeps or runs out is out of it and the rest go on; it ends on a silence
+        when each of the others in turn has had nothing to say."""
+        world = self.world
+        scene = world.among.setdefault(frozenset((self.identity.key, other.identity.key)),
+                                       talk.Scene([self, other], places.present_at(self.state)))
+        speaker, answered, lines, ended, spoken, then, quiet, text = self, other, 0, None, 0.0, "", 0, None
         try:
             while spoken < talk.STRETCH_MINUTES * 60:
-                try:
-                    await asyncio.wait_for(first.talking.acquire(), talk.LOCK_WAIT)
-                except asyncio.TimeoutError:
+                held = await talk.hold(scene.members)
+                if held is None:
                     ended = "busy"
                     break
                 try:
-                    try:
-                        await asyncio.wait_for(second.talking.acquire(), talk.LOCK_WAIT)
-                    except asyncio.TimeoutError:
-                        ended = "busy"
+                    if text is not None:                                                     # after the pause: whoever spoke up in it counts
+                        speaker, answered = talk.next_up(scene, speaker, text), speaker if text else answered
+                    for a in [a for a in scene.members if len(scene.members) > 2]:           # of several, whoever is out of it is
+                        if len(scene.members) > 2 and (why := talk.out(a.state, scene.place, a is speaker)):     # out; the rest go on
+                            self._leaves(scene, a, why, lines, "")
+                    if speaker not in scene.members:
+                        speaker = talk.next_up(scene, speaker, "")
+                    if answered not in scene.members or answered is speaker:
+                        answered = next(a for a in scene.members if a is not speaker)
+                    ended = talk.cut_short(speaker.state, answered.state) if len(scene.members) == 2 else None
+                    if ended:
                         break
-                    try:
-                        ended = talk.cut_short(speaker.state, listener.state)
-                        if ended:
-                            break
-                        with speaker.acting():
-                            text, bye, then = await speaker._scene_line(listener)
-                        lines += 1
-                        ended = "silence" if not text else speaker.identity.name if bye else None
-                        if ended:
-                            break
-                    finally:
-                        second.talking.release()
+                    with speaker.acting():
+                        text, bye, going = await speaker._scene_line(answered, [a for a in scene.members if a not in (speaker, answered)])
+                    lines += 1
+                    scene.spoke(speaker)
+                    quiet = 0 if text else quiet + 1
+                    if bye and text and len(scene.members) > 2:
+                        self._leaves(scene, speaker, speaker.identity.name, lines, going)
+                    elif ended := "silence" if quiet >= len(scene.members) - 1 else speaker.identity.name if bye and text else None:
+                        then = going
+                        break
                 finally:
-                    first.talking.release()
-                speaker, listener = listener, speaker
+                    talk.release(held)
                 spoken += talk.line_seconds(text)
                 if spoken < talk.STRETCH_MINUTES * 60:
                     await talk.wait(talk.line_seconds(text))
         finally:
-            self.world.talks.pop(frozenset((self.identity.key, other.identity.key)), None)
-            self.world.talks_since.pop(frozenset((self.identity.key, other.identity.key)), None)
-            now, day, ended = time.time(), time.strftime("%Y-%m-%d"), ended or "a while"
-            goodbye = ended in (self.identity.name, other.identity.name)                   # a goodbye says why (DESIGN-multi-agent.md)
-            woken = talk.after_talk(ended, ended if then else None)
-            for a, b in ((self, other), (other, self)):
-                again = a.state.meta(f"company:{b.identity.key}") == day                    # their company already counted today
-                a.state.set_meta(**{f"talked:{b.identity.key}": str(now), f"company:{b.identity.key}": day})
-                with a.acting():
-                    if goodbye:
-                        talk.part(a.state, b.identity.key, by=ended, then=then, now=now)
-                        if a.identity.name == ended:
-                            talk.go_on_to(a.state, then)
-                    a.state.log("talk", name=b.identity.name, turns=lines, ended=ended, agent=True, **({"again": True} if again else {}),
-                                **({"then": then} if then else {}))
-                if woken is None or a.identity.name in woken:
-                    a.request_wake()                                             # a world turn for whoever has something to do
+            world.forget(scene)
+            for a in list(scene.members):
+                self._talk_over(scene, a, ended or "a while", lines, then)
 
-    async def _scene_line(self, listener: "Agent") -> tuple[str, bool, str]:
-        """This agent's line in a talk with another agent: (what it said, or "" for nothing; whether it said goodbye; what it goes to do
-        after, if it said one). Its words are
-        heard at once; what the other said to it meanwhile, in a turn of their own, is part of the talk."""
-        self.state.consume_inbox([m["id"] for m in self.state.pending_inbox() if m.get("source") == "agent"
-                                  and m.get("sender") == listener.identity.name])
+    def _leaves(self, scene: "talk.Scene", agent: "Agent", why: str, lines: int, then: str) -> None:
+        """One of several is out of a talk that goes on without them: it is over for them, and the rest remember a goodbye."""
+        old = scene.key()
+        scene.leave(agent)
+        self.world.rekey(old, scene)
+        self._talk_over(scene, agent, why, lines, then)
+        if why == agent.identity.name:
+            for b in scene.members:
+                with b.acting():
+                    talk.part(b.state, agent.identity.key, by=why, then=then, now=time.time())
+
+    def _talk_over(self, scene: "talk.Scene", a: "Agent", ended: str, lines: int, then: str) -> None:
+        """A talk is over for one who was in it: when they last talked with each of the others, a goodbye and what follows it,
+        the `talk` they remember, and a world turn if they have something to do."""
+        now, day = time.time(), time.strftime("%Y-%m-%d")
+        rest = [b for b in scene.ever if b is not a]
+        goodbye = ended in [b.identity.name for b in scene.ever]                           # a goodbye says why (DESIGN-multi-agent.md)
+        woken = talk.after_talk(ended, ended if then else None)
+        again = all(a.state.meta(f"company:{b.identity.key}") == day for b in rest)        # their company already counted today
+        a.state.set_meta(**{f"{k}:{b.identity.key}": v for b in rest for k, v in (("talked", str(now)), ("company", day))})
+        with a.acting():
+            if goodbye:
+                for b in rest:
+                    if b in scene.members or b.identity.name == ended:
+                        talk.part(a.state, b.identity.key, by=ended, then=then, now=now)
+                if a.identity.name == ended:
+                    talk.go_on_to(a.state, then)
+            a.state.log("talk", name=rest[0].identity.name, **({"among": [b.identity.name for b in rest]} if len(rest) > 1 else {}),
+                        turns=lines, ended=ended, agent=True, **({"again": True} if again else {}), **({"then": then} if then else {}))
+        if woken is None or a.identity.name in woken:
+            a.request_wake()                                                 # a world turn for whoever has something to do
+
+    async def _scene_line(self, listener: "Agent", among: list["Agent"] = ()) -> tuple[str, bool, str]:
+        """This agent's line in a talk with another agent (and whoever else is in it, `among`): (what it said, or "" for nothing;
+        whether it said goodbye; what it goes to do after, if it said one). Its words are heard at once, by all of them; what the
+        others said to it meanwhile, in a turn of their own, is part of the talk. A line is said to the one it names, or else to
+        the one it answers."""
+        hearing = [listener, *among]
+        said_by = {a.identity.name for a in hearing}
+        self.state.consume_inbox([m["id"] for m in self.state.pending_inbox() if m.get("source") == "agent" and m.get("sender") in said_by])
         partner = {"name": listener.identity.name, "about": listener.identity.kind, "key": listener.identity.key}
+        with_them = [a.identity.name for a in among]
         on_mind = reminders.step(self.state, self.s, reminders.cue(self.state, [], time.time(), partner), time.time(), 1)
-        resp = await metrics.complete(self.backend, purpose="talk", tier="small", system=talk.system(self._persona(), partner),
-                                           messages=[{"role": "user", "content": talk.prompt(self.state, partner, clock_line(time.time()), time.time(), on_mind)}],
+        resp = await metrics.complete(self.backend, purpose="talk", tier="small", system=talk.system(self._persona(), partner, with_them),
+                                           messages=[{"role": "user", "content": talk.prompt(self.state, partner, clock_line(time.time()), time.time(), on_mind, with_them)}],
                                            tools=talk.specs(self.tools), max_tokens=self.s.llm_max_tokens)
         self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens)
         self.state.log("tick", reason="talk", step=0, text=resp.text, tokens=resp.usage.input_tokens + resp.usage.output_tokens,
@@ -734,10 +799,11 @@ class Agent:
         for i, call in enumerate(resp.tool_calls):
             if call.name == "say" and not said and str(call.arguments.get("text") or "").strip():
                 said = clip(str(call.arguments["text"]).strip(), 600)
-                self.state.log("say", text=said, to=[], to_name=listener.identity.name)
-                with listener.acting():
-                    mid = listener.receive(said, self.identity.name, source="agent", wake=False)
-                    listener.state.consume_inbox([mid])
+                self.state.log("say", text=said, to=[], to_name=(talk.named(said, hearing, self) or listener).identity.name)
+                for a in hearing:
+                    with a.acting():
+                        mid = a.receive(said, self.identity.name, source="agent", wake=False)
+                        a.state.consume_inbox([mid])
                 said_with = call.arguments
             elif call.name != "say":
                 await self._run_tool(call, i)
@@ -1045,9 +1111,10 @@ class Agent:
                 elif e["kind"] == "outreach" and d.get("what") == "postcard" and d.get("delivered"):
                     lines.append(f"- you sent a postcard ({d.get('channel')}): {d['text']}")
                 elif e["kind"] == "talk":
-                    lines.append(f"- you talked with {d['name']} ({d['turns']} of your lines; "
-                                 + ("you said goodbye" if d["ended"] == "agent" else f"{d['name']} said goodbye" if d["ended"] == d["name"]
-                                    else "it trailed off") + ")")
+                    among = d.get("among") or [d["name"]]                 # a talk of several counts everyone's lines
+                    lines.append(f"- you talked with {talk.names(among)} ({d['turns']} {'lines' if d.get('among') else 'of your lines'}; "
+                                 + ("you said goodbye" if d["ended"] in ("agent", *([self.identity.name] if d.get("among") else []))
+                                    else f"{d['ended']} said goodbye" if d["ended"] in among else "it trailed off") + ")")
                 elif e["kind"] in ("module_live", "module_rejected", "module_disabled") and d.get("author") == "agent":
                     lines.append(f"- your program for {d.get('subject') or d['name']} "
                                  + {"module_live": "is working now",

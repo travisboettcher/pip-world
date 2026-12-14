@@ -294,8 +294,9 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
       give a carried thing a use (`uses`), `use_item` takes `expect`, and the shipped `signs` module runs a world's hidden cycles
       from its data: the tide and the birds in Pip's world, the dust and the reservoir in Ashfall. Not built: signs other modules
       read, happenings that disturb one, a chart of readings
-- [ ] **Scenes of several.** A talk is between two; a meal, a meeting at the gate, a lesson or a market-day argument needs three or
-      more in one scene with one timeline. Engine machinery (a mechanism many worlds share and that is hard to get right)
+- [x] **Scenes of several** (built 2026-12-14, DESIGN-multi-agent.md, "A talk of several"): speaking to someone in a talk joins it;
+      one timeline, each line heard by all, one speaker at a time, and one who leaves is out while the rest go on. Engine machinery.
+      Not yet: the narrator's characters in the same scene, and a gathering a module calls
 - [ ] **Fixtures: a writable or usable thing that belongs to a place.** A notice board, a gate log that stays at the gate, a shared
       tool rack: `use_item` on what is here, not only on what is carried. With `leave`, this is how jobs, offers and news get posted
 - [ ] **Hosting.** A calendar entry open to everyone (posted on a fixture) with a place and a time: a fair, a reading, a work party.

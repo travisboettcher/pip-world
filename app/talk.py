@@ -11,6 +11,7 @@ world turn picks up with the whole talk in view.
 """
 import asyncio
 import json
+import re
 import time
 
 from . import calendar
@@ -28,6 +29,7 @@ AGENT_QUIET_MINUTES = 30      # after one, their words to each other are heard b
 LOCK_WAIT = 30.0              # seconds to wait for the other to finish a turn of its own
 TODOS_SHOWN = 3
 CARRIED_SHOWN = 8
+SCENE_MOST = 5                # agents in one talk: more, and a line waits too long for its turn
 
 SAY = ToolSpec("say", "Say your next line to the one you are with: one to three sentences. Set `goodbye` when this line ends the talk.",
                {"type": "object", "properties": {"text": {"type": "string"},
@@ -36,6 +38,85 @@ SAY = ToolSpec("say", "Say your next line to the one you are with: one to three 
                                                           "a few words; leave it out if you just have nothing more to say"}},
                 "required": ["text"]})
 NEEDNT = "You needn't answer: if there's nothing to add, say nothing and the talk stays over."
+
+
+def names(of) -> str:
+    """Names as a sentence lists them: "Ivo", "Ivo and Wren", "Ivo, Wren and Hester"."""
+    of = list(of)
+    return " and ".join(([", ".join(of[:-1])] if of[:-1] else []) + of[-1:])
+
+
+class Scene:
+    """A talk going on between agents (DESIGN-multi-agent.md, "A talk of several"): who is in it now and where, everyone who has
+    been in it, in what order they last spoke, and who was spoken to from outside a line (theirs is the next line)."""
+
+    def __init__(self, members, place=None):
+        self.members, self.ever, self.place, self.asked, self.order = list(members), list(members), place, None, []
+
+    def key(self) -> frozenset:
+        return frozenset(a.identity.key for a in self.members)
+
+    def join(self, agent) -> None:
+        self.members.append(agent)
+        if agent not in self.ever:
+            self.ever.append(agent)
+
+    def leave(self, agent) -> None:
+        self.members.remove(agent)
+
+    def spoke(self, agent) -> None:
+        self.order = [a for a in self.order if a is not agent] + [agent]
+
+
+def named(text: str, members, speaker):
+    """The member a line names first (a whole word, in any case), other than the one saying it; or None."""
+    found = [(m.start(), a) for a in members if a is not speaker
+             and (m := re.search(rf"\b{re.escape(a.identity.name)}\b", str(text), re.I))]
+    return min(found, key=lambda f: f[0])[1] if found else None
+
+
+def next_up(scene: Scene, speaker, text: str):
+    """Whose line comes after `speaker`'s: the one spoken to from outside a line, else the one the line names, else whoever of
+    the others has waited longest to speak (one who hasn't yet, first). Between two, that is always the other."""
+    rest = [a for a in scene.members if a is not speaker]
+    asked, scene.asked = scene.asked, None
+    if asked in rest:
+        return asked
+    if who := named(text, rest, speaker):
+        return who
+    return min(rest, key=lambda a: scene.order.index(a) if a in scene.order else -1)
+
+
+def out(state, place, speaking: bool) -> str | None:
+    """Why one of several in a talk is out of it, if they are: gone from where it is held, asleep, or (when theirs is the next
+    line) exhausted or out of the day's tokens."""
+    from . import sleep as sleepmod, stats
+    if places.present_at(state) != place:
+        return "parted"
+    if sleepmod.asleep(state):
+        return "asleep"
+    if speaking and stats.exhausted(state):
+        return "too tired"
+    return "budget" if speaking and state.budget_exceeded() else None
+
+
+async def hold(members) -> list | None:
+    """Hold every member's turn lock for a line, always in one order (two talks can't deadlock); None, holding nothing, if one of
+    them is busy with a turn of their own for LOCK_WAIT seconds."""
+    held = []
+    for a in sorted(members, key=lambda a: a.identity.key):
+        try:
+            await asyncio.wait_for(a.talking.acquire(), LOCK_WAIT)
+        except asyncio.TimeoutError:
+            release(held)
+            return None
+        held.append(a)
+    return held
+
+
+def release(held) -> None:
+    for a in reversed(held):
+        a.talking.release()
 
 
 def partner(state) -> dict | None:
@@ -151,12 +232,12 @@ def specs(tools) -> list[ToolSpec]:
     return [SAY] + [tools[n][0] for n in ("feel", "give") if n in tools]       # give: a deal struck can be kept on the spot
 
 
-def system(persona: str, ch: dict) -> str:
-    return (f"{persona}\n\nRight now you are face to face with {ch['name']}, in the middle of a conversation. Talk as yourself. "
+def system(persona: str, ch: dict, among=()) -> str:
+    return (f"{persona}\n\nRight now you are face to face with {names([ch['name'], *among])}, in the middle of a conversation. Talk as yourself. "
             "Answer only by calling a tool.")
 
 
-def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> str:
+def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = (), among=()) -> str:
     """The agent's turn in a talk: who it is with, why it came, what it has with it, and everything said this visit."""
     people = {p["name"]: p["notes"] for p in state.people()}
     about = people.get(ch["name"]) or ch.get("about") or ""
@@ -165,7 +246,7 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
     said = conv.timeline(state, ch["name"], float(state.meta("arrived_at") or 0), now)
     a, parted = state.agent(), parting_lines(state, ch, now)
     return "\n".join(
-        [clock, f"You are at {places.label(state.agent()['location'])}, talking with {ch['name']}.",
+        [clock, f"You are at {places.label(state.agent()['location'])}, talking with {names([ch['name'], *among])}.",
          *( [f"What you think of {ch['name']}: {about}"] if about else []),
          *( [kept] if (kept := calendar.record(state, ch["name"])) else []),
          *( ["What you meant to do about them:"] + [f"- {clip(t, 160)}" for t in todos] if todos else []),
@@ -173,4 +254,5 @@ def prompt(state, ch: dict, clock: str, now: float, on_mind: list[str] = ()) -> 
          f"You have with you: {', '.join(carried) if carried else 'nothing much'}; {state.coins()} coins.", *on_mind,
          presence(state), "What you've said and heard here (oldest first):", *[f"  {l}" for l in said], *parted,
          ("Your turn: if you answer, use say." if parted else "Your turn: answer what was just said, with say.") + " Don't open with thanks or say back what you were told; ask something, or tell "
-         "something of your own. When the talk has run its course, say goodbye (say with goodbye true). You may also feel something."])
+         "something of your own. When the talk has run its course, say goodbye (say with goodbye true). You may also feel something."
+         + (" With several talking, name the one you mean a line for, and say nothing if a line isn't yours to answer." if among else "")])

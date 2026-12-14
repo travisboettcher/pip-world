@@ -95,13 +95,23 @@ def say(state, other, text: str) -> str:
             + (f" (they're at {said})" if met(state, other) and said else "")
     meet(state, other)
     from . import talk
-    talking = bool(_world) and (partner := _world[0].talking_with(other)) is not None and partner.identity.key == me.key
+    world = _world[0] if _world else None
+    mine = next((a for a in world.agents if a.identity.key == me.key), None) if world else None
+    joined = bool(world and mine) and world.join(other, mine)             # speaking to someone in a talk is joining it
+    among = [a for a in world.talking_among(other) if a is not mine] if world else []
+    talking = bool(world) and len(among) < len(world.talking_among(other))
     from . import sleep as sleepmod, stats
     spent = other.state.budget_exceeded()                                   # the day's tokens gone: heard, but no talk until tomorrow
     asleep, tired = sleepmod.asleep(other.state), stats.exhausted(other.state)
     other.receive(text, me.name, source="agent", wake=not (talk.lately(state, other) or talking or spent or asleep or tired))   # not woken
     state.log("say", text=text, to=[], to_name=other.identity.name)
-    heard = f"; {other.identity.they} heard you"
+    for a in among if talking else []:                                      # in a talk of several, all of them hear it: overheard,
+        with a.acting():                                                    # so heard and done with, not theirs to answer
+            a.state.consume_inbox([a.receive(text, me.name, source="agent", wake=False)])
+    if talking and not joined:
+        world.ask(other)                                                    # said between its lines: theirs is the next
+    heard = f"; {other.identity.they} heard you" + (f", and so did {talk.names(a.identity.name for a in among)}: you are in their talk now"
+                                                    if joined else "")
     if asleep:
         return f"{other.identity.name} is asleep{heard}"
     if spent:

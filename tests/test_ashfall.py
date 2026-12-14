@@ -1,6 +1,7 @@
 """The second world (docs/DESIGN-world-packs.md, phase 6b): Ashfall, a small wasteland pack in worlds/ashfall, as the test that the engine
 has no Pip in it. A simulated day runs with fake models: every word sent to them (the agent's prompts and tools, the narrator's tasks) and
 every chat command's answer is recorded, and none of it may name anything of Pip's world."""
+import asyncio
 import json
 import re
 import time
@@ -671,3 +672,41 @@ async def test_what_tobin_learned_at_the_ruins_reaches_sela_on_a_slate(pair):
         (p,) = sela.state.precedents()
         assert (p["source"], p["subject"], p["place"]) == ("told:Tobin", "the ruins", "ruins")     # where she read it
         assert P.recall(sela.state, "the ruins", time.time() + 60)[1].startswith("- just now (the ruins), scavenging at the ruins after rain: Tobin wrote that they tried")
+
+
+# --- a talk of several: three at the ruins in one talk, each hearing every line -----------------------------------------------------------
+@pytest.mark.asyncio
+async def test_marta_walks_up_to_tobin_and_sela_talking_and_the_three_talk_as_one(pair, monkeypatch):
+    from app import others, talk
+    w, tobin, sela = pair
+    marta = next(a for a in w.agents if a.identity.key == "marta")
+    await ready(w, tobin, sela, marta)
+    for a in (tobin, sela, marta):
+        a.s.talk_scenes = "on"
+        with a.acting():
+            others.seen(a.state)
+        a._wake.clear()
+    spoke = []
+
+    async def wait(seconds):
+        if not spoke:
+            with marta.acting():
+                spoke.append(others.say(marta.state, sela, "Sela, is the reservoir path clear?"))
+    monkeypatch.setattr(talk, "wait", wait)
+
+    def says(text, **more):
+        return LLMResponse("", [ToolCall("s", "say", {"text": text, **more})], Usage(10, 5))
+    tobin.backend.script = [says("The cellars are dry."), says("Clear as far as the pump, Marta."), says("Then I'll walk it. Tobin, come?"),
+                            says("I will. Goodbye, Sela.", goodbye=True), LLMResponse("", [], Usage(1, 1)), LLMResponse("", [], Usage(1, 1))]
+    with sela.acting():
+        others.say(sela.state, tobin, "Anything in the cellars?")
+    tobin._wake.clear()
+    with tobin.acting():
+        await tobin.tick("event")
+    await asyncio.gather(*w.talks.values())
+    assert spoke == ["said it to Sela; she heard you, and so did Tobin: you are in their talk now"]
+    who = [c["system"].split("face to face with ")[1].split(",")[0] for c in tobin.backend.calls]
+    assert who[:4] == ["Sela", "Tobin and Marta", "Sela and Tobin", "Marta and Sela"]      # Tobin, Sela (asked), Marta, Tobin (named)
+    heard = [e["data"]["text"] for e in reversed(tobin.state.events(40)) if e["kind"] == "inbox" and e["data"].get("source") == "agent"]
+    assert heard == ["Anything in the cellars?", "Sela, is the reservoir path clear?", "Clear as far as the pump, Marta.", "Then I'll walk it. Tobin, come?"]
+    assert w.talks == {} and all(a.state.pending_inbox() == [] for a in (tobin, sela, marta))

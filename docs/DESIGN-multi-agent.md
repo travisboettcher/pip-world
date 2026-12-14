@@ -155,6 +155,29 @@ no heartbeat while it goes on. It ends on a goodbye, a silence, either running o
 the ping-pong again; when the listener's turn comes, they pick the talk up again as a scene. Each agent holds a lock (`talking`) for its turns, and a scene holds the other's; if the other is mid-turn for
 `LOCK_WAIT` seconds, the words are answered the old way. Minds stay private: each line comes from its speaker's own State.
 
+### A talk of several (built 2026-12-14)
+A talk was between two. A third who spoke to one of them began a second talk beside the first, so each of the three answered in two
+places at once, and nobody could hold a meal, a meeting or a lesson. Now a talk has members (`talk.Scene`), and the mechanism is the
+engine's; who gathers, when and why stays with the agents and the modules.
+- **Joining.** Speaking to someone here who is in a talk joins it (`World.join`, from `others.say`): the words are heard by everyone
+  in it, wake no one, and the answer says so ("...and so did Wren: you are in their talk now"). The other way round too: one who is
+  in a talk and speaks to someone outside it brings them in at their next turn, with no model call. Not when the joiner is in a talk
+  of their own, or when the talk already has `SCENE_MOST` (5) in it; then it goes as it did before.
+- **One timeline, one speaker.** Every line is heard at once by all the members (their logs, consumed). A line is said to the one it
+  names, else to the one it answers. Whose line is next (`talk.next_up`, chosen after the pause, so whoever spoke up in it counts):
+  the one spoken to between lines, else the one the line names (a whole word), else whoever has waited longest. Between two that is
+  always the other, as before. The prompt names everyone in it and, with several, asks for a name on a line meant for one of them.
+- **Leaving.** With more than two in it, one who says goodbye, walks off, falls asleep, or has the next line and is exhausted or out
+  of tokens (`talk.out`) is out of it and the rest go on; it is over for them then (`talk` logged with `among`, a world turn as
+  `talk.after_talk` says). It trails off when each of the others in turn has had nothing to say. Down to two, it ends as a talk of
+  two does.
+- **Cost.** One small call a line whatever the size, and the same stretch (`STRETCH_MINUTES`) for the whole talk, so three talking
+  spend what two did. A line holds every member's turn lock, in one order.
+What said between lines of a talk of several is overheard by the rest is heard and done with: not theirs to answer. The world turn
+after says who it was with ("you talked with Ivo and Hester (4 lines; Hester said goodbye)"). Proved in `tests/test_scene_of_several.py`
+and in Ashfall (`test_marta_walks_up_to_tobin_and_sela_talking_and_the_three_talk_as_one`). Not built: characters (the narrator's
+people) in the same scene as several agents, and a gathering a module calls (hosting, ROADMAP).
+
 Meeting someone, an agent learns where they live (0.60.0; found when Sela promised to look at Wren's vent and had no way to get there):
 another agent's home is a place it can go once they have met (`places.agents_homes`), found by its key or by its owner's name
 ("Wren's"), a home in kind. Arriving while they're in, the two see each other, and a word starts a talk.
