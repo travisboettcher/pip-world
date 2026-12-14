@@ -18,10 +18,17 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 | M3.8 | Sense of self: firsts, cited reflections, portraits, expectations, turning points, capabilities, night pass | Deployed |
 | M4 | Richer tools: drawing, modules and the builder ([design](DESIGN-modules.md)) | Deployed |
 | M5 | World packs: a world-neutral engine ([design](DESIGN-world-packs.md), [guide](GUIDE-world-pack.md)) | Deployed (0.46.0); engine audit done (0.53.0) |
-| M6 | Multiple agents in one world ([design](DESIGN-multi-agent.md)) | Releases 1-3 built (0.54-0.57), on Ashfall only; release 4 (a week of watching) under way |
-| M7 | The engine's dashboard ([design](DESIGN-dashboard.md)) | Built (0.58.0), on Ashfall only |
+| M6 | Multiple agents in one world ([design](DESIGN-multi-agent.md)) | Deployed on both worlds (Pip's neighbours are agents since 0.67.0) |
+| M7 | The engine's dashboard ([design](DESIGN-dashboard.md)) | Built (0.58.0) |
+| M8 | Doing things together, model tiers, precedents ([together](DESIGN-together.md), [tiers](DESIGN-model-tiers.md), [precedents](DESIGN-precedents.md)) | Designed (2026-12-13), not built |
 
 ## Next
+- [ ] **Doing things together** (designed 2026-12-13, [DESIGN-together.md](DESIGN-together.md)): a calendar entry with someone, settled
+      for both; plans with parties, joint sessions and a ledger of who did what; to-dos owed to someone and word kept as a count
+- [ ] **Model tiers** (designed 2026-12-13, [DESIGN-model-tiers.md](DESIGN-model-tiers.md)): a large tier for the reflection, the night
+      pass, the builder, plan reviews and designs; usage by tier and a money budget; a fortnight of alternate nights to measure it
+- [ ] **Precedents** (designed 2026-12-13, [DESIGN-precedents.md](DESIGN-precedents.md)): situation, approach and outcome from modules'
+      events, brought back when a module says what the agent is facing; groups offered to the reflection
 - [x] **A shared dashboard in the engine** (owner, 2026-11-17; built 0.58.0, [DESIGN-dashboard.md](DESIGN-dashboard.md)): Pip's page
       as the engine's panels, a pack's `dashboard.json` choosing tabs and adding its own; Everyone (each agent side by side, what passes
       between them) and the world's doings (the builder's nights, failing module calls). On Ashfall; Pip's world gets it with the move
@@ -276,6 +283,31 @@ is in my notes, not in the gears".
 - [x] **Real weather / daylight from Home Assistant** (built 2026-11-01; [DESIGN-weather.md](DESIGN-weather.md); deploy: `WEATHER=1` and a `HASS_TOKEN` in `.env`): Pip is told the conditions and
       when the sun turns; rain speeds crops and snow slows them, within 15%. Read-only, two entities only. Still open: sunset moving bedtime; storms damaging plots (with random events).
 - [x] A bookshelf: the Calibre library is a place Pip walks to and reads in (M3.6, DESIGN-library.md)
+
+## Ideas, 2026-12-13: what would bring something new
+Not designed. Each is a new *kind* of thing an agent can do or perceive, carried by a general tool where one will do.
+- [ ] **Know-how that travels.** A written piece or a page in a writable thing can carry a precedent or a plan's settled facts; someone
+      who reads it holds it as told. With the library as the place such pieces are kept, a village accumulates recipes and warnings
+      that outlive whoever learned them (DESIGN-precedents.md, "Passing them on")
+- [ ] **A world with regularities to find.** A module may hold hidden facts about the world itself (tides, where birds gather, what
+      precedes a raid), observed with `use_item` on an instrument, logged in a writable thing, predicted with `expect`. Discovery
+      today exists only inside a project; this is the marsh survey the four neighbours were already reaching for
+- [ ] **Scenes of several.** A talk is between two; a meal, a meeting at the gate, a lesson or a market-day argument needs three or
+      more in one scene with one timeline. Engine machinery (a mechanism many worlds share and that is hard to get right)
+- [ ] **Fixtures: a writable or usable thing that belongs to a place.** A notice board, a gate log that stays at the gate, a shared
+      tool rack: `use_item` on what is here, not only on what is carried. With `leave`, this is how jobs, offers and news get posted
+- [ ] **Hosting.** A calendar entry open to everyone (posted on a fixture) with a place and a time: a fair, a reading, a work party.
+      The meeting of DESIGN-together.md with no named guest, and the first use of a scene of several
+- [ ] **A window.** A `sight` source (provider behind an interface: a camera entity, a folder of photos) gives an agent one real
+      picture a day to `look` at, draw and talk about. The world has had real weather since 0.40.0; this is the first real thing seen
+- [ ] **A sign in the owner's world.** The other direction: one allowlisted effect outside (a lamp, a line on a display) that a
+      made thing may switch through a provider, capped per day. Pip's lighthouse actually lighting something
+- [ ] **Tunes.** A third medium beside drawing and writing: a short tune in a plain notation, played on the dashboard and by any
+      made thing that "plays a tune". `write_piece` with a kind, not a new tool
+- [ ] **Going somewhere nobody has named.** `go_to` a direction ("north past the woods"): the world designs what is there on arrival,
+      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both
+- [ ] **A paper.** Once a week the world gathers what was public (the feed's lines, things posted on fixtures, what was made) into an
+      almanac that every agent can read and the public page shows
 
 ## Ideas to design (2026-10-30)
 Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is noted in the design docs and RESEARCH-self.md.
