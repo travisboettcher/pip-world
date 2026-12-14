@@ -36,10 +36,11 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 - [x] A calendar in the journal (owner, 2026-11-19; built 0.63.0, [DESIGN-calendar.md](DESIGN-calendar.md)): commitments with a time, woken to keep them
 - [ ] Multiple agents, release 4: watch Ashfall to about 2026-11-22, fix what it shows, then the owner decides about moving Pip's world
       to the main line (its deployment's backups must take the world's file, `agent-world.db`, as well as `agent.db`)
-- [ ] Is the builder proposing yet? 0.57.4 shows it every agent's wishes with how long they've been open, their oldest to-dos and
-      night-pass focus, and what each place yields, and names a long-unmet want as a gap; its first night (2026-11-17) still chose
-      nothing, missing Ivo's chain (which nothing in Ashfall yields). If it keeps missing such gaps, it should check each wanted
-      thing against what can be had, not against which modules exist
+- [x] Is the builder proposing yet? (2026-12-14) It kept missing a thing a plan needed that nothing yields (Ivo's chain), so the
+      engine now looks that up: plans publish `needs`, `builder.gaps` checks them against what is held and what any place yields or
+      sells, and the builder is shown what is left, by thing and for how many nights, and told to answer the one wanted longest or
+      say why not. Each night's `builder` event names the gaps (DESIGN-modules.md, "The builder"). Still to watch on Ashfall: whether
+      it now proposes a place for one
 - [ ] Drop `api: 1` a few releases after 0.53.0 (once nothing live is written in it): `_from_api1`, the `log` path and its `module`
       moments in firsts, memory and the day go, and the `weather` read with them
 

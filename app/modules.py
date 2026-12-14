@@ -1160,9 +1160,23 @@ def published(state, key: str, default=None):
     return default
 
 
+NEEDS_MOST = 12
+
+
+def _needs(raw) -> dict:
+    """A plan's `needs` as {a thing's name: how many}: well-formed entries only, NEEDS_MOST at most."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for name, qty in raw.items():
+        if isinstance(name, str) and 0 < len(name.strip()) <= 60 and isinstance(qty, int) and not isinstance(qty, bool) and qty > 0:
+            out[name.strip()] = qty
+    return dict(list(out.items())[:NEEDS_MOST])
+
+
 def plans(state, module: str | None = None) -> list[dict]:
     """What live modules publish as the agent's `plans` (the crafting module's projects; a world's repairs or expeditions), for the night
-    pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit}]. `can` is which of pause and resume the
+    pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit, needs}]. `can` is which of pause and resume the
     module answers (asked with {"plan": id}); `limit` the most it lets go at once (its `plan_limit`), or None. Malformed ones are left out.
     With `module`, only that module's (looked up by name: what joint.py asks of every other agent on every module call)."""
     from . import joint
@@ -1188,6 +1202,7 @@ def plans(state, module: str | None = None) -> list[dict]:
                         "last_touched": float(touched) if _number(touched, 0, 1e11) else 0.0,
                         "progress": round(progress) if _number(progress, 0, 100) else None,
                         "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit,
+                        "needs": _needs(p.get("needs")),         # what it is waiting on, by name (the builder looks for what can't be had)
                         "stuck": p.get("stuck") is True,                 # the module's word that the agent can't see its way on
                         "with": joint.parties(p.get("with"), known()) if p.get("with") else [],      # its parties (joint.py)
                         "open": p.get("open") is True,

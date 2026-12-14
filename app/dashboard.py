@@ -56,11 +56,12 @@ def between(world, limit: int = 60) -> dict:
 def _doing(e, who: str) -> str:
     d = e["data"]
     if e["kind"] == "builder":
+        gaps = f" (wanted and not to be had: {', '.join(d['gaps'])})" if d.get("gaps") else ""
         if d["outcome"] == "proposed":
-            return f"The builder proposed {d['name']}" + (" (a new version)" if d.get("revised") else "")
+            return f"The builder proposed {d['name']}" + (" (a new version)" if d.get("revised") else "") + gaps
         if d["outcome"] == "dropped":
-            return f"The builder dropped an idea ({d['name']}): {d['why']}"
-        return f"The builder {'added nothing' if d['outcome'] == 'nothing' else 'could not propose anything'}: {d['why']}"
+            return f"The builder dropped an idea ({d['name']}): {d['why']}" + gaps
+        return f"The builder {'added nothing' if d['outcome'] == 'nothing' else 'could not propose anything'}: {d['why']}" + gaps
     if e["kind"] == "module_live":
         return f"{d['name']} v{d['version']} ({AUTHORS.get(d['author'], f'by {who}')}) is live"
     if e["kind"] == "module_disabled":

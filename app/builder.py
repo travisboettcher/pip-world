@@ -159,6 +159,46 @@ def produce(state, settings) -> str:
     return "\n".join(["What can be had in this world (where, and what turns up or is sold there):", *(lines or ["- (nothing yet)"])])
 
 
+def gaps(state, settings, agents, now: float) -> list[dict]:
+    """Things wanted that can't be had: what an agent's plan (active or paused) says it needs, that the agent doesn't hold enough of and
+    that no place yields or sells. [{thing, nights (how many nights it has been one, counting tonight), wanted: [{who, plan, qty, has}]}],
+    by name. Looked up, not judged: the check the builder's own reading kept missing."""
+    from . import finds, places
+    had = {e[0].strip().lower() for key in places.registry(state, settings, None) for e in finds.goods(state, key)}
+    found = {}
+    for who, st in agents:
+        held = {}
+        for i in st.items():
+            held[i["name"].strip().lower()] = held.get(i["name"].strip().lower(), 0) + i["qty"]
+        for p in M.plans(st):
+            if p["status"] not in ("active", "paused"):
+                continue
+            for name, qty in p["needs"].items():
+                thing = name.lower()
+                if thing in had or held.get(thing, 0) >= qty:
+                    continue
+                found.setdefault(thing, []).append({"who": who.name, "plan": p["name"], "qty": qty, "has": held.get(thing, 0)})
+    today = datetime.fromtimestamp(now).date().toordinal()
+    try:
+        since = {k: v for k, v in json.loads(state.meta("builder_gaps") or "{}").items() if k in found and isinstance(v, int)}
+    except (ValueError, AttributeError):
+        since = {}
+    for thing in found:
+        since.setdefault(thing, today)
+    state.set_meta(builder_gaps=json.dumps(since))
+    return [{"thing": t, "nights": max(1, today - since[t] + 1), "wanted": found[t]} for t in sorted(found)]
+
+
+def gap_lines(found: list[dict]) -> str:
+    if not found:
+        return "Wanted and not to be had: nothing (every thing a plan needs turns up or is sold somewhere, or is in hand)."
+    out = ["Wanted and not to be had (a plan needs it, and nothing in this world yields or sells it):"]
+    for g in found:
+        who = "; ".join(f"{w['who']} needs {w['qty']}" + (f" (has {w['has']})" if w["has"] else "") + f" for {w['plan']}" for w in g["wanted"])
+        out.append(f"- {g['thing']}: {who}. " + (f"Wanted for {g['nights']} nights now." if g["nights"] > 1 else "Wanted since tonight."))
+    return "\n".join(out)
+
+
 DRAFT = {"action": {"type": "string", "enum": ["propose", "revise", "nothing"]},
          "module": {"type": "string", "enum": ["rule", "place"], "description": "a rule (default), or rarely a new place"},
          "label": {"type": "string", "description": "a place: its name as people say it"},
@@ -172,14 +212,17 @@ DRAFT = {"action": {"type": "string", "enum": ["propose", "revise", "nothing"]},
          "code": {"type": "string", "description": "the whole module"}}
 
 
-async def _draft(state, settings, gm, now: float, agents) -> dict | None:
+async def _draft(state, settings, gm, now: float, agents, found=()) -> dict | None:
     each = "\n\n".join(lately(st, settings, now, who if len(agents) > 1 else None) for who, st in agents)
     task = (f"What this world is:\n{bible(settings)}\n\nModules that already exist:\n{catalogue(state)}\n\n{each}\n\n"
-            f"What they keep coming back to:\n{minds(agents, now)}\n\n{produce(state, settings)}\n\n"
+            f"What they keep coming back to:\n{minds(agents, now)}\n\n{produce(state, settings)}\n\n{gap_lines(list(found))}\n\n"
             f"How a module works:\n{api(state)}\n\nYou may add one small rule module tonight (or, rarely, a new place), revise one of yours (by its name), or add nothing. "
             "Fill a real gap: something the world is missing that fits it, answering to what has been happening; not a copy of what "
             "exists. Look hardest at what someone has wanted for days that nothing in the world can give (see what can be had, above), and "
             "at what someone keeps coming back to that the world never answers: that is a gap worth filling, within what this world is. "
+            "A thing listed as wanted and not to be had is such a gap, found for you: unless it has no place in this world, answer the one "
+            "wanted longest (a new place where it turns up, its `items` naming it as the plan does, is the usual answer; a rule can't hand "
+            "anyone a thing), and if you answer none of them say why in your reason. "
             "When there is no such gap, nothing is a fine answer. Report action, reason, and for propose or revise the name and the code.")
     return await gm.ask(task, DRAFT, ["action", "reason"], "builder", system=SYSTEM, max_tokens=MAX_TOKENS)
 
@@ -215,6 +258,8 @@ async def _submit(state, settings, runner, draft: dict, code: str, replaces: int
 
 
 def _done(state, outcome: str, **data) -> dict:
+    if not data.get("gaps"):
+        data.pop("gaps", None)
     state.log("builder", outcome=outcome, **data)
     return {"outcome": outcome, **data}
 
@@ -228,23 +273,27 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
     if settings.module_builder != "on" or runner is None or gm is None or state.meta("builder_day") == day:
         return None
     state.set_meta(builder_day=day)                                  # once a night, whatever happens
-    draft = await _draft(state, settings, gm, now, agents)
+    found = gaps(state, settings, agents, now)
+    draft = await _draft(state, settings, gm, now, agents, found)
+
+    def done(outcome, **data):                                       # every outcome says what was wanted and couldn't be had that night
+        return _done(state, outcome, **data, gaps=[g["thing"] for g in found])
     if not draft:
-        return _done(state, "failed", why="the GM gave no answer")
+        return done("failed", why="the GM gave no answer")
     if draft["action"] == "nothing" or not draft.get("code"):
-        return _done(state, "nothing", why=str(draft.get("reason") or "")[:300])
+        return done("nothing", why=str(draft.get("reason") or "")[:300])
     old = None
     if draft["action"] == "revise":
         old = next((m for m in reversed(state.modules()) if m["author"] == "world" and m["name"] == str(draft.get("revises") or draft.get("name"))
                     and m["status"] != "replaced"), None)
         if not old:
-            return _done(state, "failed", why=f"there is no module of yours called {draft.get('revises') or draft.get('name')!r} to revise")
+            return done("failed", why=f"there is no module of yours called {draft.get('revises') or draft.get('name')!r} to revise")
     draft["name"] = old["name"] if old else name_of(draft.get("name"))
     if not old and any(m["name"] == draft["name"] and m["status"] in ("proposed", "waiting", "live", "disabled") for m in state.modules()):
-        return _done(state, "failed", name=draft["name"], why="a module with that name already exists")
+        return done("failed", name=draft["name"], why="a module with that name already exists")
     check = await _fits(state, settings, gm, draft)
     if not check or not check["fits"]:
-        return _done(state, "dropped", name=draft["name"], why=str((check or {}).get("why") or "the check gave no answer")[:300])
+        return done("dropped", name=draft["name"], why=str((check or {}).get("why") or "the check gave no answer")[:300])
     code = draft["code"]
     r = await _submit(state, settings, runner, draft, code, old["id"] if old else None, now)
     problem = r.get("error") or ("" if r["report"].get("clean") else M.trial_text(r["report"]))
@@ -257,6 +306,6 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
             if "id" in r2 or "id" not in r:
                 r = r2
     if "id" not in r:
-        return _done(state, "failed", name=draft["name"], why=r["error"][:300])
-    return _done(state, "proposed", name=draft["name"], module=r["id"], status=state.module(r["id"])["status"],
+        return done("failed", name=draft["name"], why=r["error"][:300])
+    return done("proposed", name=draft["name"], module=r["id"], status=state.module(r["id"])["status"],
                  clean=bool(state.module(r["id"])["report"].get("clean")), revised=bool(old))

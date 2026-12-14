@@ -231,6 +231,17 @@ market's booths sell). Its instruction names the gap to look hardest for: someth
 or a concern someone keeps returning to that the world never answers; otherwise nothing is still a fine answer. The check, the trial and
 the owner's approval are unchanged.
 
+**What is wanted and can't be had, looked up** (2026-12-14; the first night after 0.57.4 still chose nothing and missed a chain one
+agent's project needed and nothing in Ashfall yields): the builder no longer has to notice such a gap by reading. A published plan may
+say what it `needs` (`{a thing's name: how many}`, 12 at most; crafting publishes the materials of every stage not yet started), and
+`builder.gaps` checks each active or paused plan's needs against what the agent holds and what any place yields or sells (`finds.goods`).
+What is left is shown to the builder as its own section ("Wanted and not to be had"), by thing, with who needs it for what and for how
+many nights it has been a gap (kept in the world's meta, `builder_gaps`; a gap that is filled and comes back starts again). The
+instruction says to answer the one wanted longest unless it has no place in this world (usually a new place whose `items` name the
+thing as the plan does, since a rule can't hand anyone a thing), and to say why when it answers none. Every night's `builder` event
+carries the gaps' names (`gaps`, left out when there are none), and the world's doings say them, so the owner sees a gap the builder
+left open. No extra model call. Wishes and to-dos are still words for the builder to read; only plans name things.
+
 ## The sandbox
 A separate container, **`pip-runner`** (the same image, `python -m app.runner_service`):
 - **no network at all** (`network_mode: none`). The engine reaches it on a Unix socket in a volume they share (`pip-runner-socket`,

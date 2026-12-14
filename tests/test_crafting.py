@@ -647,3 +647,13 @@ async def test_crafting_says_what_the_agent_is_facing(tmp_path):
     assert M.facing(st) == [{"module": "crafting", "situation": "kite: bend the cane", "subject": "kites", "hard": True},
                             {"module": "crafting", "situation": "clock: why does it hum?", "subject": "clockmaking", "hard": True}]
     assert M.published(st, "facing")[2] == {"situation": "third: glue", "subject": "clockmaking", "hard": False}
+
+
+@pytest.mark.asyncio
+async def test_a_plan_publishes_the_materials_it_still_needs(tmp_path):
+    s, st, gm, agent = world(tmp_path, [report(**REVIEW)])
+    await call(agent, "start_project", name="Clock")
+    assert M.plans(st)[0]["needs"] == {"brass wire": 2}                      # every stage not yet started, added up
+    st.add_item("brass wire", 3, "material", "")
+    await call(agent, "work_on", project="#1", minutes=30)
+    assert M.plans(st)[0]["needs"] == {}                                     # taken when the stage was first worked
