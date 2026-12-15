@@ -308,10 +308,8 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
       made thing may switch through a provider, capped per day. Pip's lighthouse actually lighting something
 - [x] **Tunes** (built 2026-12-15, DESIGN-art.md, "Tunes"): `write_piece` with kind "tune" keeps a short tune in a plain notation
       the engine checks; the dashboard's gallery plays it. Not yet: a made thing that plays one
-- [ ] **Going somewhere nobody has named.** `go_to` a direction ("north past the woods"): the world designs what is there on arrival,
-      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both. Needs a decision first (2026-12-14): the
-      engine refuses a place only the agent has named (DESIGN-invented-places.md; `test_pip_cannot_invent_a_place`), so this must be
-      a direction from a known place, with the world, not the agent, naming and designing what is found, and its own cap a day
+- [x] **Going somewhere nobody has named** (built 2026-12-15, DESIGN-invented-places.md, "Striking out"): `go_to` a direction from a
+      known place; the place is known only by where it lies, and the world designs what is there on arrival. One new way a day
 - [x] **A paper** (built 2026-12-15, DESIGN-modules.md, "News and posting"): the shipped `paper` module posts the week's news on
       a fixture once a week, built on two new generic hooks (the `news` read, the `post` proposal). Not yet: what was made
       (works and creations) in the news, and the paper on the public page as more than its headline

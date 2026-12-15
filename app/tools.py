@@ -12,6 +12,7 @@ from . import art
 from . import companions as comp
 from . import conversation as conv
 from . import finds
+from . import frontier
 from . import happenings
 from . import invented_places as invented
 from . import leaving
@@ -868,11 +869,17 @@ GO_TO_PERSON = {"seen": "you ask around and set off for {place}, where {name} wa
 
 
 @tool("go_to", "Walk somewhere: home, or any place you know (someone's home, to visit them), or someone you know by name, to "
-      "find them where they are. It takes a little while.",
+      "find them where they are. It takes a little while. Or a direction from a place you know (\"north of\", \"past\" or "
+      "\"beyond\" it), to see what lies that way: one new way a day.",
       _obj({"place": {"type": "string"}}, ["place"]))
 async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
     who = places.person(ctx.state, ctx.library, args["place"])        # someone by name: where they are now (2026-11-30)
-    place = who[0] if who else places.find(ctx.state, ctx.library, args["place"])
+    way = None if who else frontier.parse(ctx.state, ctx.library, args["place"])
+    if way:                                                           # a direction from somewhere known: what lies that way (frontier.py)
+        rec, why = frontier.strike_out(ctx.state, ctx.settings, ctx.library, *way)
+        if not rec:
+            return ToolResult(why, followup=True)
+    place = who[0] if who else rec["key"] if way else places.find(ctx.state, ctx.library, args["place"])
     if not place:  # somewhere a character told the agent about: known, or said recently (the backstop)
         rec = invented.find_record(ctx.state, args["place"]) or invented.recall_mention(ctx.state, args["place"])
         if rec and rec["walk_minutes"] is None:

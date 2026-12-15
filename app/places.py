@@ -8,6 +8,7 @@ home of their own the engine makes for them, worded and of the kind the world sa
 kind `neighbor` in Pip's world). Whoever is at a place greets the agent and talks with it in person there (see neighbors.py and
 talk.py). See DESIGN-library.md and DESIGN-neighbor.md.
 """
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -131,9 +132,12 @@ def scope_of(location: str) -> str:
     return "home" if location == home_key() else location
 
 
+LIES = re.compile(r"^(?:(?:north|south|east|west|northeast|northwest|southeast|southwest) of|beyond) ")   # known by where it lies (frontier.py)
+
+
 def label(place: str) -> str:
     """How to say it: 'home', 'the library', "Marigold's home", 'Saltholm' (a proper name takes no article)."""
-    return "home" if place == home_key() else place if place[:1].isupper() else f"the {place}"
+    return "home" if place == home_key() else place if place[:1].isupper() or LIES.match(place) else f"the {place}"
 
 
 @dataclass
