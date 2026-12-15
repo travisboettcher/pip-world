@@ -139,3 +139,11 @@ def test_a_place_struck_out_to_does_not_stand_in_for_others(tmp_path):
     assert F.parse(st, agent.library, "east of the junkyard") == ("east", "junkyard")
     assert F.parse(st, agent.library, "east of nowhere at all") is None
     assert F.parse(st, agent.library, "east of North of the Woods") == ("east", "north of the woods")
+
+
+def test_the_stretch_is_added_to_the_walk_the_world_gives_the_place_it_starts_from(tmp_path):
+    s, st, gm, agent = make(tmp_path, work_speed=1, walk_minutes=4)
+    rec, _ = F.strike_out(st, s, agent.library, "west", places.home_key(), time.time(), random.Random(3))
+    assert rec["walk_minutes"] == round(4 + random.Random(3).uniform(*F.FURTHER))              # the world's walk to home, not a guess at it
+    on, _ = F.strike_out(st, s, agent.library, "west", rec["key"], time.time() + 2 * DAY, random.Random(3))
+    assert on["walk_minutes"] == min(IP.WALK_CAP, round(rec["walk_minutes"] + random.Random(3).uniform(*F.FURTHER)))   # and on from there

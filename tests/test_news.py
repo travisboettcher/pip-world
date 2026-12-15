@@ -1,6 +1,7 @@
 """What a world's modules may know of its public life, and post where everyone reads (docs/DESIGN-modules.md, "News and posting"): the
 `news` read (what modules' events said the public may see, of every agent, and what was written on fixtures) and the `post` proposal
 (a page on a fixture, signed with a name the module gives). The shipped `paper` module is built on the two."""
+import json
 import time
 
 import pytest
@@ -147,3 +148,52 @@ def test_putting_a_post_up_says_whether_it_went_up(world):
         assert news.post(st, val, 2000.0) is False and len(leaving.fixture(st, "notice board")["attrs"]["pages"]) == 1
         assert news.post(st, {**val, "id": val["id"] + 999}, 2000.0) is False                 # the thing is gone: nothing to write on
         assert news.post(st, {**val, "text": "Fair on Friday."}, 3000.0) is True
+
+
+def at(st, kind, ts):
+    st.db.execute("UPDATE events SET ts = ? WHERE id = (SELECT MAX(id) FROM events WHERE kind = ?)", (ts, kind))
+    st.db.commit()
+
+
+def test_the_news_goes_back_a_week_to_the_second_and_only_modules_events_count(world):
+    wren, ivo = world.agents
+    week = news.DAYS * 86400
+    with wren.acting():
+        for kind, ts, data in (("edge", NOW - week, {"by": "fair", "read": {"public": " The fair opened. "}}),
+                               ("old", NOW - week - 0.5, {"by": "fair", "read": {"public": "Too long ago."}}),
+                               ("own", NOW - 60, {"read": {"public": "Not a module's to tell."}}),
+                               ("blank", NOW - 50, {"by": "fair", "read": {"public": "   "}}),
+                               ("private", NOW - 40, {"by": "fair", "read": {"mine": "Only mine."}}),
+                               ("bare", NOW - 30, {"by": "fair"})):
+            wren.state.log(kind, **data)
+            at(wren.state, kind, ts)
+        assert news.read(wren.state, NOW) == [{"who": "Wren", "at": NOW - week, "text": "The fair opened."}]
+
+
+def test_what_is_written_on_a_fixture_is_news_and_what_lies_about_is_not(world):
+    wren, ivo = world.agents
+    week = news.DAYS * 86400
+    with wren.acting():
+        st = wren.state
+        board_ = leaving.fixture(st, "notice board")
+        pages = [{"text": "On the edge.", "by": "Ivo", "at": NOW - week}, {"text": "Too old.", "by": "Ivo", "at": NOW - week - 0.5},
+                 {"by": "", "at": NOW - 20}, {"text": "No date.", "by": "Ivo"}, {"text": "The paper.", "by": "the crier", "at": NOW - 10, "posted": True}]
+        st.db.execute("UPDATE left_things SET attrs = ? WHERE id = ?", (json.dumps({**board_["attrs"], "pages": pages}), board_["id"]))
+        cols = [c[1] for c in st.db.execute("PRAGMA table_info(left_things)") if c[1] not in ("id", "name", "attrs")]
+        st.db.execute(f"INSERT INTO left_things ({', '.join(cols)}, name, attrs) SELECT {', '.join(cols)}, 'dropped note', ? FROM left_things "
+                      "WHERE id = ?", (json.dumps({"pages": [{"text": "Lying about.", "by": "Ivo", "at": NOW - 5}]}), board_["id"]))
+        st.db.commit()
+        where = news.read(st, NOW)[0]["where"]
+        assert news.read(st, NOW) == [{"who": "Ivo", "at": NOW - week, "text": "On the edge.", "on": "notice board", "where": where},
+                                      {"who": "someone", "at": NOW - 20, "text": "", "on": "notice board", "where": where}]
+        assert "ruins" in where
+
+
+def test_with_no_world_running_the_news_is_the_acting_agent_s(tmp_path, monkeypatch):
+    from app import others
+    from tests.test_invented_places import make
+    monkeypatch.setattr(others, "_world", [])
+    s, st, gm, agent = make(tmp_path)
+    st.log("fair", by="fair", read={"public": "The fair opened."})
+    (n,) = news.read(st, time.time() + 1)
+    assert n["who"] == W.active().agent.name and n["text"] == "The fair opened."

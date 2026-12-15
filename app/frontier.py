@@ -30,15 +30,8 @@ def parse(state, library, text) -> tuple[str, str] | None:
     if not m:
         return None
     way = m.group(1).lower().replace("-", "")
-    base = _known(state, library, m.group(2))
+    base = places.find(state, library, m.group(2))
     return (BEYOND if way in ("past", BEYOND) else way, base) if base else None
-
-
-def _known(state, library, name: str) -> str | None:
-    """The place of exactly that name (a place struck out to before, by its whole name; else as go_to finds one)."""
-    q = name.strip().lower()
-    return next((r["key"] for r in state.place_rows() if r["key"].lower() == q and r["status"] in invented.ACTIVE), None) \
-        or places.find(state, library, name)
 
 
 def key(way: str, base: str) -> str:
