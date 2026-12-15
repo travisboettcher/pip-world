@@ -331,3 +331,18 @@ async def test_the_narrator_asks_as_the_user(tmp_path):
     await GameMaster(backend, State(s)).ask("what happens?", {"a": {"type": "string"}}, ["a"], "test")
     assert backend.calls[0]["messages"][0] == {"role": "user", "content": backend.calls[0]["messages"][0]["content"]}
     assert "what happens?" in str(backend.calls[0]["messages"][0]["content"])
+
+
+def test_tokens_read_from_and_written_to_a_prompt_cache_are_counted_apart(tmp_path):
+    """`in` stays everything sent; what of it the vendor read back from its cache, or kept there, is counted beside it, so the saving
+    shows (docs/DESIGN-prompt-cache.md)."""
+    backend = FakeBackend([LLMResponse("hi", [], Usage(100, 7, cache_read=80, cache_write=15))])
+    with TestClient(create_app(settings(tmp_path, tools=["set_activity"]), backend)) as c:
+        key = c.app.state.agent.identity.key
+        before = scrape(c)
+        after = tick_and_scrape(c, key)
+
+    def delta(direction):
+        return value(after, "world_llm_tokens_total", backend="fake", model="none", direction=direction) - \
+            value(before, "world_llm_tokens_total", backend="fake", model="none", direction=direction)
+    assert [delta(d) for d in ("in", "out", "cache_read", "cache_write")] == [100, 7, 80, 15]

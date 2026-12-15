@@ -30,7 +30,7 @@ TICK_SECONDS = Histogram("world_tick_duration_seconds", "How long a tick took, b
 LLM_CALLS = Counter("world_llm_calls", "Model calls, by backend and model", ["backend", "model"], registry=REGISTRY)
 LLM_ERRORS = Counter("world_llm_errors", "Model calls that failed or answered unusably, by backend, model and kind "
                      "(unparseable, unusable, timeout, http, connection, other)", ["backend", "model", "kind"], registry=REGISTRY)
-LLM_TOKENS = Counter("world_llm_tokens", "Tokens sent (in) and received (out), by backend and model", ["backend", "model", "direction"],
+LLM_TOKENS = Counter("world_llm_tokens", "Tokens sent (in) and received (out), and of those sent the ones read from (cache_read) and written to (cache_write) a prompt cache", ["backend", "model", "direction"],
                      registry=REGISTRY)
 LLM_PURPOSES = Counter("world_llm_calls_by_purpose", "Model calls, by what they were for and the tier that answered (small, large)",
                        ["purpose", "tier"], registry=REGISTRY)
@@ -79,6 +79,8 @@ async def _counted(backend, **kwargs):
         LLM_SECONDS.labels(labels[0]).observe(time.monotonic() - started)
     LLM_TOKENS.labels(*labels, "in").inc(resp.usage.input_tokens)
     LLM_TOKENS.labels(*labels, "out").inc(resp.usage.output_tokens)
+    LLM_TOKENS.labels(*labels, "cache_read").inc(resp.usage.cache_read)        # parts of `in`, not beside it (DESIGN-prompt-cache.md)
+    LLM_TOKENS.labels(*labels, "cache_write").inc(resp.usage.cache_write)
     if resp.unparsed:
         LLM_ERRORS.labels(*labels, "unparseable").inc(resp.unparsed)
     return resp

@@ -529,7 +529,7 @@ class Agent:
         if self.s.talk_scenes == "on" and (other := talk.agent_waiting(self.state, inbox)) and await self._talk_with(other):
             return
         self.ctx.visitor_ids = [m["id"] for m in inbox]
-        messages: list[dict] = [{"role": "user", "content": self._perception(reason, inbox)}]
+        messages: list[dict] = [{"role": "user", "content": self._perception(reason, inbox), "cache": True}]   # sent again by each later call
         specs = self._specs()
         if not self.ctx.vision:  # nothing to look with
             specs = [sp for sp in specs if sp.name != "look"]
@@ -583,7 +583,7 @@ class Agent:
                 self.request_wake()  # results are in the event log; digest them next tick
                 return
             messages.append(assistant_message(resp))
-            messages.append({"role": "tool", "results": results})
+            messages.append({"role": "tool", "results": results, "cache": True})
 
     async def _run_tool(self, call, index: int) -> dict:
         """Execute one tool call. Always returns a result dict (errors are results too)."""

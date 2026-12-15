@@ -792,3 +792,16 @@ async def test_a_failed_tick_still_records_when_it_finished(tmp_path, monkeypatc
     with pytest.raises(RuntimeError):
         await agent.tick("test")
     assert agent.last_tick_done > 0
+
+
+@pytest.mark.asyncio
+async def test_a_turn_says_which_of_its_messages_its_next_call_will_send_again(tmp_path):
+    """What the agent sees opens every call of the turn, and each round of results is sent again by the round after: both are flagged for
+    a backend that can keep them (docs/DESIGN-prompt-cache.md). The agent's own answer between them is not the end of anything."""
+    script = [LLMResponse("searching", [ToolCall("c1", "fake_search", {})], Usage(10, 5)),
+              LLMResponse("again", [ToolCall("c2", "fake_search", {})], Usage(10, 5)), LLMResponse("done")]
+    s, st, backend, agent = make(tmp_path, script)
+    agent.tools = tools_mod.enabled_tools(Settings(tools=["fake_search"]))
+    await agent.tick("test")
+    assert [(m["role"], m.get("cache", False)) for m in backend.calls[2]["messages"]] == [
+        ("user", True), ("assistant", False), ("tool", True), ("assistant", False), ("tool", True)]

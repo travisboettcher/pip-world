@@ -47,11 +47,11 @@ class WireHarness:
 class AnthropicHarness(WireHarness):
     vendor = "anthropic"
 
-    def __init__(self):
+    def __init__(self, **settings):
         super().__init__()
         import httpx2                                        # the transport the anthropic SDK is built on
         from app.llm.anthropic_backend import AnthropicBackend
-        self.backend = AnthropicBackend(Settings(llm_backend="anthropic", llm_api_key="test-key", llm_model="claude-test-model"))
+        self.backend = AnthropicBackend(Settings(llm_backend="anthropic", llm_api_key="test-key", llm_model="claude-test-model", **settings))
         mock = httpx2.AsyncClient(transport=httpx2.MockTransport(lambda r: self.respond(r, httpx2)))
         self.backend.client = self.backend.client.with_options(http_client=mock, max_retries=0)   # the backend's own client, minus retries
 
@@ -59,7 +59,8 @@ class AnthropicHarness(WireHarness):
         body = self.requests[-1]
         blocks = [b for m in body["messages"] if isinstance(m["content"], list) for b in m["content"]]
         results = [b for b in blocks if b["type"] == "tool_result"]
-        return {"system": body["system"], "max_tokens": body["max_tokens"], "tools": [t["name"] for t in body["tools"]],
+        system = body["system"] if isinstance(body["system"], str) else "".join(b["text"] for b in body["system"])
+        return {"system": system, "max_tokens": body["max_tokens"], "tools": [t["name"] for t in body["tools"]],
                 "replayed_calls": [b["id"] for b in blocks if b["type"] == "tool_use"],
                 "results": [b["tool_use_id"] for b in results],
                 "images": sum(1 for r in results if isinstance(r["content"], list) for c in r["content"] if c["type"] == "image")}
@@ -191,3 +192,94 @@ async def test_tool_arguments_that_are_not_json_are_counted_on_the_response(scen
     h = OpenAIHarness()
     h.answer(scenario)
     assert (await h.backend.complete("s", [{"role": "user", "content": "hi"}], [], 16)).unparsed == unparsed
+
+
+# --- Prompt caching (docs/DESIGN-prompt-cache.md): the part of a prompt that repeats is marked, so the vendor bills it as read again ---
+
+HOUR, SHORT = {"type": "ephemeral", "ttl": "1h"}, {"type": "ephemeral"}
+TURN = [{"role": "user", "content": "What you see.", "cache": True},
+        {"role": "assistant", "content": "", "tool_calls": [ToolCall("c1", "look", {}), ToolCall("c2", "say", {"text": "hm"})]},
+        {"role": "tool", "results": [{"id": "c1", "name": "look", "content": "a wall"}, {"id": "c2", "name": "say", "content": "said"}],
+         "cache": True}]
+
+
+def marks(body: dict) -> dict:
+    """Where a request carries cache marks: on which tools, on the system prompt, and on which blocks of which messages."""
+    return {"tools": [t.get("cache_control") for t in body["tools"]],
+            "system": [b.get("cache_control") for b in body["system"]] if isinstance(body["system"], list) else None,
+            "messages": [[b.get("cache_control") for b in m["content"]] if isinstance(m["content"], list) else None for m in body["messages"]]}
+
+
+async def anthropic_request(messages, tools=None, **settings) -> dict:
+    from tests.backend_contract import SYSTEM, TOOLS
+    h = AnthropicHarness(**settings)
+    h.answer("text")
+    await h.backend.complete(SYSTEM, messages, TOOLS if tools is None else tools, 64)
+    return h.requests[-1]
+
+
+async def test_what_repeats_from_call_to_call_is_marked_to_be_kept_an_hour():
+    """The tools and the system prompt are the same on an agent's every turn, a quarter of an hour apart: marked once each, at their end."""
+    from tests.backend_contract import ASK, SYSTEM
+    body = await anthropic_request(ASK)
+    assert marks(body) == {"tools": [None, HOUR], "system": [HOUR], "messages": [None]}
+    assert body["system"] == [{"type": "text", "text": SYSTEM, "cache_control": HOUR}]
+    assert body["messages"] == [{"role": "user", "content": "Anything to report?"}]          # an unmarked message goes as it always did
+
+
+async def test_a_message_the_caller_says_will_be_sent_again_is_marked_at_its_end_for_a_few_minutes():
+    body = await anthropic_request(TURN[:1])
+    assert body["messages"] == [{"role": "user", "content": [{"type": "text", "text": "What you see.", "cache_control": SHORT}]}]
+
+
+async def test_only_the_last_such_message_is_marked_on_the_last_of_its_blocks():
+    """A request may carry four marks, and one at the end reads back everything before it."""
+    body = await anthropic_request(TURN)
+    assert marks(body)["messages"] == [None, [None, None], [None, SHORT]]
+    assert body["messages"][0] == {"role": "user", "content": "What you see."}
+    assert "cache" not in json.dumps(body["messages"]).replace("cache_control", "")          # the engine's own flag never reaches the vendor
+
+
+async def test_with_no_tools_only_the_system_prompt_is_marked():
+    assert marks(await anthropic_request(TURN[:1], tools=[]))["tools"] == []
+
+
+async def test_caching_can_be_switched_off_and_then_nothing_is_marked():
+    from tests.backend_contract import SYSTEM
+    body = await anthropic_request(TURN, llm_cache="off")
+    assert body["system"] == SYSTEM
+    assert marks(body) == {"tools": [None, None], "system": None, "messages": [None, [None, None], [None, None]]}
+
+
+def cached_answer(**usage) -> dict:
+    body = fixture("anthropic", "text")["body"]
+    return {"status": 200, "body": {**body, "usage": {**body["usage"], **usage}}}
+
+
+async def test_tokens_read_from_and_written_to_the_cache_count_as_input_and_are_told_apart():
+    """The vendor reports only what it didn't cache as `input_tokens`. The engine's budgets count what was sent, so the whole prompt is
+    the call's input, and what was read back or kept is said beside it."""
+    from tests.backend_contract import ASK, SYSTEM, TOOLS
+    h = AnthropicHarness()
+    h.next = cached_answer(input_tokens=40, cache_read_input_tokens=9000, cache_creation_input_tokens=700, output_tokens=27)
+    resp = await h.backend.complete(SYSTEM, ASK, TOOLS, 64)
+    assert resp.usage == Usage(input_tokens=9740, output_tokens=27, cache_read=9000, cache_write=700)
+
+
+async def test_an_answer_that_says_nothing_of_a_cache_counts_none():
+    from tests.backend_contract import ASK, SYSTEM, TOOLS
+    h = AnthropicHarness()
+    body = fixture("anthropic", "text")["body"]
+    h.next = {"status": 200, "body": {**body, "usage": {"input_tokens": 429, "output_tokens": 27}}}
+    resp = await h.backend.complete(SYSTEM, ASK, TOOLS, 64)
+    assert resp.usage == Usage(input_tokens=429, output_tokens=27, cache_read=0, cache_write=0)
+
+
+async def test_a_backend_with_no_cache_marks_sends_a_marked_message_as_any_other():
+    from tests.backend_contract import SYSTEM, TOOLS
+    h = OpenAIHarness()
+    if h.answer("text") is None:
+        pytest.skip("no recorded answer")
+    await h.backend.complete(SYSTEM, TURN, TOOLS, 64)
+    assert "cache" not in json.dumps(h.requests[-1])
+    assert h.requests[-1]["messages"][1] == {"role": "user", "content": "What you see."}

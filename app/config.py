@@ -90,6 +90,7 @@ class Settings:
     llm_vision: str = ""              # '' = the backend's default; '0' off, '1' on (can the model look at pictures?)
     looks_per_day: int = 20
     llm_effort: str = "low"
+    llm_cache: str = "on"             # on | off: mark what repeats from call to call for the vendor's prompt cache (DESIGN-prompt-cache.md)
     # Model tiers (docs/DESIGN-model-tiers.md): with a large model set, the purposes in llm_large_for go to it. Its backend, address
     # and key are the small tier's unless given.
     llm_model_large: str = ""
@@ -275,7 +276,7 @@ class Settings:
             llm_model=e("LLM_MODEL") or "claude-haiku-5-5",
             llm_base_url=e("LLM_BASE_URL", ""),
             llm_api_key=e("LLM_API_KEY", ""),
-            llm_effort=e("LLM_EFFORT", "low"),
+            llm_effort=e("LLM_EFFORT", "low"), llm_cache=(e("LLM_CACHE") or "on").lower(),
             llm_model_large=e("LLM_MODEL_LARGE", ""), llm_effort_large=e("LLM_EFFORT_LARGE", ""),
             llm_backend_large=e("LLM_BACKEND_LARGE", ""), llm_base_url_large=e("LLM_BASE_URL_LARGE", ""),
             llm_large_api_key=e("LLM_API_KEY_LARGE", ""),
