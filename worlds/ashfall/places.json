@@ -59,6 +59,13 @@
   },
   {
    "key": "village",
+   "fixtures": [
+    {
+     "name": "tally board",
+     "description": "a board by the village well, chalked with what people have and what they need",
+     "writable": true
+    }
+   ],
    "description": "the walled village by the reservoir, where the survivors keep a gate, trade what comes in and listen to the radio",
    "walk": 40,
    "offers": [],

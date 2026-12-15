@@ -263,11 +263,14 @@ async def test_the_builders_three_questions_word_for_word(tmp_path, monkeypatch)
     draft, fits, fix = asked
     me = [(W.active().agent, st)]
     assert draft == (f"What this world is:\n{B.bible(s)}\n\nModules that already exist:\n(none yet)\n\nLATELY\n\n"
-                     f"What they keep coming back to:\n{B.minds(me, NOW)}\n\n{B.produce(st, s)}\n\nHow a module works:\n{B.api(st)}\n\n"
+                     f"What they keep coming back to:\n{B.minds(me, NOW)}\n\n{B.produce(st, s)}\n\n{B.gap_lines([])}\n\nHow a module works:\n{B.api(st)}\n\n"
                      "You may add one small rule module tonight (or, rarely, a new place), revise one of yours (by its name), or add nothing. Fill a real gap: something the "
                      "world is missing that fits it, answering to what has been happening; not a copy of what exists. Look hardest at what someone has "
                      "wanted for days that nothing in the world can give (see what can be had, above), and at what someone keeps coming back to that the "
-                     "world never answers: that is a gap worth filling, within what this world is. When there is no such gap, nothing is a fine answer. "
+                     "world never answers: that is a gap worth filling, within what this world is. A thing listed as wanted and not to be had is such "
+                     "a gap, found for you: unless it has no place in this world, answer the one wanted longest (a new place where it turns up, its "
+                     "`items` naming it as the plan does, is the usual answer; a rule can't hand anyone a thing), and if you answer none of them say "
+                     "why in your reason. When there is no such gap, nothing is a fine answer. "
                      "Report action, reason, and for propose or revise the name and the code.", B.DRAFT, ["action", "reason"], "builder", B.SYSTEM, 4000)
     assert fits == (f"What this world is:\n{B.bible(s)}\n\nModules that already exist:\n(none yet)\n\nProposed: dusk: Dusk.\n\nCode:\n{BROKEN}\n\n"
                     "Does this fit the world as described, add something the existing modules don't, and stay quiet enough (rarely speaking to Pip)? "
@@ -356,3 +359,89 @@ def test_lately_edges(tmp_path, monkeypatch):
     assert "right on the edge" in text and "a diary line" not in text and "wish 8" not in text
     wishes = text.split("Pip's open wishes: ")[1].split("\n")[0].split("; ")
     assert [w.split(" (open ")[0] for w in wishes] == [f"wish {i}" for i in range(8)] and all(w.endswith(" days)") for w in wishes)   # and how long
+
+
+# --- what is wanted and can't be had (the roadmap's "is the builder proposing yet?") ------------------------------------------------
+def wanting(st, *plans, name="crafting"):
+    m = M.live_named(st, name) or live(st, rule(name=name), "x")
+    st.update_module(m["id"], facts={"plans": list(plans)})
+
+
+def a_find():
+    from app import finds
+    return next(e[0] for table in finds.loot().values() for e in table)
+
+
+def test_a_plan_says_what_it_needs(tmp_path):
+    s, st, gm, agent = world(tmp_path)
+    wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2, " Rope ": 1, "none": 0, "odd": "x", "yes": True, "x" * 61: 1, " ": 1}},
+            {"id": 2, "name": "Kite", "status": "active", "needs": ["chain"]}, {"id": 3, "name": "Vane", "status": "active"})
+    assert [p["needs"] for p in M.plans(st)] == [{"chain": 2, "Rope": 1}, {}, {}]
+
+
+def test_a_gap_is_a_thing_a_plan_needs_that_nothing_yields_and_isnt_in_hand(tmp_path):
+    s, st, gm, agent = world(tmp_path)
+    me = [(W.active().agent, st)]
+    assert B.gaps(st, s, me, NOW) == []
+    found = a_find()
+    st.add_item("brass rod", 1, "material")
+    st.add_item("tin sheet", 3, "material")
+    wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2, found.upper(): 9, "brass rod": 2, "Tin Sheet": 3}},
+            {"id": 2, "name": "Winch", "status": "paused", "needs": {"Chain": 1}},
+            {"id": 3, "name": "Old", "status": "done", "needs": {"glass eye": 1}})
+    assert B.gaps(st, s, me, NOW) == [
+        {"thing": "brass rod", "nights": 1, "wanted": [{"who": "Pip", "plan": "Hoist", "qty": 2, "has": 1}]},
+        {"thing": "chain", "nights": 1, "wanted": [{"who": "Pip", "plan": "Hoist", "qty": 2, "has": 0}, {"who": "Pip", "plan": "Winch", "qty": 1, "has": 0}]}]
+
+
+def test_a_gap_counts_its_nights_and_starts_again_once_filled(tmp_path):
+    s, st, gm, agent = world(tmp_path)
+    me = [(W.active().agent, st)]
+    wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2}})
+    assert B.gaps(st, s, me, NOW)[0]["nights"] == 1
+    assert B.gaps(st, s, me, NOW + 60)[0]["nights"] == 1                    # the same night
+    assert B.gaps(st, s, me, NOW + 3 * 86400)[0]["nights"] == 4
+    st.add_item("chain", 2, "material")
+    assert B.gaps(st, s, me, NOW + 4 * 86400) == []
+    st.take_item(st.find_item("chain")[0]["id"], 2)
+    assert B.gaps(st, s, me, NOW + 9 * 86400)[0]["nights"] == 1
+
+
+def test_gaps_read_as_who_wants_what_for_what(tmp_path):
+    assert B.gap_lines([]) == "Wanted and not to be had: nothing (every thing a plan needs turns up or is sold somewhere, or is in hand)."
+    assert B.gap_lines([{"thing": "chain", "nights": 4, "wanted": [{"who": "Ivo", "plan": "Hoist", "qty": 2, "has": 0},
+                                                                    {"who": "Wren", "plan": "Winch", "qty": 3, "has": 1}]},
+                        {"thing": "glass eye", "nights": 1, "wanted": [{"who": "Wren", "plan": "Doll", "qty": 1, "has": 0}]}]) == (
+        "Wanted and not to be had (a plan needs it, and nothing in this world yields or sells it):\n"
+        "- chain: Ivo needs 2 for Hoist; Wren needs 3 (has 1) for Winch. Wanted for 4 nights now.\n"
+        "- glass eye: Wren needs 1 for Doll. Wanted since tonight.")
+
+
+@pytest.mark.asyncio
+async def test_the_builder_is_shown_the_gaps_and_its_night_records_them(tmp_path):
+    s, st, gm, agent = world(tmp_path, [report(action="nothing", reason="quiet")])
+    wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2}})
+    r = await night(st, s, agent)
+    prompt = gm.calls[0]["messages"][0]["content"]
+    assert "\n\nWanted and not to be had (a plan needs it, and nothing in this world yields or sells it):\n- chain: Pip needs 2 for Hoist. Wanted since tonight.\n\n" in prompt
+    assert r == {"outcome": "nothing", "why": "quiet", "gaps": ["chain"]}
+    assert st.events_of(["builder"], 1)[0]["data"] == {"outcome": "nothing", "why": "quiet", "gaps": ["chain"]}
+
+
+@pytest.mark.asyncio
+async def test_a_night_with_no_gaps_records_none(tmp_path):
+    s, st, gm, agent = world(tmp_path, [report(action="nothing", reason="quiet")])
+    assert await night(st, s, agent) == {"outcome": "nothing", "why": "quiet"}
+
+
+def test_in_another_world_a_gap_is_what_that_world_cant_yield(tmp_path):
+    from app.config import Settings
+    s, st, gm, agent = world(tmp_path, world_pack="worlds/ashfall")
+    try:
+        found = a_find()
+        wanting(st, {"id": 1, "name": "Hoist", "status": "active", "needs": {"chain": 2, found: 50}})
+        (gap,) = B.gaps(st, s, [(W.active().agent, st)], NOW)
+        assert gap["thing"] == "chain" and gap["wanted"] == [{"who": W.active().agent.name, "plan": "Hoist", "qty": 2, "has": 0}]
+        assert W.active().agent.name != "Pip"
+    finally:
+        W.set_active(W.load(Settings()))

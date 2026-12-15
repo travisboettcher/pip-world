@@ -102,6 +102,12 @@
       "yield": 3,
       "food_value": 0.4
      }
+    },
+    {
+     "name": "tide staff",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a marked staff for reading the water: use it out on the marsh or down at the harbour to see how the tide stands"
     }
    ],
    "stamina": 1200000
@@ -267,6 +273,12 @@
       "yield": 3,
       "food_value": 0.4
      }
+    },
+    {
+     "name": "field glasses",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a pair of field glasses: use them out on the marsh to see how many birds are on the flats"
     }
    ],
    "stamina": 3000000
@@ -333,6 +345,12 @@
      "qty": 2,
      "kind": "food",
      "description": "smoked herring wrapped in paper"
+    },
+    {
+     "name": "tide staff",
+     "qty": 1,
+     "kind": "tool",
+     "description": "a marked staff for reading the water: use it out on the marsh or down at the harbour to see how the tide stands"
     }
    ],
    "stamina": 2500000
@@ -364,6 +382,19 @@
   "std:reading",
   "std:sky",
   "std:crafting",
-  "std:happenings"
+  "std:happenings",
+  {
+   "module": "std:signs",
+   "params": {
+    "uses": [
+     "tide staff",
+     "field glasses"
+    ],
+    "signs": [
+     "the tide; with tide staff; at Oriel Vantosh's home, net loft; shows very low, low, half, high, very high; every 12.4 hours from 3; off 0.1",
+     "the birds on the flats; with field glasses; at Oriel Vantosh's home; shows none, a few, many; against the tide by 1 hours"
+    ]
+   }
+  }
  ]
 }

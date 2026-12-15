@@ -613,7 +613,8 @@ def published(ctx, store):
     extra = {**meta(ctx), **((store.get("meta") or {}).get("all") or {})}.get("extra_slots", 0)
     going = [p for p in out if p["status"] in ("active", "paused")]
     plans = [{"id": p["id"], "name": p["name"], "status": p["status"], "progress": p["percent"], "last_touched": p["last_worked"],
-              "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {}), **shared_with(ps[str(p["id"])])}
+              "about": clip(p["goal"], 160), **({"stuck": True} if p["id"] in stuck else {}), **shared_with(ps[str(p["id"])]),
+              **({"needs": upcoming_needs(ps[str(p["id"])], 0)} if p["status"] in ("active", "paused") and upcoming_needs(ps[str(p["id"])], 0) else {})}
              for p in going + [p for p in out if p not in going][-5:]]
     return {"projects": out[-40:], "skills": {c: {"xp": round(x, 1), "level": level(x)} for c, x in sk.items()},
             "plans": plans, "plan_limit": min(ctx["params"]["cap"], ctx["params"]["most"] + extra),

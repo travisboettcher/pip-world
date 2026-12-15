@@ -25,6 +25,7 @@ from . import others
 from . import places
 from . import search
 from . import stakes
+from . import talk
 from . import wishes
 from . import emotions as emo
 from . import sleep as sleepmod
@@ -479,7 +480,8 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
             "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm'"},
             "where": {"type": "string", "description": "for the calendar, optional: the place"},
             "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"},
-            "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met)"},
+            "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met), or "
+                     "\"everyone\" for something open to whoever comes (it needs `where`)"},
             "for": {"type": "string", "description": "for a todo, optional: who you've said you'll do it for"}},
            ["section", "text"]))
 async def note_to_self(ctx: ToolContext, args: dict) -> ToolResult:
@@ -534,7 +536,12 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
     if args.get("repeat") not in (None, "", "weekly"):
         return ToolResult("error: repeat is weekly, or leave it out", followup=True)
     weekly, person, other = args.get("repeat") == "weekly", "", None
-    if args.get("with"):
+    everyone = str(args.get("with") or "").strip().lower() == calendar.EVERYONE     # hosting: open to whoever comes
+    if everyone and not place:
+        return ToolResult("error: an entry open to everyone needs `where`: the place people are to come to", followup=True)
+    if everyone:
+        person = calendar.EVERYONE
+    elif args.get("with"):
         person, other = known_person(ctx.state, args["with"])
         if not person:
             return ToolResult(f"error: you haven't met anyone called {str(args['with'])!r} (a calendar entry `with` someone is for "
@@ -543,12 +550,29 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         return ToolResult(f"not written: {problem}")
     mid = ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0, person=person)
     seen = ""
+    if everyone:
+        seen = _posted(ctx, next(m for m in calendar.open_items(ctx.state) if m["id"] == mid))
     if other is not None:                                        # their calendar is their own: they are told only as words, if here
         m = next(m for m in calendar.open_items(ctx.state) if m["id"] == mid)
         seen = (f"; {person} is here and saw you put it down" if calendar.tell(ctx.state, other, m) else
                 f"; {person} isn't here and won't know unless you tell {other.identity.them} (in person, or write_letter)")
-    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}" + (f", with {person}" if person else "")
+    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}"
+                      + (", open to everyone" if everyone else f", with {person}" if person else "")
                       + (", every week" if weekly else "") + seen)
+
+
+def _posted(ctx: "ToolContext", m: dict) -> str:
+    """Something open to everyone, made known where it is put down: written on a thing that stands here to be written on (the
+    first, if there is one), and seen by the other agents who are here. What became of it, for the tool's answer."""
+    board = next((r for r in leaving._here(ctx.state) if leaving.fixed(r) and writing.writable(r)), None)
+    if board:
+        writing.write(ctx.state, board, f"Open to everyone: {calendar.told(m)}", time.time(),
+                      save=lambda attrs: leaving.set_attrs(ctx.state, board["id"], attrs))
+    saw = [a.identity.name for a in others.here(places.present_at(ctx.state)) if calendar.tell(ctx.state, a, m)]
+    if not board and not saw:
+        return "; no one will know unless you tell them, or write it on something that stands where people pass"
+    return ((f"; posted on the {board['name']} here" if board else "")
+            + (f"; {talk.names(saw)} {'is' if len(saw) == 1 else 'are'} here and saw you put it down" if saw else ""))
 
 
 def known_person(state, name, noted: bool = False) -> tuple[str, Any]:
@@ -595,13 +619,34 @@ async def edit_note(ctx: ToolContext, args: dict) -> ToolResult:
 READING = re.compile(r"\b(read|reading|look (?:at|through|over|back)|check|consult|review|leaf through)\b", re.I)   # reading a writable thing
 
 
+async def _use_here(ctx: ToolContext, stands: dict, args: dict) -> ToolResult:
+    """`use_item` on a fixture where the agent is (leaving.py): written on and read like a writable thing it carried, with its
+    pages kept on it there; a module may give it a use as it may a carried thing; otherwise it just stays where it is."""
+    purpose, now = str(args.get("purpose") or ""), time.time()
+    if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):
+        text, refused = writing.write(ctx.state, stands, args["write"], now, save=lambda attrs: leaving.set_attrs(ctx.state, stands["id"], attrs))
+        if not refused:
+            ctx.state.log("wrote_here", item=stands["name"], place=stands["place"])
+        return ToolResult(text, followup=refused)
+    if writing.writable(stands) and READING.search(purpose):
+        return ToolResult(writing.read(stands, now, here=True) + writing.take_in(ctx.state, stands, now), followup=True)
+    if answers := modules.user_of(ctx.state, stands["name"]):
+        r = await modules.use(ctx.state, ctx.settings, ctx.runner, answers, stands["name"], purpose, args.get("expect") or "")
+        return ToolResult(r, followup=r.startswith(("error", "that didn't work")))
+    if writing.writable(stands):
+        return ToolResult(f"the {stands['name']} stays where it is.{writing.HOW_HERE}")
+    return ToolResult(f"you use the {stands['name']} here (it stays where it is)")
+
+
 @tool("use_item", "Use something you own or made for a purpose. Materials are used up; tools are kept. Things you "
       "made respond in their own way - use, look at, play or read them, whatever fits. Some things you made list actions; "
       "name one with `action` to do exactly that. Something you can write in (your belongings say so) takes `write` to add an entry, "
-      "signed by you, and purpose \"read\" to read its latest entries.",
+      "signed by you, and purpose \"read\" to read its latest entries. Something that stands where you are (listed under "
+      "\"Here to use\") is used the same way, there.",
       _obj({"item": {"type": "string"}, "purpose": {"type": "string"},
             "action": {"type": "string", "description": "optional: one of the actions the thing lists"},
             "write": {"type": "string", "description": "optional: an entry to write in it, if it's something you can write in"},
+            "expect": {"type": "string", "description": "optional, for a thing that shows or measures something: a word or two for what you expect it to show"},
             "quantity": {"type": "integer", "description": "materials only, default 1"}}, ["item", "purpose"]))
 async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
     item, err = ctx.state.find_item(args["item"])
@@ -621,13 +666,18 @@ async def use_item(ctx: ToolContext, args: dict) -> ToolResult:
             if action:                                            # what the agent did is one of the thing's own actions: its workings carry it out
                 text += f" ({await modules.act(ctx.state, ctx.settings, ctx.runner, m, action, {'purpose': purpose})})"
             return ToolResult(text, followup=True)
+        if stands := leaving.fixture(ctx.state, args["item"]):      # not carried, but it stands here: used where it is
+            return await _use_here(ctx, stands, args)
         return ToolResult(f"error: {err}", followup=True)
     purpose = str(args.get("purpose") or "")
     if str(args.get("write") or "").strip() or ("write" in args and not READING.search(purpose)):   # an empty `write` while reading is no entry
         text, refused = writing.write(ctx.state, item, args["write"], time.time())
         return ToolResult(text, followup=refused)
     if writing.writable(item) and READING.search(purpose):
-        return ToolResult(writing.read(item, time.time()), followup=True)
+        return ToolResult(writing.read(item, time.time()) + writing.take_in(ctx.state, item, time.time()), followup=True)
+    if answers := modules.user_of(ctx.state, item["name"]):         # a module gives this thing a use (what it shows, here and now)
+        r = await modules.use(ctx.state, ctx.settings, ctx.runner, answers, item["name"], purpose, args.get("expect") or "")
+        return ToolResult(r, followup=r.startswith(("error", "that didn't work")))
     if item["kind"] == "seed":
         return ToolResult(f"error: {item['name']} aren't used with use_item; look for the tool that takes them", followup=True)
     if item["kind"] == "food":
@@ -778,7 +828,9 @@ async def give(ctx: ToolContext, args: dict) -> ToolResult:
       "person (or for yourself, to keep it safe): then only they, or you, can pick it up.",
       _obj({"item": {"type": "string", "description": "something you carry"},
             "quantity": {"type": "integer", "description": "optional; default 1"},
-            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"}}, ["item"]))
+            "for": {"type": "string", "description": "optional: the one person who may pick it up (you, or someone else)"},
+            "stays": {"type": "boolean", "description": "optional: true to leave it as part of this place: anyone here can use it "
+                      "where it stands (use_item), and only you can take it back"}}, ["item"]))
 async def leave(ctx: ToolContext, args: dict) -> ToolResult:
     if not places.present_at(ctx.state):
         return ToolResult("error: you're on your way somewhere: leave it when you get there", followup=True)
@@ -795,7 +847,9 @@ async def leave(ctx: ToolContext, args: dict) -> ToolResult:
     for_ = leaving.person(args["for"]) if str(args.get("for") or "").strip() else None
     if str(args.get("for") or "").strip() and for_ is None:
         return ToolResult(f"error: there's no one called {args['for']!r} to leave it for", followup=True)
-    return ToolResult(leaving.leave(ctx.state, item, qty, for_))
+    if args.get("stays") is True and for_:
+        return ToolResult("error: a thing left to stay is for everyone here: leave out `for`", followup=True)
+    return ToolResult(leaving.leave(ctx.state, item, qty, for_, stays=args.get("stays") is True))
 
 
 @tool("pick_up", "Pick up something left where you are (listed under \"Left here\"). What's left for someone else is theirs to take.",

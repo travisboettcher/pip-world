@@ -27,6 +27,10 @@ CANDIDATES = 500            # the newest precedents looked through
 FACING_MOST = 4             # things faced that are looked up in one turn
 NOVEL_KEPT = 50
 RECALL_WORDS, RECALL_MOST = 2, 3
+TOLD = "told:"              # the source of a precedent read from someone's page: "told:<their name>" (know-how that travels)
+TOLD_WEIGHT = 0.8           # what was read counts a little under what was lived
+TOLD_MOST = 3               # precedents one reading of a thing takes in
+WRITTEN_WORDS = 2           # content words a page shares with something learned, for the page to carry it
 
 
 def _text(v, name: str, what: str, needed: bool) -> str:
@@ -72,6 +76,53 @@ def record(state, source: str, p: dict, event: int | None = None, now: float | N
                                people=ctx["people"], plan=ctx["project"] or "")
 
 
+def told_by(p: dict) -> str:
+    """Whose it was, for a precedent read from their page; "" for one the agent lived."""
+    return p["source"][len(TOLD):] if p["source"].startswith(TOLD) else ""
+
+
+def written(state, text: str) -> dict | None:
+    """What a page being written carries: the agent's own precedent (one it lived, not one it read) most like the words, the newer
+    of equals; None if nothing it learned is what the page is about."""
+    if state.s.precedents == "off":
+        return None
+    asked, best, most = set(words(text)), None, WRITTEN_WORDS - 1
+    for p in state.precedents(CANDIDATES):
+        shared = len(asked & set(words(" ".join((p["situation"], p["approach"], p["lesson"])))))
+        if shared > most and not told_by(p):
+            best, most = p, shared
+    return {k: best[k] for k in ("situation", "approach", "outcome", "lesson", "subject")} if best else None
+
+
+def carried(knows: dict) -> str:
+    return f"{knows['situation']}: \"{knows['approach']}\" went {WENT[knows['outcome']]}"
+
+
+def learn(state, pages: list[dict], me: str, now: float) -> list[tuple[str, dict]]:
+    """Reading pages: what others' pages carry that the reader doesn't hold yet becomes precedents of the reader's own, as told
+    (TOLD_MOST a reading, the newest pages first). [(whose, what)] of what was taken in."""
+    if state.s.precedents == "off":
+        return []
+    held = {(p["situation"], p["approach"]) for p in state.precedents(CANDIDATES)}
+    out = []
+    for page in reversed(pages):
+        knows = page.get("knows")
+        who = knows.get("from") if isinstance(knows, dict) else None
+        if not isinstance(who, str) or not who.strip() or who == me or len(out) >= TOLD_MOST:
+            continue
+        try:
+            p = check({k: v for k, v in knows.items() if k != "from"})
+        except ValueError:
+            continue
+        if (p["situation"], p["approach"]) in held:
+            continue
+        if record(state, TOLD + who.strip()[:SUBJECT_MAX], p, None, now) is None:
+            break                                           # the day has had its share
+        held.add((p["situation"], p["approach"]))
+        out.append((who.strip(), p))
+    return out
+
+
 def faced(state) -> list[dict]:
     """What the agent is up against now: what live modules publish as `facing`, and the place it is at when away from home (the
     engine's own: anything tried there before is about that place)."""
@@ -102,6 +153,7 @@ def choose(state, settings, f: dict, now: float) -> list[dict]:
         if p["ts"] > now - YOUNG_HOURS * 3600 or activation(p["uses"], now) < fade_line(FADE_IMPORTANCE):
             continue
         score, shared = _alike(state, f, p)
+        score *= TOLD_WEIGHT if told_by(p) else 1
         if shared and score >= SHOW_MIN:
             scored.append({**p, "score": round(score, 3)})
     scored.sort(key=lambda p: (-p["score"], -p["ts"]))
@@ -117,8 +169,10 @@ def choose(state, settings, f: dict, now: float) -> list[dict]:
 
 def line(p: dict, now: float) -> str:
     about = f" ({p['subject']})" if p["subject"] else ""
-    return (f"- {ago(p['ts'], now)}{about}, {p['situation']}: you tried \"{p['approach']}\", and it went {WENT[p['outcome']]}."
-            + (f" You learned: {p['lesson']}" if p["lesson"] else ""))
+    who = told_by(p)
+    tried, learned = (f"{who} wrote that they tried", "They learned") if who else ("you tried", "You learned")
+    return (f"- {ago(p['ts'], now)}{about}, {p['situation']}: {tried} \"{p['approach']}\", and it went {WENT[p['outcome']]}."
+            + (f" {learned}: {p['lesson']}" if p["lesson"] else ""))
 
 
 def _spot(situation: str) -> str:

@@ -115,6 +115,21 @@ cost less than the same hour of talk (about 150-200k tokens each, DESIGN-multi-a
 This is deliberately small. Reading promises out of speech would need a model's judgement on every line; an agent that means it
 writes it down, as it writes a calendar entry.
 
+## Open to everyone: hosting (built 2026-12-14)
+A meeting named one guest. A fair, a reading, a swap or a work party has no guest list, so nothing could call one. A calendar
+entry `with: "everyone"` is one (`calendar.EVERYONE`); it needs `where`. The mechanism is thin, and the engine's; what is held,
+when and why is the host's.
+- **Made known.** Put down where a thing to write on stands (a fixture, DESIGN-logbooks.md), it is written there, signed by the
+  host: "Open to everyone: Thursday 4:00 pm, at the library: a reading". The other agents who are there see it put down, as words.
+  With neither, the answer says no one will know unless told.
+- **Coming.** The host's calendar is the host's; a guest who means to come puts down an entry of their own, with the host, and is
+  reminded and settled as for any meeting.
+- **Settled.** The host's entry is met when anyone at all is there with them in its time ("open to everyone: Ivo is here"), and
+  otherwise "No one came". It keeps no count of meetings with "everyone", and calling it off writes to no one.
+- **The gathering itself** is a talk of several (DESIGN-multi-agent.md): whoever speaks to someone in it is in it.
+Proved in `tests/test_hosting.py` and in Ashfall (Marta's swap on the tally board). Not built: an invitation a reader accepts in
+one step, word of it carried by the post, and a module calling one (a fair every Thursday is still a module's own happening).
+
 ## What this is not
 - Not the intent stack DESIGN-multi-agent.md anticipates ("a small stack of what it is doing and why"). It would sit well on top of
   this (a joint plan and a meeting are two things an intent could point at), and the evidence asked for there (agents returning

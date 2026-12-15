@@ -18,6 +18,13 @@
  },
  "library": {
   "key": "library",
+  "fixtures": [
+   {
+    "name": "notice board",
+    "description": "a cork board by the library door, pinned thick with notes",
+    "writable": true
+   }
+  ],
   "description": "a library a short walk away, full of real books you can read",
   "offers": [
    "browse",

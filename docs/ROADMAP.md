@@ -36,10 +36,11 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 - [x] A calendar in the journal (owner, 2026-11-19; built 0.63.0, [DESIGN-calendar.md](DESIGN-calendar.md)): commitments with a time, woken to keep them
 - [ ] Multiple agents, release 4: watch Ashfall to about 2026-11-22, fix what it shows, then the owner decides about moving Pip's world
       to the main line (its deployment's backups must take the world's file, `agent-world.db`, as well as `agent.db`)
-- [ ] Is the builder proposing yet? 0.57.4 shows it every agent's wishes with how long they've been open, their oldest to-dos and
-      night-pass focus, and what each place yields, and names a long-unmet want as a gap; its first night (2026-11-17) still chose
-      nothing, missing Ivo's chain (which nothing in Ashfall yields). If it keeps missing such gaps, it should check each wanted
-      thing against what can be had, not against which modules exist
+- [x] Is the builder proposing yet? (2026-12-14) It kept missing a thing a plan needed that nothing yields (Ivo's chain), so the
+      engine now looks that up: plans publish `needs`, `builder.gaps` checks them against what is held and what any place yields or
+      sells, and the builder is shown what is left, by thing and for how many nights, and told to answer the one wanted longest or
+      say why not. Each night's `builder` event names the gaps (DESIGN-modules.md, "The builder"). Still to watch on Ashfall: whether
+      it now proposes a place for one
 - [ ] Drop `api: 1` a few releases after 0.53.0 (once nothing live is written in it): `_from_api1`, the `log` path and its `module`
       moments in firsts, memory and the day go, and the `weather` read with them
 
@@ -286,18 +287,21 @@ is in my notes, not in the gears".
 
 ## Ideas, 2026-12-13: what would bring something new
 Not designed. Each is a new *kind* of thing an agent can do or perceive, carried by a general tool where one will do.
-- [ ] **Know-how that travels.** A written piece or a page in a writable thing can carry a precedent or a plan's settled facts; someone
-      who reads it holds it as told. With the library as the place such pieces are kept, a village accumulates recipes and warnings
-      that outlive whoever learned them (DESIGN-precedents.md, "Passing them on")
-- [ ] **A world with regularities to find.** A module may hold hidden facts about the world itself (tides, where birds gather, what
-      precedes a raid), observed with `use_item` on an instrument, logged in a writable thing, predicted with `expect`. Discovery
-      today exists only inside a project; this is the marsh survey the four neighbours were already reaching for
-- [ ] **Scenes of several.** A talk is between two; a meal, a meeting at the gate, a lesson or a market-day argument needs three or
-      more in one scene with one timeline. Engine machinery (a mechanism many worlds share and that is hard to get right)
-- [ ] **Fixtures: a writable or usable thing that belongs to a place.** A notice board, a gate log that stays at the gate, a shared
-      tool rack: `use_item` on what is here, not only on what is carried. With `leave`, this is how jobs, offers and news get posted
-- [ ] **Hosting.** A calendar entry open to everyone (posted on a fixture) with a place and a time: a fair, a reading, a work party.
-      The meeting of DESIGN-together.md with no named guest, and the first use of a scene of several
+- [x] **Know-how that travels** (built 2026-12-14, DESIGN-precedents.md, "Passing them on"): an entry written in a writable thing
+      carries the writer's own precedent it is about; whoever reads it holds it as told (lower weight, named as theirs). Not yet:
+      a plan's settled facts, and the library as the place such pieces are kept.
+- [x] **A world with regularities to find** (built 2026-12-14, [DESIGN-regularities.md](DESIGN-regularities.md)): a module may
+      give a carried thing a use (`uses`), `use_item` takes `expect`, and the shipped `signs` module runs a world's hidden cycles
+      from its data: the tide and the birds in Pip's world, the dust and the reservoir in Ashfall. Not built: signs other modules
+      read, happenings that disturb one, a chart of readings
+- [x] **Scenes of several** (built 2026-12-14, DESIGN-multi-agent.md, "A talk of several"): speaking to someone in a talk joins it;
+      one timeline, each line heard by all, one speaker at a time, and one who leaves is out while the rest go on. Engine machinery.
+      Not yet: the narrator's characters in the same scene, and a gathering a module calls
+- [x] **Fixtures** (built 2026-12-14, DESIGN-logbooks.md, "Things that belong to a place"): a thing that stays where it is and is
+      used there with `use_item` by whoever comes by; from the world's data (a notice board at the library, a tally board at the
+      village) or left to stay by an agent (`leave` with `stays`)
+- [x] **Hosting** (built 2026-12-14, DESIGN-together.md, "Open to everyone"): a calendar entry with everyone, at a place and a
+      time, written on a fixture where it is put down; met when anyone comes, and the gathering is a talk of several
 - [ ] **A window.** A `sight` source (provider behind an interface: a camera entity, a folder of photos) gives an agent one real
       picture a day to `look` at, draw and talk about. The world has had real weather since 0.40.0; this is the first real thing seen
 - [ ] **A sign in the owner's world.** The other direction: one allowlisted effect outside (a lamp, a line on a display) that a
@@ -305,7 +309,9 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
 - [ ] **Tunes.** A third medium beside drawing and writing: a short tune in a plain notation, played on the dashboard and by any
       made thing that "plays a tune". `write_piece` with a kind, not a new tool
 - [ ] **Going somewhere nobody has named.** `go_to` a direction ("north past the woods"): the world designs what is there on arrival,
-      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both
+      as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both. Needs a decision first (2026-12-14): the
+      engine refuses a place only the agent has named (DESIGN-invented-places.md; `test_pip_cannot_invent_a_place`), so this must be
+      a direction from a known place, with the world, not the agent, naming and designing what is found, and its own cap a day
 - [ ] **A paper.** Once a week the world gathers what was public (the feed's lines, things posted on fixtures, what was made) into an
       almanac that every agent can read and the public page shows
 

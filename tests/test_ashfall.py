@@ -1,6 +1,7 @@
 """The second world (docs/DESIGN-world-packs.md, phase 6b): Ashfall, a small wasteland pack in worlds/ashfall, as the test that the engine
 has no Pip in it. A simulated day runs with fake models: every word sent to them (the agent's prompts and tools, the narrator's tasks) and
 every chat command's answer is recorded, and none of it may name anything of Pip's world."""
+import asyncio
 import json
 import re
 import time
@@ -19,7 +20,7 @@ from app.llm.base import LLMResponse, ToolCall, Usage
 ASHFALL = Path(__file__).resolve().parent.parent / "worlds" / "ashfall"
 PIPS_WORLD = re.compile(r"\b(Pip|Pip's|workshop|gardens?|tomato\w*|carrot\w*|Marigold|junkyard|woods|brass|clockwork|cottage|library)\b", re.I)
 MODULES = ["cutaway", "scrap-heap", "shed", "round-tree", "pine-tree", "bench", "standing-stones", "lighthouse", "stall", "well", "outdoors",
-           "market", "gathering", "crafting", "trade", "shelter", "raids", "village"]
+           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "signs"]
 
 
 class Recorder:
@@ -392,7 +393,7 @@ def test_the_app_starts_ashfall_with_ashfalls_belongings(tmp_path):
     try:
         with TestClient(create_app(s, FakeBackend())) as c:
             st = c.app.state.agent.state
-            assert sorted(i["name"] for i in st.items()) == ["crowbar", "rad pills", "slate", "tinned beans"]   # her slate is her own
+            assert sorted(i["name"] for i in st.items()) == ["crowbar", "notched stick", "rad pills", "slate", "tinned beans", "wind rag"]   # her slate is her own
             assert st.agent()["location"] == "shelter"
     finally:
         W.set_active(W.load(Settings()))
@@ -422,7 +423,7 @@ def test_ashfall_has_six_agents_and_each_has_a_home_and_a_view(tmp_path):
             assert c.get("/state?agent=ivo").json()["agent"]["location"] == "lockup"
             assert c.get("/state").json()["agent"]["location"] == "shelter"
             ivos = c.app.state.world.agents[1].state
-            assert sorted(i["name"] for i in ivos.items()) == ["crowbar", "rad pills", "tinned beans"]
+            assert sorted(i["name"] for i in ivos.items()) == ["crowbar", "notched stick", "rad pills", "tinned beans", "wind rag"]
             for path in ("/world/scene", "/world/map", "/standing", "/events?limit=5"):
                 assert c.get(f"{path}{'&' if '?' in path else '?'}agent=ivo").status_code == 200, path
             assert c.get("/world/scene?agent=ivo").json()["agent"]["name"] == "Ivo"
@@ -607,3 +608,147 @@ async def test_asking_someone_along_needs_them_here_and_going_alone_takes_it_bac
     assert tobin.state.session()["party"] == ""
     asked = await gather(sela, **{"with": "Tobin"})                           # nothing to join: she asks him instead
     assert asked.startswith("you ask Tobin to come scavenging at the ruins with you (30 min).")
+
+
+# --- signs: Ashfall's regularities, read with what its people carry (docs/DESIGN-regularities.md) ---------------------------------------
+async def read(agent, **args):
+    from app import tools as T
+    with agent.acting():
+        return (await T.REGISTRY["use_item"][1](agent.ctx, args)).text
+
+
+@pytest.mark.asyncio
+async def test_the_dust_is_read_anywhere_and_moves_by_its_own_slow_cycle(pair, monkeypatch):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    still = 31 * 3600 * 16000 + 5 * 3600                                    # a time its hidden cycle is at its lowest
+    monkeypatch.setattr("time.time", lambda: still)
+    assert await read(tobin, item="wind rag", purpose="hold it up") == "At the ruins, your wind rag shows the dust on the wind: still."
+    monkeypatch.setattr("time.time", lambda: still + 15.5 * 3600)
+    assert await read(sela, item="wind rag", purpose="hold it up", expect="thin") == \
+        "At the ruins, your wind rag shows the dust on the wind: choking. You expected thin."
+    (e,) = sela.state.expectations()
+    assert (e["kind"], e["subject"], e["expected"], e["actual"], e["direction"]) == ("reading", "the dust on the wind", "thin", "choking", "higher")
+    assert tobin.state.expectations() == []                                 # a mind's own
+    assert [x["data"]["shown"] for x in tobin.state.events_of(["observed"], 5)] == [{"the dust on the wind": "still"}]
+
+
+@pytest.mark.asyncio
+async def test_the_reservoir_is_read_only_where_it_can_be_seen(pair, monkeypatch):
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    low = 168 * 3600 * 3000 + 40 * 3600
+    monkeypatch.setattr("time.time", lambda: low)
+    assert await read(sela, item="notched stick", purpose="measure") == \
+        "Your notched stick shows nothing here. It shows the reservoir at: village, stillroom."
+    sela.state.update_agent(location="stillroom")
+    assert await read(sela, item="notched stick", purpose="measure") == "At home, your notched stick shows the reservoir: low."
+    monkeypatch.setattr("time.time", lambda: low + 84 * 3600)
+    tobin.state.update_agent(location="village")
+    assert await read(tobin, item="notched stick", purpose="measure") == "At the village, your notched stick shows the reservoir: high."
+
+
+# --- know-how that travels: what one learned out scavenging, written on a slate and handed over ----------------------------------------
+@pytest.mark.asyncio
+async def test_what_tobin_learned_at_the_ruins_reaches_sela_on_a_slate(pair):
+    from app import precedents as P, tools as T
+    w, tobin, sela = pair
+    await ready(w, tobin, sela)
+    for a in (tobin, sela):
+        a.state.s.precedents = "on"
+    with tobin.acting():
+        from app import others
+        others.seen(tobin.state)
+        P.record(tobin.state, "module:gathering", {"situation": "scavenging at the ruins after rain", "approach": "worked the cellars first",
+                                                   "outcome": "good", "lesson": "the cellars flood last", "subject": "the ruins"}, None, time.time() - 5 * 86400)
+        tobin.state.add_item("slate", 1, "tool", "a school slate", {"writable": True})
+        wrote = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "slate", "purpose": "note", "write": "After rain, work the cellars at the ruins first."})).text
+        assert wrote.endswith('It carries what you learned: scavenging at the ruins after rain: "worked the cellars first" went well.')
+        gave = (await T.REGISTRY["give"][1](tobin.ctx, {"to": "Sela", "item": "slate", "quantity": 1})).text
+        assert "slate" in gave and not gave.startswith("error")
+    with sela.acting():
+        read = (await T.REGISTRY["use_item"][1](sela.ctx, {"item": "slate", "purpose": "read"})).text
+        assert read.endswith('You take in what Tobin learned: scavenging at the ruins after rain: "worked the cellars first" went well.')
+        (p,) = sela.state.precedents()
+        assert (p["source"], p["subject"], p["place"]) == ("told:Tobin", "the ruins", "ruins")     # where she read it
+        assert P.recall(sela.state, "the ruins", time.time() + 60)[1].startswith("- just now (the ruins), scavenging at the ruins after rain: Tobin wrote that they tried")
+
+
+# --- a talk of several: three at the ruins in one talk, each hearing every line -----------------------------------------------------------
+@pytest.mark.asyncio
+async def test_marta_walks_up_to_tobin_and_sela_talking_and_the_three_talk_as_one(pair, monkeypatch):
+    from app import others, talk
+    w, tobin, sela = pair
+    marta = next(a for a in w.agents if a.identity.key == "marta")
+    await ready(w, tobin, sela, marta)
+    for a in (tobin, sela, marta):
+        a.s.talk_scenes = "on"
+        with a.acting():
+            others.seen(a.state)
+        a._wake.clear()
+    spoke = []
+
+    async def wait(seconds):
+        if not spoke:
+            with marta.acting():
+                spoke.append(others.say(marta.state, sela, "Sela, is the reservoir path clear?"))
+    monkeypatch.setattr(talk, "wait", wait)
+
+    def says(text, **more):
+        return LLMResponse("", [ToolCall("s", "say", {"text": text, **more})], Usage(10, 5))
+    tobin.backend.script = [says("The cellars are dry."), says("Clear as far as the pump, Marta."), says("Then I'll walk it. Tobin, come?"),
+                            says("I will. Goodbye, Sela.", goodbye=True), LLMResponse("", [], Usage(1, 1)), LLMResponse("", [], Usage(1, 1))]
+    with sela.acting():
+        others.say(sela.state, tobin, "Anything in the cellars?")
+    tobin._wake.clear()
+    with tobin.acting():
+        await tobin.tick("event")
+    await asyncio.gather(*w.talks.values())
+    assert spoke == ["said it to Sela; she heard you, and so did Tobin: you are in their talk now"]
+    who = [c["system"].split("face to face with ")[1].split(",")[0] for c in tobin.backend.calls]
+    assert who[:4] == ["Sela", "Tobin and Marta", "Sela and Tobin", "Marta and Sela"]      # Tobin, Sela (asked), Marta, Tobin (named)
+    heard = [e["data"]["text"] for e in reversed(tobin.state.events(40)) if e["kind"] == "inbox" and e["data"].get("source") == "agent"]
+    assert heard == ["Anything in the cellars?", "Sela, is the reservoir path clear?", "Clear as far as the pump, Marta.", "Then I'll walk it. Tobin, come?"]
+    assert w.talks == {} and all(a.state.pending_inbox() == [] for a in (tobin, sela, marta))
+
+
+# --- fixtures: the tally board at the village, where anyone chalks what they have and need ---------------------------------------------------
+@pytest.mark.asyncio
+async def test_the_village_has_a_tally_board_anyone_there_chalks_on(pair):
+    from app import leaving, tools as T
+    w, tobin, sela = pair
+    for a in (tobin, sela):
+        a.state.update_agent(location="village")
+    with tobin.acting():
+        assert leaving.perception(tobin.state)[:2] == [
+            "Here to use, where it stands (use_item):",
+            "- tally board: a board by the village well, chalked with what people have and what they need (you can write on it; blank)"]
+        wrote = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "tally board", "purpose": "post", "write": "Tobin: rope wanted, tins to trade."})).text
+        assert wrote == "you write on the tally board here (1 entry on it now)"
+    with sela.acting():
+        assert "- Tobin, just now: Tobin: rope wanted, tins to trade." in (await T.REGISTRY["use_item"][1](sela.ctx, {"item": "tally board", "purpose": "read"})).text
+        assert (await T.REGISTRY["pick_up"][1](sela.ctx, {"item": "tally board"})).text.startswith("error: the tally board belongs here")
+
+
+# --- hosting: Marta calls a swap at the village, open to everyone, and it goes up on the tally board -------------------------------------
+@pytest.mark.asyncio
+async def test_marta_calls_a_swap_at_the_village_and_tobin_reads_of_it_on_the_tally_board(pair):
+    from app import calendar as cal, others, tools as T
+    w, tobin, sela = pair
+    marta = next(a for a in w.agents if a.identity.key == "marta")
+    marta.state.update_agent(location="village")
+    with marta.acting():
+        put = (await T.REGISTRY["note_to_self"][1](marta.ctx, {"section": "calendar", "text": "A swap at the well: bring what you can spare",
+                                                              "when": "tomorrow 10:00", "where": "village", "with": "everyone"})).text
+    assert put.endswith(", open to everyone; posted on the tally board here")
+    tobin.state.update_agent(location="village")
+    with tobin.acting():
+        others.seen(tobin.state)
+        read = (await T.REGISTRY["use_item"][1](tobin.ctx, {"item": "tally board", "purpose": "read"})).text
+        assert "- Marta, just now: Open to everyone: " in read and "A swap at the well: bring what you can spare" in read
+        mine = (await T.REGISTRY["note_to_self"][1](tobin.ctx, {"section": "calendar", "text": "Marta's swap at the well", "when": "tomorrow 10:00",
+                                                               "where": "village", "with": "Marta"})).text
+        assert mine.startswith("in your calendar") and ", with Marta" in mine
+    (m,) = marta.state.memories("calendar", status="open")
+    with marta.acting():
+        assert "open to everyone: Tobin is here" in "\n".join(cal.lines(marta.state, marta.s, marta.library, m["due_at"]))

@@ -52,7 +52,7 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{2,39}$")
 SHOW_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
 SHOW_MAX, SIZE_RANGE, MOTIONS, WORKS_SHOWN = 8, (0.2, 1.5), ("bob", "sway", "spin"), 12
 RULES = (  # the modules the engine ships (module_library/), in the order they are offered; each says what it is in its manifest's `reason`
-    "round-tree", "pine-tree", "well", "stall", "cutaway", "scrap-heap", "shed", "bench", "standing-stones", "lighthouse", "outdoors", "neighbor", "market", "shop", "library", "garden", "gathering", "neighborhood", "trade", "reading", "sky", "crafting", "happenings")
+    "round-tree", "pine-tree", "well", "stall", "cutaway", "scrap-heap", "shed", "bench", "standing-stones", "lighthouse", "outdoors", "neighbor", "market", "shop", "library", "garden", "gathering", "neighborhood", "trade", "reading", "sky", "crafting", "happenings", "signs")
 OFFER_NAME = re.compile(r"^[a-z][a-z ]{0,23}$")
 STATE_MAX, FACTS_MAX, TEXT_MAX, OFFERS_MAX, CONSUME_MAX = 16_000, 8_000, 200, 4, 5
 WISHES_READ = 12                                      # the agent's open wishes a module may read
@@ -65,7 +65,8 @@ SOURCE_DEPTH, SOURCE_ARGS_MAX = 3, 16_000           # sources asked in one go: j
 READ_KEYS = ("line", "moment", "importance", "feel", "firsts", "goal", "tally", "counts", "public", "precedent")
 READ_TEXT, READ_FEEL_MOST, READ_FIRSTS, READ_TALLY, READ_COUNTS = 1_200, 20, 8, 8, 8
 TALLY_GROUPS, TALLY_OUTCOMES = ("craft", "ability", "tool"), ("good", "neutral", "bad")
-EXPECT_KINDS, EVENT_MAX = ("session", "step", "experiment"), 4_000  # the expectations an event may settle; an event's size
+USES_MAX, EXPECT_WORDS = 8, 40                         # carried things a module may answer for; the length of what a reading is expected to show
+EXPECT_KINDS, EVENT_MAX = ("session", "step", "experiment", "reading"), 4_000  # the expectations an event may settle; an event's size
 REPLY_MAX, LOG_MAX = 1_500, 1_200                     # what a tool says back (a shop's shelves); a moment (what was read)
 LINE_BREAK = re.compile("[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")   # what splits a line, to str.splitlines() and to a model alike
 PER_DAY = {"calls": 600, "source": 60, "event": 24, "creation": 2, "perceive": 12, "log": 24, "wake": 4, "affect": 6, "ask": 12, "speak": 24, "happen": 2,
@@ -243,6 +244,19 @@ def check_manifest(m, author: str, state=None) -> dict:
         raise Refused("`logs` and the `event` proposal go together: say which public events it logs")
     if logs:
         out["logs"] = list(logs)
+    uses = m.get("uses")
+    if uses == "params":                                    # a module a world configures: the world's data names the things
+        uses = (m.get("params") or {}).get("uses") if isinstance(m.get("params"), dict) else None
+        uses = [] if uses is None else uses
+    if uses is not None:                                    # carried things it answers for when they are used (DESIGN-regularities.md)
+        if not isinstance(uses, list) or not uses or len(uses) > USES_MAX \
+                or not all(isinstance(u, str) and u.strip() and len(u.strip()) <= 40 for u in uses):
+            raise Refused(f"`uses` lists up to {USES_MAX} names of things someone may carry that it answers for when they are used")
+        if author == "agent":
+            raise Refused("`uses` is for the world's modules, not for a program of the agent's own")
+        if "on_action" not in out["hooks"]:
+            raise Refused("a thing in `uses` is used through on_action: add it to `hooks`")
+        out["uses"] = list(dict.fromkeys(u.strip().lower() for u in uses))
     return out
 
 
@@ -1068,7 +1082,7 @@ def _event(man: dict, v) -> dict:
             isinstance(e, dict) and set(e) <= {"kind", "subject", "group", "expected", "actual", "error", "surprise", "phrase"} and e.get("kind") in EXPECT_KINDS
             and isinstance(e.get("group", ""), str) and len(e.get("group", "")) <= 40
             and isinstance(e.get("subject"), str) and e["subject"].strip() and isinstance(e.get("actual"), str) and _number(e.get("error"), -100, 100)
-            and e.get("surprise") in (None, "better", "worse", "longer", "shorter") and isinstance(e.get("expected"), (str, int, float)) for e in expect):
+            and e.get("surprise") in (None, "better", "worse", "longer", "shorter", "higher", "lower") and isinstance(e.get("expected"), (str, int, float)) for e in expect):
         raise Refused(shape)
     return {"kind": v["kind"], "data": {**v["data"], **({"read": read} if read else {})}, "expect": [dict(e) for e in expect]}
 
@@ -1160,9 +1174,23 @@ def published(state, key: str, default=None):
     return default
 
 
+NEEDS_MOST = 12
+
+
+def _needs(raw) -> dict:
+    """A plan's `needs` as {a thing's name: how many}: well-formed entries only, NEEDS_MOST at most."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for name, qty in raw.items():
+        if isinstance(name, str) and 0 < len(name.strip()) <= 60 and isinstance(qty, int) and not isinstance(qty, bool) and qty > 0:
+            out[name.strip()] = qty
+    return dict(list(out.items())[:NEEDS_MOST])
+
+
 def plans(state, module: str | None = None) -> list[dict]:
     """What live modules publish as the agent's `plans` (the crafting module's projects; a world's repairs or expeditions), for the night
-    pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit}]. `can` is which of pause and resume the
+    pass to look after: [{module, id, name, status, last_touched, progress, about, can, limit, needs}]. `can` is which of pause and resume the
     module answers (asked with {"plan": id}); `limit` the most it lets go at once (its `plan_limit`), or None. Malformed ones are left out.
     With `module`, only that module's (looked up by name: what joint.py asks of every other agent on every module call)."""
     from . import joint
@@ -1188,6 +1216,7 @@ def plans(state, module: str | None = None) -> list[dict]:
                         "last_touched": float(touched) if _number(touched, 0, 1e11) else 0.0,
                         "progress": round(progress) if _number(progress, 0, 100) else None,
                         "about": p["about"][:TEXT_MAX] if isinstance(p.get("about"), str) else "", "can": can, "limit": limit,
+                        "needs": _needs(p.get("needs")),         # what it is waiting on, by name (the builder looks for what can't be had)
                         "stuck": p.get("stuck") is True,                 # the module's word that the agent can't see its way on
                         "with": joint.parties(p.get("with"), known()) if p.get("with") else [],      # its parties (joint.py)
                         "open": p.get("open") is True,
@@ -2026,6 +2055,30 @@ async def act(state, settings, runner, m: dict, action: str, args: dict, now: fl
     if not r["ok"]:
         return f"it doesn't respond (its workings failed: {r['error']})"
     return r["reply"] or f"you {action} it."
+
+
+def user_of(state, item_name: str) -> dict | None:
+    """The live module that answers for a carried thing of this name when it is used (its manifest's `uses`), the oldest if several."""
+    name = str(item_name).strip().lower()
+    return next((m for m in state.modules("live") if name in (m["manifest"].get("uses") or [])), None)
+
+
+async def use(state, settings, runner, m: dict, item: str, purpose: str, expect: str = "", now: float | None = None) -> str:
+    """The agent uses a carried thing a module answers for: its on_action, action `use`, with the thing's name, what the agent means
+    to do and what it expects to see (a word or two, or ""). The module's reply, for the agent."""
+    now = now or time.time()
+    runner = runner or (LocalRunner() if m["author"] == SHIPPED else None)
+    if runner is None:
+        return "error: that can't be done right now"
+    args = {"item": item.strip().lower(), "purpose": str(purpose)[:200], "expect": " ".join(str(expect or "").lower().split())[:EXPECT_WORDS]}
+    r = await call(state, settings, runner, m, "on_action", now, action="use", args=args)
+    if r.get("misfired"):
+        return "error: nothing comes of it this time (try again)"
+    if r["refused"]:
+        return f"that didn't work: {r['refused']}"
+    if not r["ok"]:
+        return f"error: nothing comes of it ({r['error']})"
+    return r["reply"] or f"you use your {args['item']}."
 
 
 # --- lifecycle -------------------------------------------------------------------------------------------------------------------
