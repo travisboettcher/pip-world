@@ -87,7 +87,8 @@ async def test_a_module_posts_a_page_on_a_fixture_once(world):
     assert (await post(ivo, on="notice board", at="ruins", text="Fair on Thursday.", by="the crier"))["refused"] == ""
     assert len(board(wren)) == 1                                                             # the same notice isn't pinned up twice
     assert (await post(ivo, on="Notice Board", at="ruins", text="x" * news.POST_MAX, by="the crier"))["refused"] == "" and len(board(wren)) == 2
-    assert "- the crier, just now: Fair on Thursday." in await act(ivo, "use_item", item="notice board", purpose="read")
+    read = await act(ivo, "use_item", item="notice board", purpose="read")
+    assert "- the crier, " in read and ": Fair on Thursday." in read                          # (how long ago depends on when the file was loaded)
     with wren.acting():
         assert [n["text"] for n in news.read(wren.state, time.time() + 5)] == []           # what a module posted is not itself news
 
