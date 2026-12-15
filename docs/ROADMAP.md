@@ -312,8 +312,9 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
       as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both. Needs a decision first (2026-12-14): the
       engine refuses a place only the agent has named (DESIGN-invented-places.md; `test_pip_cannot_invent_a_place`), so this must be
       a direction from a known place, with the world, not the agent, naming and designing what is found, and its own cap a day
-- [ ] **A paper.** Once a week the world gathers what was public (the feed's lines, things posted on fixtures, what was made) into an
-      almanac that every agent can read and the public page shows
+- [x] **A paper** (built 2026-12-15, DESIGN-modules.md, "News and posting"): the shipped `paper` module posts the week's news on
+      a fixture once a week, built on two new generic hooks (the `news` read, the `post` proposal). Not yet: what was made
+      (works and creations) in the news, and the paper on the public page as more than its headline
 
 ## Ideas to design (2026-10-30)
 Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is noted in the design docs and RESEARCH-self.md.

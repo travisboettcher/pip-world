@@ -29,10 +29,10 @@ API, APIS = 2, (1, 2)                                 # api 1 manifests are stil
 KINDS = ("thing", "rule", "part", "place")
 HOOKS = ("on_install", "on_tick", "on_time", "on_event", "on_action", "on_message", "on_answer", "on_request", "on_source")
 READS_V1 = ("time", "weather", "agent", "subject", "items", "facts", "works", "places", "visitors", "people", "creations", "happenings", "here", "abilities", "made",
-            "answers", "making", "found", "wishes", "agents", "joint")
+            "answers", "making", "found", "wishes", "agents", "joint", "news")
 PROPOSES_V1 = ("state", "publish", "perceive", "log", "schedule", "offer", "consume", "runtime", "wake", "show", "affect", "find", "voices",
                "ask", "speak", "happen", "store", "status", "take", "give", "request", "session", "practice", "deplete", "doing",
-               "character", "letter", "coins", "part_with", "whereabouts", "notes", "source", "event", "creation", "contribution")
+               "character", "letter", "coins", "part_with", "whereabouts", "notes", "source", "event", "creation", "contribution", "post")
 # api 2 (docs/DESIGN-engine-audit.md, D): a line for the record or a whole event is an `event` (api 1's `log`); things, coins and a
 # creation go out by `take` (`consume`, `coins`, `part_with`) and in by `give` (`find`, `coins`); the weather is a published fact.
 FOLDED = {"log", "consume", "find", "coins", "part_with"}
@@ -52,7 +52,7 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{2,39}$")
 SHOW_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
 SHOW_MAX, SIZE_RANGE, MOTIONS, WORKS_SHOWN = 8, (0.2, 1.5), ("bob", "sway", "spin"), 12
 RULES = (  # the modules the engine ships (module_library/), in the order they are offered; each says what it is in its manifest's `reason`
-    "round-tree", "pine-tree", "well", "stall", "cutaway", "scrap-heap", "shed", "bench", "standing-stones", "lighthouse", "outdoors", "neighbor", "market", "shop", "library", "garden", "gathering", "neighborhood", "trade", "reading", "sky", "crafting", "happenings", "signs")
+    "round-tree", "pine-tree", "well", "stall", "cutaway", "scrap-heap", "shed", "bench", "standing-stones", "lighthouse", "outdoors", "neighbor", "market", "shop", "library", "garden", "gathering", "neighborhood", "trade", "reading", "sky", "crafting", "happenings", "signs", "paper")
 OFFER_NAME = re.compile(r"^[a-z][a-z ]{0,23}$")
 STATE_MAX, FACTS_MAX, TEXT_MAX, OFFERS_MAX, CONSUME_MAX = 16_000, 8_000, 200, 4, 5
 WISHES_READ = 12                                      # the agent's open wishes a module may read
@@ -70,9 +70,9 @@ EXPECT_KINDS, EVENT_MAX = ("session", "step", "experiment", "reading"), 4_000  #
 REPLY_MAX, LOG_MAX = 1_500, 1_200                     # what a tool says back (a shop's shelves); a moment (what was read)
 LINE_BREAK = re.compile("[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")   # what splits a line, to str.splitlines() and to a model alike
 PER_DAY = {"calls": 600, "source": 60, "event": 24, "creation": 2, "perceive": 12, "log": 24, "wake": 4, "affect": 6, "ask": 12, "speak": 24, "happen": 2,
-           "take": 24, "give": 24, "request": 24, "character": 1, "letter": 2}
+           "take": 24, "give": 24, "request": 24, "character": 1, "letter": 2, "post": 2}
 SHIPPED_PER_DAY = {**PER_DAY, "calls": 3000, "source": 600, "event": 200, "creation": 6, "perceive": 100, "log": 100, "wake": 12, "ask": 150, "speak": 150, "happen": 8, "take": 200, "give": 200,
-                   "request": 200, "character": 2, "letter": 6}
+                   "request": 200, "character": 2, "letter": 6, "post": 12}
 # What a feature needs to be a module (docs/DESIGN-world-packs.md, "Phase 4 in detail"): tools, storage, belongings, status, requests, sessions.
 TOOL_NAME, TOOLS_MAX, TOOL_PARAMS_MAX, PARAM_TYPES = re.compile(r"^[a-z][a-z_]{1,23}$"), 6, 8, ("string", "integer", "number", "boolean")
 STORE_MAX, STORE_KEYS, STORE_COLLECTIONS = 64_000, 200, 8
@@ -452,6 +452,9 @@ def context(state, settings, m: dict, now: float, **extra) -> dict:
     if "agents" in reads:                                   # the world's agents, as anyone could see them (others.py: no one's mind)
         from . import others
         ctx["agents"] = others.read(state)
+    if "news" in reads:                                     # what anyone could have seen this week (news.py: no one's mind)
+        from . import news
+        ctx["news"] = news.read(state, now)
     if "joint" in reads:                                    # the plans of this module that others publish naming this agent (joint.py)
         from . import joint
         ctx["joint"] = joint.read(state, m["name"])
@@ -581,6 +584,14 @@ def plan(state, m: dict, result: dict, now: float, hook: str, settings=None) -> 
         changes.append(("source", _source(man, result["source"])))
     if "notes" in result:
         changes.append(("notes", _notes(state, result["notes"])))
+    if "post" in result:                                      # a page on a thing that stands at a place to be written on (news.py)
+        from . import news
+        if budget["post"] >= cap["post"]:
+            raise Refused(f"it has posted {cap['post']} times today")
+        try:
+            changes.append(("post", news.check(state, result["post"])))
+        except ValueError as e:
+            raise Refused(str(e)) from None
     for key in ("character", "letter"):
         if key in result:
             if budget[key] >= cap[key]:
@@ -1488,6 +1499,10 @@ def apply(state, m: dict, changes: list, now: float) -> dict:
             ch = next(c for c in state.correspondents() if c["name"] == val["from"])
             state.update_character(ch["id"], next_chatter_at=now)            # written on the engine's next step, as letters are answered
             budget["letter"] += 1
+        elif kind == "post":
+            from . import news
+            news.post(state, val, now)
+            budget["post"] += 1
         elif kind in ("whereabouts", "notes"):
             fields[kind] = val
         elif kind == "source":

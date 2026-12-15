@@ -20,7 +20,7 @@ from app.llm.base import LLMResponse, ToolCall, Usage
 ASHFALL = Path(__file__).resolve().parent.parent / "worlds" / "ashfall"
 PIPS_WORLD = re.compile(r"\b(Pip|Pip's|workshop|gardens?|tomato\w*|carrot\w*|Marigold|junkyard|woods|brass|clockwork|cottage|library)\b", re.I)
 MODULES = ["cutaway", "scrap-heap", "shed", "round-tree", "pine-tree", "bench", "standing-stones", "lighthouse", "stall", "well", "outdoors",
-           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "signs"]
+           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "paper", "signs"]
 
 
 class Recorder:
