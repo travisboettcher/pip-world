@@ -334,6 +334,30 @@ const creations = {
   },
 };
 
+// A tune from the gallery, played in the browser: the engine reads the notation and hands over frequencies and beats (/works/<id>).
+let tuneAudio = null;
+async function playTune(id) {
+  const { notes = [] } = await api(`/works/${id}`);
+  tuneAudio = tuneAudio || new (window.AudioContext || window.webkitAudioContext)();
+  const beat = 0.4;
+  let at = tuneAudio.currentTime + 0.05;
+  for (const n of notes) {
+    const len = n.beats * beat;
+    if (n.hz) {
+      const osc = tuneAudio.createOscillator(), gain = tuneAudio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = n.hz;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.2, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + len * 0.95);
+      osc.connect(gain).connect(tuneAudio.destination);
+      osc.start(at);
+      osc.stop(at + len);
+    }
+    at += len;
+  }
+}
+
 const gallery = {
   title: () => 'Pictures & writing', wide: true,
   build(card) {
@@ -346,8 +370,11 @@ const gallery = {
           ? h('figure', { class: 'work' }, h('a', { href: withAgent(`/works/${w.id}.png?width=1200`), target: '_blank', rel: 'noopener' },
               h('img', { src: withAgent(`/works/${w.id}.svg`), alt: w.title, loading: 'lazy' })),
             h('figcaption', {}, h('b', {}, `#${w.id} ${w.title}`), w.caption ? ` — ${w.caption}` : '', h('small', {}, fmtDay(w.ts))))
+          : w.kind === 'tune'
+          ? h('article', { class: 'work' }, h('h3', {}, `#${w.id} ${w.title}`), h('p', { class: 'poem' }, w.body),
+              h('button', { type: 'button', onclick: () => playTune(w.id) }, 'Play'), h('small', {}, fmtDay(w.ts)))
           : h('article', { class: 'work' }, h('h3', {}, `#${w.id} ${w.title}`), h('p', { class: 'poem' }, w.body), h('small', {}, fmtDay(w.ts))))
-          : [h('p', { class: 'hint' }, 'Nothing drawn or written yet.')]));
+          : [h('p', { class: 'hint' }, 'Nothing drawn, written or composed yet.')]));
       },
       when: (e) => e.kind === 'made_work',
     };

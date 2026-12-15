@@ -20,7 +20,7 @@ from app.llm.base import LLMResponse, ToolCall, Usage
 ASHFALL = Path(__file__).resolve().parent.parent / "worlds" / "ashfall"
 PIPS_WORLD = re.compile(r"\b(Pip|Pip's|workshop|gardens?|tomato\w*|carrot\w*|Marigold|junkyard|woods|brass|clockwork|cottage|library)\b", re.I)
 MODULES = ["cutaway", "scrap-heap", "shed", "round-tree", "pine-tree", "bench", "standing-stones", "lighthouse", "stall", "well", "outdoors",
-           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "signs"]
+           "market", "gathering", "crafting", "trade", "shelter", "raids", "village", "paper", "signs"]
 
 
 class Recorder:
@@ -752,3 +752,17 @@ async def test_marta_calls_a_swap_at_the_village_and_tobin_reads_of_it_on_the_ta
     (m,) = marta.state.memories("calendar", status="open")
     with marta.acting():
         assert "open to everyone: Tobin is here" in "\n".join(cal.lines(marta.state, marta.s, marta.library, m["due_at"]))
+
+
+# --- striking out: Tobin scouts past the ruins, and the place is known only by where it lies -------------------------------------------
+@pytest.mark.asyncio
+async def test_tobin_scouts_beyond_the_ruins(pair):
+    w, tobin, sela = pair
+    tobin.state.update_agent(location="ruins")
+    from app import tools as T
+    with tobin.acting():
+        said = (await T.REGISTRY["go_to"][1](tobin.ctx, {"place": "past the ruins"})).text
+    assert said.startswith("you set off for beyond the ruins; you'll be there in about ")
+    rec = tobin.state.place_row("beyond the ruins")
+    assert rec["status"] == "heard" and rec["mentions"][0]["there"] == "somewhere beyond the ruins that no one has spoken of"
+    assert tobin.state.session()["target"] == "beyond the ruins"

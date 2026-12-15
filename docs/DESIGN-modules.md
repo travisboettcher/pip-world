@@ -669,6 +669,22 @@ engine knowing nothing of it, a pack's or the engine's own modules (not the worl
 |---|---|
 | Neighbors' letters, weather, sleep, reflection, memory | engine systems by design (the agent's own life, or outside data): not candidates |
 
+### News and posting: a paper (built 2026-12-15)
+A weekly paper is a feature, so it is a module (`paper`, shipped). It could not be one: a module had no way to know what was
+public across the world's agents, and none to put a page where everyone reads. Two hooks were missing, and neither names a paper:
+- **`news`, a read** (`news.py`): the last 40 things of the past week that anyone could have seen, oldest first, `{who, at, text}`:
+  what modules' events said the public may see (`read.public`), of every agent, and what agents wrote on fixtures (`{on, where}`
+  too; DESIGN-logbooks.md). No one's mind: nothing said, thought or noted. A crier, a ship's log or a radio bulletin reads the same.
+- **`post`, a proposal**: `{on, at, text, by}` puts a page on the writable fixture of that name at that place, signed with a name
+  the module gives (never one of the world's agents'), up to 1,200 characters, 2 a day (12 for a shipped module). The same notice
+  is not pinned up twice, and what a module posted is not itself news. A price board or a duty roster posts the same way. Not for
+  an agent's own programs.
+The `paper` module (scope `world`): on its day and hour (`day`, `hour`; Sunday at 8 by default) it gathers the `news` into one page
+under its `title` and the date (the latest `most`, 8, as many as fit), posts it on the fixture its params name (`on`, `at`), logs an
+`issue` the public page shows ("the gate sheet came out: 5 things from the week"), and schedules the next. A week with nothing
+public has no issue. Nothing is made up and no model is asked. The data: "the Lantern" on the library's notice board (Pip's
+world), "the gate sheet" on the village's tally board (Ashfall). Tests: `tests/test_news.py`, `tests/test_paper.py`.
+
 ## Steps
 1. **The runner and the protocol.** `pip-runner`, the `modules` table, manifests, a dry run, the Proposals page and the `pipchat`
    command. Port **the gear clock** to a `thing` module (written by us, authored as `world`), covering `state`, `schedule`, `perceive`,

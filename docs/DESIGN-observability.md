@@ -26,7 +26,7 @@ stack that reads them (Prometheus, Grafana, Loki, Alloy, Alertmanager to Matrix)
 | `world_tick_duration_seconds` | histogram | `agent` | how long a tick took |
 | `world_llm_calls_total` | counter | `backend`, `model` | model calls (the agents' and the narrator's) |
 | `world_llm_errors_total` | counter | `backend`, `model`, `kind` | failed or unusable calls; `kind` is `unparseable` (the backend couldn't read the answer, or a tool call's arguments), `unusable` (the narrator got no report it could use), `timeout`, `http`, `connection`, `other` |
-| `world_llm_tokens_total` | counter | `backend`, `model`, `direction` (`in`, `out`) | tokens |
+| `world_llm_tokens_total` | counter | `backend`, `model`, `direction` (`in`, `out`; of `in`, `cache_read` and `cache_write`: DESIGN-prompt-cache.md) | tokens |
 | `world_llm_call_duration_seconds` | histogram | `backend` | how long a model call took |
 | `world_tool_calls_total` | counter | `tool` | tool calls |
 | `world_tool_refusals_total` | counter | `tool`, `reason` (`unknown_tool`, `too_many`, `not_allowed`, `error`) | tool calls the engine refused or that raised |

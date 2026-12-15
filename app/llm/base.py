@@ -2,6 +2,8 @@
 
 Messages are plain dicts, translated by each backend:
   {"role": "user", "content": str}
+A message may also say `"cache": True`: the caller will send everything up to and including it again, soon (a turn's next call). A
+backend whose vendor bills a repeated opening as read back marks it there; any other ignores it (docs/DESIGN-prompt-cache.md).
   {"role": "assistant", "content": str, "tool_calls": [ToolCall], "raw": <opaque>}
   {"role": "tool", "results": [{"id", "name", "content", "is_error", "images": [(mime, bytes)]}]}
 `raw` is whatever the backend returned in LLMResponse.raw; backends replay it
@@ -27,8 +29,10 @@ class ToolCall:
 
 @dataclass
 class Usage:
-    input_tokens: int = 0
+    input_tokens: int = 0     # everything sent, whether or not the vendor had it cached: what the engine's budgets count
     output_tokens: int = 0
+    cache_read: int = 0       # of the input, what the vendor read back from its cache (billed at a fraction)
+    cache_write: int = 0      # of the input, what the vendor kept for the calls after (billed at a premium, once)
 
 
 @dataclass

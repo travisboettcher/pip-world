@@ -365,6 +365,14 @@
   "ashfall:raids",
   "ashfall:village",
   {
+   "module": "std:paper",
+   "params": {
+    "title": "the gate sheet",
+    "on": "tally board",
+    "at": "village"
+   }
+  },
+  {
    "module": "std:signs",
    "params": {
     "uses": [

@@ -357,3 +357,18 @@ reads a stated walk ("an hour west", "twenty minutes' walk") and stated hours ("
 band and the shop default. The engine still owns the numbers: a stated walk is clamped to `WALK_CAP` (50 minutes), and one beyond `STATED_WALK_MAX`
 (120) is too far to walk; hours are clamped into a shop's 7-10 / 16-19 range and are ignored for kinds without opening hours. A later mention that
 states these facts updates a heard-of place; a place that has been designed keeps its numbers.
+
+## Striking out: going somewhere nobody has named (built 2026-12-15)
+The rule above stands: an agent can't make a place real by naming it. What it can do is say which way it goes from somewhere it
+knows, and leave what is there to the world (the owner, 2026-12-15: build it). No new tool: `go_to`.
+- **A direction from a known place** (`frontier.parse`): a compass point or "past"/"beyond", then a place the agent knows: "north
+  of the woods", "past the junkyard", "further east from the ruins", "west of home". Anything else is read as it always was. (Until
+  now such a phrase quietly went to the place it named.)
+- **Recorded as heard-of, by where it lies** (`frontier.strike_out`): its name is its position ("north of the woods", "beyond the
+  junkyard"), nothing the agent described; no one "said" it (`by`: the lie of the land). It lies 10 to 20 minutes beyond the place
+  it is from, never more than `WALK_CAP`. The same way is always the same place, and one may strike out again from it.
+- **Designed on arrival** by the same one GM call a day that designs a place a character spoke of (`realise`), told only where it
+  lies: kind, description and what can be found are the world's, checked and clamped as ever.
+- **Caps.** One new way a day (`frontier.PER_DAY`), inside the world's room for places (`INVENTED_PLACES_MAX`); a place the owner
+  removed is not brought back. Logged as `struck_out`.
+Scouting, for Ashfall; a frontier, for both. Not built: a name the world gives the place once it is real, and telling others the way.

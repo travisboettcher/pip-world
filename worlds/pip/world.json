@@ -384,6 +384,14 @@
   "std:crafting",
   "std:happenings",
   {
+   "module": "std:paper",
+   "params": {
+    "title": "the Lantern",
+    "on": "notice board",
+    "at": "library"
+   }
+  },
+  {
    "module": "std:signs",
    "params": {
     "uses": [

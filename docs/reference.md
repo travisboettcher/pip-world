@@ -17,6 +17,7 @@ Served on port 8000 (`/state`, `/events`, `POST /inbox`, `POST /tick`, and the d
   vendor answers in `tests/fixtures/llm/` through a mocked HTTP layer (`tests/test_llm_backends.py`).
 - `PACING`: `heartbeat_events` (default) | `fixed_tick` | `manual` (only `POST /tick`)
 - `MAX_CALLS_PER_TICK` (default 3): extra LLM calls in one wake happen only when a tool result needs a response (currently `web_search` and tool errors). `1` restores one-call-per-tick.
+- `LLM_CACHE` (default `on`): mark what repeats from call to call for the vendor's prompt cache (DESIGN-prompt-cache.md); `off` sends prompts unmarked.
 - Model tiers (DESIGN-model-tiers.md): `LLM_MODEL_LARGE` (with `LLM_EFFORT_LARGE`, and `LLM_BACKEND_LARGE`, `LLM_BASE_URL_LARGE`,
   `LLM_API_KEY_LARGE` if it is another service) takes the purposes in `LLM_LARGE_FOR` (default `reflect,night_pass,builder,review,design`);
   `LLM_LARGE_MODE` `on|alternate|off`; `LLM_LARGE_WEIGHT` is what a large token counts against the token budget; `LARGE_SHARE` (0.3) the
