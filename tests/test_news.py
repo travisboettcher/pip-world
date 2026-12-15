@@ -119,3 +119,31 @@ async def test_a_post_that_isnt_one_is_refused(tmp_path, bad, why):
 def test_posting_is_for_the_worlds_modules_and_has_a_days_limit():
     assert "post" in M.PROPOSES and "news" in M.READS and "post" not in M.AGENT_PROPOSES and "news" not in M.AGENT_READS
     assert (M.PER_DAY["post"], M.SHIPPED_PER_DAY["post"]) == (2, 12)
+
+
+def test_a_post_is_checked_to_the_letter(world):
+    """The edges of what `check` takes, and its words when it doesn't."""
+    wren, _ = world.agents
+    with wren.acting():
+        st = wren.state
+        ok = news.check(st, {"on": " Notice Board ", "at": " ruins ", "text": "Fair  on\nThursday.", "by": "c" * news.BY_MAX})
+        assert ok == {"id": leaving.fixture(st, "notice board")["id"], "text": "Fair on Thursday.", "by": "c" * news.BY_MAX}
+        for bad, why in (({"on": "notice board", "at": "ruins", "text": "Fair.", "by": "IVO"},
+                          "`post` is signed with a name of its own, not someone's who lives here"),
+                         (["on", "at", "text", "by"], f"`post` is {{on, at, text, by}}: a thing that stands at a place to be written on, up to "
+                                                      f"{news.POST_MAX} characters, and a name of up to {news.BY_MAX}")):
+            with pytest.raises(ValueError) as e:
+                news.check(st, bad)
+            assert str(e.value) == why
+
+
+def test_putting_a_post_up_says_whether_it_went_up(world):
+    wren, _ = world.agents
+    with wren.acting():
+        st = wren.state
+        val = news.check(st, {"on": "notice board", "at": "ruins", "text": "Fair on Thursday.", "by": "the crier"})
+        assert news.post(st, val, 1234.5) is True
+        assert leaving.fixture(st, "notice board")["attrs"]["pages"] == [{"text": "Fair on Thursday.", "by": "the crier", "at": 1234.5, "posted": True}]
+        assert news.post(st, val, 2000.0) is False and len(leaving.fixture(st, "notice board")["attrs"]["pages"]) == 1
+        assert news.post(st, {**val, "id": val["id"] + 999}, 2000.0) is False                 # the thing is gone: nothing to write on
+        assert news.post(st, {**val, "text": "Fair on Friday."}, 3000.0) is True
