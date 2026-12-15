@@ -64,7 +64,7 @@ def stands(state, place: str, name: str) -> dict | None:
     """The writable fixture of that name at that place (its key), or None."""
     for r in state.db.execute("SELECT * FROM left_things WHERE place = ? ORDER BY id", (place,)).fetchall():
         row = {**dict(r), "attrs": json.loads(r["attrs"])}
-        if row["attrs"].get("fixed") is True and writing.writable(row) and name_key(row["name"]) == name_key(name.strip().lower()):
+        if row["attrs"].get("fixed") is True and writing.writable(row) and name_key(row["name"]) == name_key(name):
             return row
     return None
 

@@ -192,8 +192,8 @@ def test_what_is_written_on_a_fixture_is_news_and_what_lies_about_is_not(world):
 def test_with_no_world_running_the_news_is_the_acting_agent_s(tmp_path, monkeypatch):
     from app import others
     from tests.test_invented_places import make
-    monkeypatch.setattr(others, "_world", [])
     s, st, gm, agent = make(tmp_path)
+    monkeypatch.setattr(others, "_world", [])                       # no world of several: the one agent is all there is
     st.log("fair", by="fair", read={"public": "The fair opened."})
     (n,) = news.read(st, time.time() + 1)
     assert n["who"] == W.active().agent.name and n["text"] == "The fair opened."
