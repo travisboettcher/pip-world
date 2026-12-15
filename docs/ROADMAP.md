@@ -306,8 +306,8 @@ Not designed. Each is a new *kind* of thing an agent can do or perceive, carried
       picture a day to `look` at, draw and talk about. The world has had real weather since 0.40.0; this is the first real thing seen
 - [ ] **A sign in the owner's world.** The other direction: one allowlisted effect outside (a lamp, a line on a display) that a
       made thing may switch through a provider, capped per day. Pip's lighthouse actually lighting something
-- [ ] **Tunes.** A third medium beside drawing and writing: a short tune in a plain notation, played on the dashboard and by any
-      made thing that "plays a tune". `write_piece` with a kind, not a new tool
+- [x] **Tunes** (built 2026-12-15, DESIGN-art.md, "Tunes"): `write_piece` with kind "tune" keeps a short tune in a plain notation
+      the engine checks; the dashboard's gallery plays it. Not yet: a made thing that plays one
 - [ ] **Going somewhere nobody has named.** `go_to` a direction ("north past the woods"): the world designs what is there on arrival,
       as it does a place a character mentioned. Scouting, for Ashfall; a frontier, for both. Needs a decision first (2026-12-14): the
       engine refuses a place only the agent has named (DESIGN-invented-places.md; `test_pip_cannot_invent_a_place`), so this must be

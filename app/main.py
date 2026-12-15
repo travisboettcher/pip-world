@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import art
+from . import tunes
 from . import creations as cr
 from . import dashboard
 from . import emotions as emo
@@ -320,7 +321,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
 
     @app.get("/works")
     def get_works(kind: str | None = None, limit: int = 50):
-        return app.state.agent.state.works(kind if kind in ("drawing", "writing") else None, min(limit, 200))
+        return app.state.agent.state.works(kind if kind in ("drawing", "writing", "tune") else None, min(limit, 200))
 
     # A drawing is served only as the sanitised SVG stored at creation, with a policy that lets it paint and nothing else.
     SVG_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
@@ -348,7 +349,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
         w = app.state.agent.state.work(work_id)
         if not w:
             raise HTTPException(status_code=404, detail="no such work")
-        return w
+        return {**w, "notes": tunes.notes(w["body"])} if w["kind"] == "tune" else w       # a tune, with what to play
 
     @app.post("/inbox")
     def post_inbox(item: InboxItem):

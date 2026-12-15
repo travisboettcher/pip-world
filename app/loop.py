@@ -908,7 +908,7 @@ class Agent:
         if "draw" not in self.tools and "write_piece" not in self.tools:
             return []
         works = self.state.works(limit=4)
-        return (["Your gallery (latest):"] + [f"- #{w['id']} {w['title']} ({'drawing' if w['kind'] == 'drawing' else 'writing'})"
+        return (["Your gallery (latest):"] + [f"- #{w['id']} {w['title']} ({w['kind']})"
                                               for w in works]) if works else []
 
     def _calibration(self) -> list[str]:

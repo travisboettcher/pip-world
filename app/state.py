@@ -1506,7 +1506,7 @@ class State:
 
     def works(self, kind: str | None = None, limit: int = 50, since: float | None = None) -> list[dict]:
         """Newest first, without the bodies' weight for pictures (the SVG is fetched by id)."""
-        q, args, where = "SELECT id, ts, kind, title, caption, location, CASE WHEN kind = 'writing' THEN body ELSE '' END AS body FROM works", [], []
+        q, args, where = "SELECT id, ts, kind, title, caption, location, CASE WHEN kind IN ('writing', 'tune') THEN body ELSE '' END AS body FROM works", [], []
         if kind:
             where.append("kind = ?")
             args.append(kind)

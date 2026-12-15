@@ -26,6 +26,7 @@ from . import places
 from . import search
 from . import stakes
 from . import talk
+from . import tunes
 from . import wishes
 from . import emotions as emo
 from . import sleep as sleepmod
@@ -1174,12 +1175,28 @@ async def look(ctx: ToolContext, args: dict) -> ToolResult:
 
 
 @tool("write_piece", "Write something to keep and share - a poem, a story, a letter you won't send, a description - as a titled piece (up to "
-      "2000 characters). It goes in your gallery, where visitors can read it. This is different from your private diary.",
-      _obj({"title": {"type": "string"}, "text": {"type": "string"}}, ["title", "text"]))
+      "2000 characters). It goes in your gallery, where visitors can read it. This is different from your private diary. With kind "
+      "\"tune\", the text is a tune instead, which visitors can play.",
+      _obj({"title": {"type": "string"}, "text": {"type": "string"},
+            "kind": {"type": "string", "enum": ["writing", "tune"], "description": "optional: \"tune\" to write a tune, its text "
+                     f"notes like {tunes.FORM} (a letter A to G, perhaps # or b, an octave 2 to 6; :beats if not one; - is a rest)"}},
+           ["title", "text"]))
 async def write_piece(ctx: ToolContext, args: dict) -> ToolResult:
+    kind = str(args.get("kind") or "writing")
+    if kind not in ("writing", "tune"):
+        return ToolResult("a piece is writing or a tune", followup=True)
     if why := art.pace(ctx.state, ctx.settings):
         return ToolResult(why, followup=True)
-    title, text = art.clean_title(args.get("title")), art.clean_writing(args.get("text"))
+    title = art.clean_title(args.get("title"))
+    if kind == "tune":
+        tune, why = tunes.clean(args.get("text"))
+        if not tune or not title:
+            return ToolResult(f"that isn't a tune yet: {why or 'it needs a title'}", followup=True)
+        wid = ctx.state.add_work("tune", title, tune, "", ctx.state.agent()["location"])
+        ctx.state.log("made_work", id=wid, what="tune", title=title, caption="", text=tune)
+        return ToolResult(f"you finish a tune, #{wid}: {title} ({len(tune.split())} notes and rests, {tunes.beats(tune):g} beats). "
+                          "It's in your gallery, where it can be played.")
+    text = art.clean_writing(args.get("text"))
     if not title or len(text) < 20:
         return ToolResult("a piece needs a title and at least a few lines", followup=True)
     wid = ctx.state.add_work("writing", title, text, "", ctx.state.agent()["location"])

@@ -65,3 +65,13 @@ SVG drawings have no grid, so they stay in the gallery only.
 
 Measure: drawings per week before (zero in ten days) and after; which occasions they follow.
 
+## Tunes (built 2026-12-15)
+A third thing to make, beside a picture and a piece of writing: a short tune. No new tool: `write_piece` with `kind: "tune"`, its
+text the tune. The notation is plain and the engine's (`tunes.py`), so nothing a model writes is ever run or embedded: a note is a
+letter A to G, perhaps `#` or `b`, and an octave 2 to 6 (`C4`, `F#4`, `Bb3`); `:n` after it is its beats (a quarter to 8; one if
+left out); `-` is a rest; `|` may mark a bar. `tunes.clean` tidies it into one form or says which token isn't a note; a tune is
+2 notes at least and 96 notes and rests at most. It is paced as writing is (`art.pace`), kept as a work of kind `tune`, logged as
+`made_work`, and listed in the agent's gallery line.
+Playing is the page's: `/works/<id>` gives a tune with its `notes` (`{hz, beats}`, A4 at 440; a rest has no `hz`), and the
+dashboard's gallery has a Play button that sounds them with the browser's own oscillator. No audio file is made or stored.
+Not built: a made thing that plays a tune where it stands, tunes in a talk or at a gathering, and words set to one.
