@@ -6,6 +6,7 @@ The `post` proposal puts a page on a fixture, signed with a name the module give
 is a module built on the two; the engine names none of them.
 """
 import json
+from typing import Any
 
 from . import places
 from . import world_pack
@@ -18,7 +19,7 @@ POST_MAX, BY_MAX = 1200, 40        # a posted page (longer than an entry by hand
 SCAN = 400                         # events of each agent looked through
 
 
-def _agents(state) -> list[tuple[str, object]]:
+def _agents(state) -> list[tuple[str, Any]]:
     """Everyone whose public life is the world's news: (name, State), the acting agent alone where no world is running."""
     from . import others
     world = others._world[0] if others._world else None
