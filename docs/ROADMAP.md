@@ -1,13 +1,14 @@
 # agent_world roadmap
 
 Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an exploration. Day-to-day usage is in
-[README.md](README.md); this file tracks what's done, what's next, and the decisions behind it.
+[README.md](../README.md); this file tracks what's done, what's next, and the decisions behind it. "Next" holds only what is open now;
+what is built is recorded in its milestone, below, and test and CI work in [BACKLOG-test-lattice.md](BACKLOG-test-lattice.md).
 
 ## Status at a glance
 | | Milestone | Status |
 |---|---|---|
 | M1 | Headless brain | Done |
-| M1.5 | Local LLM backend experiment | Not started (optional) |
+| M1.5 | Local LLM experiment | Not started (optional) |
 | M2a | Web dashboard + chat (same info as `pipchat`) | Done |
 | M1.6 | Projects, living creations, companions ([design](DESIGN-creations.md)) | Deployed |
 | M2b | Visual world: HD-2D scenes and the parchment map ([design](DESIGN-world-view.md)) | Steps 1-4 deployed; step 5 open |
@@ -18,31 +19,39 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 | M3.8 | Sense of self: firsts, cited reflections, portraits, expectations, turning points, capabilities, night pass | Deployed |
 | M4 | Richer tools: drawing, modules and the builder ([design](DESIGN-modules.md)) | Deployed |
 | M5 | World packs: a world-neutral engine ([design](DESIGN-world-packs.md), [guide](GUIDE-world-pack.md)) | Deployed (0.46.0); engine audit done (0.53.0) |
-| M6 | Multiple agents in one world ([design](DESIGN-multi-agent.md)) | Deployed on both worlds (Pip's neighbours are agents since 0.67.0) |
+| M6 | Multiple agents in one world ([design](DESIGN-multi-agent.md)) | Deployed on both worlds (Pip's neighbours are agents since 0.67.0); the experiment is open |
 | M7 | The engine's dashboard ([design](DESIGN-dashboard.md)) | Built (0.58.0) |
-| M8 | Doing things together, model tiers, precedents ([together](DESIGN-together.md), [tiers](DESIGN-model-tiers.md), [precedents](DESIGN-precedents.md)) | Built on a branch (2026-12-13): tiers releases 1-3 and 5, precedents 1, 2 and 4, together 1-4; not yet deployed or watched |
+| M8 | Doing things together, model tiers, precedents ([together](DESIGN-together.md), [tiers](DESIGN-model-tiers.md), [precedents](DESIGN-precedents.md)) | Released (0.72.0); parts left and watching open (see Next) |
 
 ## Next
-- [x] **Doing things together** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-together.md](DESIGN-together.md)): a calendar entry with someone, settled
-      for both; plans with parties, joint sessions and a ledger of who did what; to-dos owed to someone and word kept as a count
-- [x] **Model tiers** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-model-tiers.md](DESIGN-model-tiers.md)): a large tier for the reflection, the night
-      pass, the builder, plan reviews and designs; usage by tier and a money budget; a fortnight of alternate nights to measure it
-- [x] **Precedents** (built 2026-12-13; see "As built" in the design for what isn't; [DESIGN-precedents.md](DESIGN-precedents.md)): situation, approach and outcome from modules'
-      events, brought back when a module says what the agent is facing; groups offered to the reflection
-- [x] **A shared dashboard in the engine** (owner, 2026-11-17; built 0.58.0, [DESIGN-dashboard.md](DESIGN-dashboard.md)): Pip's page
-      as the engine's panels, a pack's `dashboard.json` choosing tabs and adding its own; Everyone (each agent side by side, what passes
-      between them) and the world's doings (the builder's nights, failing module calls). On Ashfall; Pip's world gets it with the move
+To build:
+- [ ] The builder and unmet wishes (issue #6: it saw that everyone wanted leather gloves on Ashfall, and declined because they'd be new
+      items). What *plans* need and can't be had is looked up and named to it since 0.73.0 (`builder.gaps`); a wish is still only
+      words for it to read, and nothing tells it plainly that new items are its job
+- [ ] M8, what is left:
+  - [ ] Tiers: `GET /tiers` and the page comparing the alternating nights; a model per agent
+  - [ ] Precedents: the engine's own sources (expectations, meetings, word given), an effect on the dice, the backfill of past events
+  - [ ] Together: accepting an invitation in one step, a module calling a gathering, the narrator's characters in a talk of several
 - [ ] The map shows only the agent whose page it is; with several agents it could show everyone
-- [x] A calendar in the journal (owner, 2026-11-19; built 0.63.0, [DESIGN-calendar.md](DESIGN-calendar.md)): commitments with a time, woken to keep them
-- [ ] Multiple agents, release 4: watch Ashfall to about 2026-11-22, fix what it shows, then the owner decides about moving Pip's world
-      to the main line (its deployment's backups must take the world's file, `agent-world.db`, as well as `agent.db`)
-- [x] Is the builder proposing yet? (2026-12-14) It kept missing a thing a plan needed that nothing yields (Ivo's chain), so the
-      engine now looks that up: plans publish `needs`, `builder.gaps` checks them against what is held and what any place yields or
-      sells, and the builder is shown what is left, by thing and for how many nights, and told to answer the one wanted longest or
-      say why not. Each night's `builder` event names the gaps (DESIGN-modules.md, "The builder"). Still to watch on Ashfall: whether
-      it now proposes a place for one
-- [ ] Drop `api: 1` a few releases after 0.53.0 (once nothing live is written in it): `_from_api1`, the `log` path and its `module`
-      moments in firsts, memory and the day go, and the `weather` read with them
+- [ ] A window and a sign in the owner's world (see "Ideas, 2026-12-13")
+
+To watch:
+- [ ] Whether the builder now proposes a place for a gap on Ashfall (its nightly `builder` event names the gaps)
+- [ ] Whether agents use what came in 0.72.0-0.74.0: meetings, shared plans, word kept, precedents, hosting, the paper, tunes,
+      striking out (the counts are in the event log)
+- [ ] Multiple agents, release 4: what the experiment showed, written up (it ran on Ashfall from 0.57.0, and Pip's world has run on the
+      same line since 0.67.0)
+
+For the owner to decide:
+- [ ] Emotions step 3: small mechanical effects, or prompt only for good
+- [ ] The public view: read exactly what it exposes, module source included (L7.5 in the test backlog); then the README link and a screenshot
+- [ ] Untrusted text in prompts: how it is framed (L7.3), and how much of the inbox one turn shows (L7.4); options in DESIGN-security.md
+- [ ] Whether Authentik is wanted in front of the dashboard (internal-only and IP whitelisted today)
+
+Upkeep:
+- [ ] The test suite takes about ten minutes (issue #2; L7.10 in the test backlog)
+- [ ] Drop `api: 1` (due since a few releases after 0.53.0, once nothing live is written in it): `_from_api1`, the `log` path and its
+      `module` moments in firsts, memory and the day go, and the `weather` read with them
 
 ## M1 - Headless brain (done)
 - [x] Python/FastAPI service, plain asyncio loop, SQLite state in a named volume
@@ -67,14 +76,13 @@ Autonomous AI agent ("Pip") in a small virtual world, started 2026-10-29 as an e
 
 ## M2a - Web dashboard + chat (done)
 Browser equivalent of `pipchat`, served by the existing service at `/ui/`
-(plain HTML/JS in `brain/web/`, bind-mounted so edits show on refresh; live updates over SSE at `/stream`).
+(plain HTML/JS; live updates over SSE at `/stream`).
 - [x] Live status (activity, mood, hunger/energy, model/pacing/tools, token usage and cost)
 - [x] Event feed with group filters, live updates
 - [x] Chat with Pip (send message, typing indicator, reply)
 - [x] Journal browser (sections, open/done/archived)
 - [x] Belongings and garden views; give-item form; wake button
 - [x] Verified in a real browser (in daily use)
-- [ ] Decide whether Authentik is wanted in front of it (currently internal-only, IP whitelisted)
 - [x] **Rework the layout** (built 2026-10-30; the owner should check it in a browser, esp. phone width and dark mode):
   chat is a hideable bubble (bottom-right, unread badge, remembers open/closed; a bottom sheet on phones); usage moved to a
   header pill with a hover/tap popover; hunger/energy are small header meters; the old 12-card column is five tabs
@@ -202,9 +210,31 @@ Browser equivalent of `pipchat`, served by the existing service at `/ui/`
     - [x] 0.59.0: Ashfall's three villagers (agents of their own), with temperaments and neighbours who know each other
     - [x] 0.60.0: talk between agents as a scene (about a sixth of the tokens a line); the diary written at home
     - [x] 0.61.0: `give` between agents, a purse each, talks kept in view, agents in each other's scenes, guide pages by `role`
+    - [x] 0.66.0, 0.67.0: a character becomes an agent; Pip's neighbours are agents
     - [ ] 4: the experiment (see Next)
-- [ ] Model escalation (Haiku -> bigger) for hard decisions
-- [ ] If ever public: Authentik, rate limiting, prompt-injection hardening
+- [x] Model escalation (Haiku -> bigger) for hard decisions: the model tiers (M8, below)
+- [x] Public access: a read-only view that denies by default, with its own limits (DESIGN-public-view.md), and prompt-injection tests
+      (DESIGN-security.md); what is left of both is the owner's, under Next
+
+## M7 - The engine's dashboard, and the calendar (done)
+- [x] **A shared dashboard in the engine** (owner, 2026-11-17; built 0.58.0, [DESIGN-dashboard.md](DESIGN-dashboard.md)): Pip's page
+      as the engine's panels, a pack's `dashboard.json` choosing tabs and adding its own; Everyone (each agent side by side, what passes
+      between them) and the world's doings (the builder's nights, failing module calls)
+- [x] A calendar in the journal (owner, 2026-11-19; built 0.63.0, [DESIGN-calendar.md](DESIGN-calendar.md)): commitments with a time, woken to keep them
+
+## M8 - Doing things together, model tiers, precedents (released 0.72.0)
+Each design's "As built" says what isn't; what is left is under Next.
+- [x] **Doing things together** ([DESIGN-together.md](DESIGN-together.md)): a calendar entry with someone, settled for both; plans with
+      parties, joint sessions and a ledger of who did what; to-dos owed to someone and word kept as a count
+- [x] **Model tiers** ([DESIGN-model-tiers.md](DESIGN-model-tiers.md)): a large tier for the reflection, the night pass, the builder,
+      plan reviews and designs; usage by tier and a money budget; alternate nights to measure it
+- [x] **Precedents** ([DESIGN-precedents.md](DESIGN-precedents.md)): situation, approach and outcome from modules' events, brought back
+      when a module says what the agent is facing; groups offered to the reflection
+- [x] What a plan needs and nothing yields, looked up for the builder (0.73.0; DESIGN-modules.md, "The builder")
+- [x] Fixes found on Ashfall, merged 2026-12-15: an agent's closing narration is no longer logged as speech to another agent (issue
+      #3); the calendar reads the date form it prints, and a commitment written again near its time is rewritten (issue #4); the
+      builder spends a budget of its own (`BUILDER_DAILY_TOKENS`) and its tokens show in the world's doings (issue #5); an agent's
+      home names its owner (issue #7)
 
 ## Ideas (not yet scheduled)
 Collected 2026-10-29 after watching Pip's first ~60 ticks. The main gap: Pip's projects exist only in its head.
@@ -286,7 +316,7 @@ is in my notes, not in the gears".
 - [x] A bookshelf: the Calibre library is a place Pip walks to and reads in (M3.6, DESIGN-library.md)
 
 ## Ideas, 2026-12-13: what would bring something new
-Not designed. Each is a new *kind* of thing an agent can do or perceive, carried by a general tool where one will do.
+Most are built. Each is a new *kind* of thing an agent can do or perceive, carried by a general tool where one will do.
 - [x] **Know-how that travels** (built 2026-12-14, DESIGN-precedents.md, "Passing them on"): an entry written in a writable thing
       carries the writer's own precedent it is about; whoever reads it holds it as told (lower weight, named as theirs). Not yet:
       a plan's settled facts, and the library as the place such pieces are kept.
@@ -327,7 +357,7 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
 
 ### Extract to a public repo
 - [x] Split out of the original deployment's repository with its history. Audited first: a secret scan of every commit, a search for the real secret values, and the private domain and
-      personal names scrubbed from files and commit messages (authorship kept). See `DESIGN-extract.md`.
+      personal names scrubbed from files and commit messages (authorship kept).
 - [x] Deployment specifics removed; a plain `docker-compose.yml`, `.env.example`, README, license and a cost warning ship, with an hll file as an alternative to the compose file.
 - [x] Built and published by CI as a container image (`ghcr.io/travisboettcher/pip-world`); deployments run the image instead of building it.
 - [x] First release tag (`v0.1.0`), and the original deployment moving to the published image.
@@ -342,7 +372,7 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
       - **Viewers never cost anything or change anything**: no LLM call, no wake, no write from a public request; responses cached; Traefik rate limit; no `forwardAuth`.
       - **The UI in view mode**: the existing dashboard with its forms and chat hidden (no "give Pip something", no message box), the Map and World tabs first.
       - **Rollout**: a private/internal URL first, then a public hostname once the owner has read exactly what it exposes; the README embeds a link (and a screenshot).
-      Fits the extraction (DESIGN-extract.md): the public view belongs in the engine as a mode, so anyone running it can offer the same.
+      The public view belongs in the engine as a mode, so anyone running it can offer the same.
 
 ### Day, night and sleep (built; DESIGN-sleep.md)
 - [x] Time of day and "day N of your life here"; the `sleep` tool; no ticks while asleep; the reflection runs as Pip sleeps
@@ -359,8 +389,8 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
       (`undo_decision`), `NIGHT_PASS=off|log|apply`
 - [ ] Life periods / chapters: group days by place, people and goals
 - [x] Recall frame: show Pip's state at the time of a recalled memory (Tulving) - built with memory step 3 (0.10.0)
-- [ ] Precedents (Soar): a project crossroads Pip resolves is stored as situation -> approach -> outcome, so later it can truthfully see
-      "I've faced this before" or "I have no precedent for this"
+- [x] Precedents (Soar): a situation, the approach and the outcome are kept, so later Pip can truthfully see "I've faced this before"
+      (built in M8, DESIGN-precedents.md)
 - [ ] Self-prediction (Binder et al. 2024): now and then Pip predicts its own next action; the log scores the hit rate (expectations cover
       the world's outcomes, not Pip's own behaviour)
 - [ ] Agency (Gallagher): mark each event as caused by Pip or happened to Pip; the reflection sees the ratio (happenings made it relevant)
@@ -397,9 +427,7 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
 - [x] Plutchik's eight, 0-100, with baselines and half-lives; appraisal from events; loneliness; waking eases; every move logged with its cause (`emotion_log`);
       valence, arousal and a blend derived; shown to Pip as a short readout (prompt only: no mechanical effect yet); `settle` tool; `GET /emotions`, `pipchat emotions`,
       Matrix `/emotions`, Now-tab meters. Deploy: add `look,settle` to `TOOLS` in `.env`; `EMOTIONS=on|quiet|off`, `EMOTION_SETTLE_PER_DAY`.
-- [ ] Watch it for a few days: do the numbers feel right, is the readout noise, does Pip use `settle`? Then decide on step 3 (the
-      watching is long past: this waits on the owner's call)
-- [ ] Step 3: small capped effects (dice +-0.05, wake pace, event importance), each behind a setting. Step 4: nightly emotional arc for the reflection, a turning-point signal
+- [ ] Step 3 (waits on the owner's call, see Next): small capped effects (dice +-0.05, wake pace, event importance), each behind a setting. Step 4: nightly emotional arc for the reflection, a turning-point signal
       from big swings, optional `feel` self-report vs the engine's numbers.
 - [ ] The dashboard changes (Now-tab meters, feed lines) were checked by parsing the JS and exercising the API, not seen in a real browser.
 
@@ -415,7 +443,7 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
 - [x] `set_activity` restating the same activity/description is a no-op (hidden from feeds and Pip's recent events)
 - [ ] Diary moments: any diary entry clears all offered moments, so a visit and a garden event may share one entry.
       Consider per-moment coverage
-- [ ] Dollar-based budget cap (`DAILY_BUDGET_USD` + per-model prices) instead of tokens only; output tokens cost 5x input
+- [x] Dollar-based budget cap (`DAILY_BUDGET_USD` with prices per tier) instead of tokens only (0.72.0, with the model tiers)
 - [x] Healthcheck delayed Traefik registration by ~30 s after a recreate (404s meanwhile): the image now probes every 2 s during its 30 s start period (0.4.0)
 - [x] Verified the backup script against the live container and restored a snapshot (2026-10-30: integrity ok, 1013 events)
 - [ ] `pipchat` interactive terminal mode (spinner, line editing, `/watch`) has only been exercised via pipes
@@ -430,6 +458,11 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
 - [x] `rest(minutes)`: timed rest; the heartbeat sleeps through it (Pip was resting every 60 s tick)
 - [x] Todos pile up as near-duplicate restatements: new open to-dos/wishes/ambitions that cover the same ground as an
       open one (3+ shared content words, 60% of the shorter) are refused with a pointer to `edit_note`
+- [x] Wishes of every kind (0.8.0; DESIGN-wishes.md): a kind on each wish, hints for where a thing could be had, the night's reflection adds wishes, wishes that are not things are told to the friend, and a trading place is never bare.
+- [x] Conversation, part 1 (0.8.1; DESIGN-conversation.md): no saying the same thing twice, the visit and the chat shown whole, the neighbor told to talk like a person, the day and time in the prompt.
+- [x] Conversation, part 2 (0.9.0; DESIGN-conversation.md): the conversation scene for in-person talk, the letter repeat fix, and a line about free time.
+- [x] Happening writer (0.8.1): a length in the prompt, slightly long text cut at a sentence, every turned-down try logged (`happening_rejected`), the memory quoted, "1 stick".
+- [x] Wishes to do something are shown where they can be done, and a quick sale at a market says what a stall would fetch (0.8.1).
 
 ## Key decisions
 - **Internal only**, safe tools only in v1; no code execution until M4.
@@ -441,9 +474,3 @@ Not scheduled unless marked built; each needs a DESIGN doc first. Prior art is n
 - **Guard rails over prompt tuning** where possible (stat-number and duplicate note refusal, event-driven diary moments);
   deliberately no diary rate limit.
 - **Hardware:** a small shared GPU won't do; a good local LLM likely needs a dedicated NVIDIA GPU.
-
-- [x] Wishes of every kind (0.8.0; DESIGN-wishes.md): a kind on each wish, hints for where a thing could be had, the night's reflection adds wishes, wishes that are not things are told to the friend, and a trading place is never bare.
-- [x] Conversation, part 1 (0.8.1; DESIGN-conversation.md): no saying the same thing twice, the visit and the chat shown whole, the neighbor told to talk like a person, the day and time in the prompt.
-- [x] Conversation, part 2 (0.9.0; DESIGN-conversation.md): the conversation scene for in-person talk, the letter repeat fix, and a line about free time.
-- [x] Happening writer (0.8.1): a length in the prompt, slightly long text cut at a sentence, every turned-down try logged (`happening_rejected`), the memory quoted, "1 stick".
-- [x] Wishes to do something are shown where they can be done, and a quick sale at a market says what a stall would fetch (0.8.1).
