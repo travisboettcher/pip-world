@@ -212,9 +212,9 @@ def test_the_scene_carries_exactly_these_facts(tmp_path):
     assert d["agent"]["sprite"]["w"] == 16 and len(d["agent"]["sprite"]["frames"]) == 10                         # Pip's own frames (its pack)
     item = next(i for i in d["booths"][0]["items"] if i["name"] == "brass wire")
     assert item == {"name": "brass wire", "kind": "material", "price": item["price"], "left": item["left"]} and item["left"] == 4
-    assert d["now"]["weather"] == "rainy" and set(d) == {"place", "lives_here", "agent", "present", "booths", "stall", "now", "objects", "layout", "facts"}
+    assert d["now"]["weather"] == "rainy" and set(d) == {"place", "lives_here", "owner", "agent", "present", "booths", "stall", "now", "objects", "layout", "facts"}
     home = WV.scene_view(st, s, None)
-    assert set(home) == {"place", "lives_here", "agent", "present", "booths", "stall", "now", "creations", "items", "coins", "objects", "layout", "facts"}
+    assert set(home) == {"place", "lives_here", "owner", "agent", "present", "booths", "stall", "now", "creations", "items", "coins", "objects", "layout", "facts"}
     st.update_agent(activity="sleeping")
     assert WV.scene_view(st, s, None)["agent"]["asleep"] is True
     st.add_place("Hollin", "hollin", kind="wild", status="heard", created_at=time.time(), heard_at=time.time(), hours=None, daylight_only=0, walk_minutes=20.0, loot=[], verbs={})

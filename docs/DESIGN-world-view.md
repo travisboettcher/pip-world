@@ -211,6 +211,8 @@ to one place.
   wares). Only the prop names leave the engine, never the text. This stands in for the GM-picked scene details planned for later.
 - `/world/scene` adds `place.props`, `lives_here` for a neighbor's home (name, about, look, wares, market day, `away_at` while they are at
   their stall: their home shows a note on the door, they appear at the market), a `look` for everyone present and for a character's booth.
+- `/world/scene` adds `owner` for an agent's home, the acting agent's or another's (name and about, no look: never drawn, since the agent
+  is drawn as the agent); otherwise None. A layout's `$resident` falls back to it after `lives_here` (issue 7).
 - Templates (`web/world/templates/`): `neighbor.js` (a cottage opened like a dollhouse; by the water a marsh above mudflats a decorative tide
   covers and uncovers, with reeds, birds and a lighthouse where the record has them; inland a terrace with trees and beehives; their wares on
   a cabinet's shelves; the keeper at the cabinet by day, at the table in the evening, out walking the flats at low tide in the morning,

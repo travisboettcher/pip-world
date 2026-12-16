@@ -157,6 +157,9 @@ def scene_view(state, settings, library, place: str | None = None, now: float | 
     if owner:
         lives_here = {"name": owner["name"], "about": owner["about"], "look": look(owner), "wares": [], "market_day": None, "away_at": None,
                       **(trade.get("lives_here") if isinstance(trade.get("lives_here"), dict) else {})}
+    homed = None                                        # an agent's home names its owner (the layout's "$resident"), never drawn
+    if not owner:
+        homed = next((i for i in [world_pack.active().agent] + [o.identity for o in others.others()] if places.home_key(i) == key), None)
     by_name = {c["name"]: c for c in state.characters()}
     known = looks.place_text(state, key)
     scene = looks.place_scene(state, key, kind, known)
@@ -169,6 +172,7 @@ def scene_view(state, settings, library, place: str | None = None, now: float | 
                   "scene": {k: v for k, v in scene.items() if k != "props"},
                   "finds": [e[0] for e in finds.loot_for(state, key) or []][:12]},
         "lives_here": lives_here,
+        "owner": {"name": homed.name, "about": homed.kind} if homed else None,
         "agent": {"name": world_pack.active().agent.name, "here": agent_here, "where": a["location"], "walking": walking, "activity": a["activity"], "description": a["description"],
                 "mood": a["mood"], **{n: round(v, 2) for n, v in stats_mod.values(state).items()}, "asleep": a["activity"] == "sleeping",
                 "session": session, "stats": stat_list(state, settings), **agent_look()},

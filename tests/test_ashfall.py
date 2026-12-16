@@ -458,6 +458,92 @@ async def test_both_homes_are_laid_out_and_on_the_map(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_the_scene_of_another_agents_home_names_its_owner(tmp_path):
+    """Issue 7: an agent's home laid out as a cottage said "Someone's cabinet": the scene carries its owner, who is not a character."""
+    from app import loop, others, world_view
+    from app.llm.fake import FakeBackend
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
+                 module_library="on", modules="on")
+    try:
+        world = loop.build(s, FakeBackend())
+        await world.step()
+        wren, ivo, *_ = world.agents
+        with wren.acting():
+            others.meet(wren.state, ivo)
+            scene = world_view.scene_view(wren.state, s, None, "lockup")
+        assert scene["place"]["key"] == "lockup"
+        assert scene.get("owner") == {"name": "Ivo", "about": "a scavenger"}          # exactly: no look, the owner is never drawn
+        assert scene["lives_here"] is None                                         # an agent is not a character who lives there
+    finally:
+        W.set_active(W.load(Settings()))
+
+
+@pytest.mark.asyncio
+async def test_the_scene_of_an_agents_own_home_names_them_as_its_owner(tmp_path):
+    """Issue 7: the acting agent's own home, a home of their own or the world's home, is theirs too."""
+    from app import loop, world_view
+    from app.llm.fake import FakeBackend
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
+                 module_library="on", modules="on")
+    try:
+        world = loop.build(s, FakeBackend())
+        await world.step()
+        wren, ivo, *_ = world.agents
+        with ivo.acting():
+            lockup = world_view.scene_view(ivo.state, s, None, "lockup")
+        with wren.acting():
+            shelter = world_view.scene_view(wren.state, s, None, "shelter")
+        assert lockup["place"]["key"] == "lockup" and lockup.get("owner") == {"name": "Ivo", "about": "a scavenger"}
+        assert shelter["place"]["key"] == "shelter" and shelter.get("owner") == {"name": "Wren", "about": "a survivor"}
+    finally:
+        W.set_active(W.load(Settings()))
+
+
+def test_the_scene_endpoint_names_the_owner_of_an_agents_home(tmp_path):
+    """Issue 7, the browser's side: GET /world/scene for Ivo at home carries his name and what he is, for the cottage's "$resident"."""
+    from fastapi.testclient import TestClient
+    from app.llm.fake import FakeBackend
+    from app.main import create_app
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual")
+    try:
+        with TestClient(create_app(s, FakeBackend())) as c:
+            scene = c.get("/world/scene?agent=ivo").json()
+            assert scene["place"]["key"] == "lockup"
+            assert scene.get("owner") == {"name": "Ivo", "about": "a scavenger"}
+    finally:
+        W.set_active(W.load(Settings()))
+
+
+def test_every_owner_field_the_renderer_reads_is_in_the_scene_for_an_agents_home(tmp_path):
+    """Issue 7, the contract between GET /world/scene and web/world/layout.js: each `latest.owner.<path>` the renderer reads exists,
+    as a non-empty string, in the provider's real scene for an agent at home. Renaming the key on one side alone fails here."""
+    from fastapi.testclient import TestClient
+    from app.llm.fake import FakeBackend
+    from app.main import create_app
+    js = (Path(__file__).resolve().parent.parent / "web" / "world" / "layout.js").read_text()
+    chains = re.findall(r"\blatest\s*\.\s*owner((?:\s*\??\.\s*[A-Za-z_$][\w$]*)+)", js)
+    paths = sorted({tuple(re.findall(r"[A-Za-z_$][\w$]*", chain)) for chain in chains})
+    assert paths, "layout.js reads no field of latest.owner; the contract would be vacuous"
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(ASHFALL), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual")
+    try:
+        with TestClient(create_app(s, FakeBackend())) as c:
+            scene = c.get("/world/scene?agent=ivo").json()
+    finally:
+        W.set_active(W.load(Settings()))
+    assert scene["place"]["key"] == "lockup"
+    for path in paths:
+        value = scene.get("owner")
+        for field in path:
+            assert isinstance(value, dict) and field in value, f"layout.js reads latest.owner.{'.'.join(path)}, missing from the scene: {scene.get('owner')!r}"
+            value = value[field]
+        assert isinstance(value, str) and value.strip(), f"latest.owner.{'.'.join(path)} is {value!r}, not a non-empty string"
+
+
+@pytest.mark.asyncio
 async def test_the_village_gate_is_a_market_where_salvage_sells(tmp_path, monkeypatch):
     """Live, 2026-11-16: Ivo stood at the gate for an hour and a half trying to sell copper wire to villagers who could only talk."""
     import datetime as dt
