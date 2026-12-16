@@ -81,7 +81,7 @@
     "/world/doings": {
       "get": {
         "summary": "World Doings",
-        "description": "The world's own doings: the builder's nights, modules live, off or turned down, people brought, modules failing.",
+        "description": "The world's own doings: the builder's nights, modules live, off or turned down, people brought, modules failing, the builder's tokens today.",
         "operationId": "world_doings_world_doings_get",
         "parameters": [
           {

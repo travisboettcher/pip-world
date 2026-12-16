@@ -101,7 +101,9 @@ data and store its agent-scoped modules had; later agents start fresh.
    modules' calls, answers and happenings, the owner told, layouts, the map) and the builder's night; it supervises its agents, starting
    again one whose loop dies (said in that agent's log). `loop.Agent` keeps its own steps (decay and feelings, stakes, a walk or session
    ending, its happenings, wishes, letters, reflection); alone it makes a world of its own, and its `gm`, `runner` and `library` are its
-   world's. Until release 3 the world acts through its first agent's State, and owner notices go through that agent's channel.
+   world's. Until release 3 the world acts through its first agent's State, and owner notices go through that agent's channel; the
+   builder's GM calls are the exception to whose budget: they spend the world's own (`BUILDER_DAILY_TOKENS`, a meter in the world's
+   file) and tire no agent (DESIGN-modules.md).
 2. **Several agents**: `agents` in world.json, a loop and budget each, the dashboard's switcher, a second survivor in Ashfall who
    doesn't yet meet Wren on purpose. *Built (0.55.0):* world.json may list `agents` (each an `agent` entry with a `key`, and optionally
    a `home` of its own, shaped as places.json's `home`, and a `persona` file in the pack); `agent` stays the one-agent shorthand. The

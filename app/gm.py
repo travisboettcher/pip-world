@@ -7,6 +7,9 @@ unusable output) the world loses flavor, never correctness.
 
 Structured output uses one `report` tool (works on every backend); a JSON object in plain text is accepted too.
 """
+import contextlib
+import contextvars
+from collections.abc import Iterator
 import json
 import logging
 import re
@@ -17,10 +20,24 @@ from . import invented_places
 from . import metrics
 from . import place_kinds
 from . import world_pack
-from .state import State
+from .state import Meter, State
 from .text import clip  # noqa: F401  (re-exported: callers use gm.clip)
 
 log = logging.getLogger("gm")
+
+# The meter the calls made inside `spending` spend from, instead of the acting agent's budget (a context variable: each asyncio task its own).
+_meter: contextvars.ContextVar[Meter | None] = contextvars.ContextVar("gm_meter", default=None)
+
+
+@contextlib.contextmanager
+def spending(meter: Meter) -> Iterator[Meter]:
+    """GM calls inside the block are checked against, and counted in, `meter` (State.meter): the world's own calls, which tire no one."""
+    token = _meter.set(meter)
+    try:
+        yield meter
+    finally:
+        _meter.reset(token)
+
 
 SYSTEM = world_pack.default().narrator_system()  # Pip's world's narrator (whatever world is active when this is imported); a GameMaster takes its pack's
 
@@ -49,11 +66,12 @@ class GameMaster:
         """One structured call. Returns the report's arguments, or None (caller falls back). `purpose` labels it in the log; what
         it is for, as the model tiers see it, follows from the label unless the caller says (docs/DESIGN-model-tiers.md). A purpose
         the large tier takes runs on the small one once the large tier has had its share of the day, or when it fails."""
-        if self.state.budget_exceeded():
+        payer = _meter.get() or self.state
+        if payer.budget_exceeded():
             return None
         what = tier_purpose or router.purpose_of(purpose)
         wanted = router.pick(self.backend, what)[1] == "large"
-        roomy = not wanted or self.state.large_room()
+        roomy = not wanted or payer.large_room()
         spec = ToolSpec("report", "Report your answer.", {"type": "object", "properties": properties,
                                                             "required": required})
         try:
@@ -63,7 +81,7 @@ class GameMaster:
             log.warning("gm %s failed: %s", purpose, e)
             self.state.log("gm_error", purpose=purpose, error=f"{type(e).__name__}: {e}")
             return None
-        self.state.add_usage(resp.usage.input_tokens, resp.usage.output_tokens, resp.tier)
+        payer.add_usage(resp.usage.input_tokens, resp.usage.output_tokens, resp.tier)
         if wanted and resp.tier != "large":
             self.state.log("tier_small", purpose=what, why="failed" if resp.fell_back else "share")
         out = next((c.arguments for c in resp.tool_calls if c.name == "report"), None)

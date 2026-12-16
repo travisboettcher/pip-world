@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import others, world_pack as W
+from app import dashboard, others, world_pack as W
 from app.config import Settings
 from app.llm.fake import FakeBackend
 from app.main import create_app
@@ -106,6 +106,31 @@ def test_the_worlds_doings_the_builders_nights_modules_and_people(app):
     assert (bad["name"], bad["fails"], bad["calls"], bad["last"]) == (m["name"], 2, 3, "error: boom again")
 
 
+def test_the_worlds_doings_show_the_builders_tokens_today_against_its_own_budget(tmp_path):
+    """The night builder's usage is the world's, not an agent's (issue #5): the doings show it, today's, against its own budget."""
+    from datetime import date
+    os.makedirs(tmp_path / "data")
+    s = Settings(world_pack=str(pack(tmp_path)), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
+                 builder_daily_tokens=54_321)
+    with TestClient(create_app(s, FakeBackend())) as c:
+        wren, ivo = agents(c)
+        today = date.today().isoformat()
+        assert c.get("/world/doings").json()["builder_usage"] == {
+            "day": today, "input_tokens": 0, "output_tokens": 0, "calls": 0, "total_tokens": 0, "budget": 54_321}
+        meter = wren.state.meter("builder", s.builder_daily_tokens)
+        meter.add_usage(1200, 300)
+        meter.add_usage(45, 7)
+        wren.state.add_usage(9000, 1000)                                          # an agent's own calls are not the builder's
+        ivo.state.add_usage(800, 200)
+        wren.state.meter("someone else", 99).add_usage(5000, 5000)                # nor another of the world's meters
+        got = c.get("/world/doings").json()
+        assert got["builder_usage"] == {"day": today, "input_tokens": 1245, "output_tokens": 307, "calls": 2, "total_tokens": 1552,
+                                        "budget": 54_321}
+        assert got["builder_usage"] == meter.usage_today()
+        assert {"happened", "failing", "builder_usage"} <= set(got)
+    W.set_active(W.load(Settings()))
+
+
 def test_none_of_the_world_view_is_public(tmp_path):
     os.makedirs(tmp_path / "data")
     s = Settings(world_pack=str(two(tmp_path)), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
@@ -177,6 +202,22 @@ def test_the_world_view_at_its_edges(app):
         ("The builder could not propose anything: no answer", "Wren"), ("The builder dropped an idea (bell): copies the radio", "Wren"),
         ("The builder proposed chain", "Wren"), ("The builder proposed lamp-oil (a new version)", "Wren")]
     assert len(app.get("/world/doings?limit=3").json()["happened"]) == 3
+
+
+def test_the_worlds_doings_are_40_unless_asked_and_the_limit_is_read_per_agent(app):
+    wren, ivo = agents(app)
+    world = app.app.state.world
+    for i in range(45):
+        wren.state.log("builder", outcome="proposed", name=f"idea-{i}")
+    got = dashboard.doings(world)["happened"]
+    assert len(got) == 40 and got[0]["text"] == "The builder proposed idea-44" and got[-1]["text"] == "The builder proposed idea-5"
+    first = ivo.state.log("builder", outcome="proposed", name="older")              # read last by id, but the newest by time
+    ivo.state.log("builder", outcome="proposed", name="middle")
+    ivo.state.log("builder", outcome="proposed", name="newer")
+    ivo.state.db.execute("UPDATE events SET ts = ? WHERE id = ?", (time.time() + 9e6, first))
+    ivo.state.db.commit()
+    assert [x["text"] for x in dashboard.doings(world, limit=2)["happened"]] == [
+        "The builder proposed newer", "The builder proposed middle"]                   # each agent's 2 newest events, not the oldest one
 
 
 def test_what_passes_between_them_at_its_edges(app):

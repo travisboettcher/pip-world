@@ -30,8 +30,8 @@ wordings. And no page shows a world of several agents as a whole.
   is more than one, shows each agent side by side (`GET /world/agents`: where, doing, mood, stats, condition, today's tokens: nothing
   of anyone's mind) and what happens between them (`GET /world/between`: meetings once each, what one said to another, letters and
   what was tucked in, and the post still on its way). **The world's doings** (`GET /world/doings`: the builder's nights with their
-  reasons, modules going live, off or turned down, modules' failing calls by module, and people the world brought) is a panel in
-  every world.
+  reasons, modules going live, off or turned down, modules' failing calls by module, people the world brought, and `builder_usage`:
+  the builder's tokens today against its own budget) is a panel in every world.
 - None of the three is public (the public view's allowlist doesn't name them).
 
 ## Found while building

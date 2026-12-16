@@ -30,7 +30,7 @@ def test_the_world_keeps_its_own_file_next_to_the_agents(tmp_path):
     assert {"items", "memories", "agent", "events"} <= tables(s.db_path) and not {"items", "agent"} & tables(world_path(s))
     assert st.place_row("hollin")["kind"] == "wild" and st.find_item("acorn")[0]["qty"] == 2
     assert set(WORLD_TABLES) == {"places", "map_places", "modules", "module_store", "module_calls", "characters", "purses", "agent_post",
-                                 "left_things", "plan_contributions"}
+                                 "left_things", "plan_contributions", "meter_usage"}
 
 
 def test_two_agents_share_a_world_and_keep_their_own_things(tmp_path):
@@ -81,4 +81,23 @@ def test_moving_the_worlds_tables_is_said(tmp_path, caplog):
     with caplog.at_level("INFO", logger="state"):
         State(s)
     assert ("moved the world's tables into their own file: places, map_places, modules, module_store, module_calls, characters, purses, "
-            "agent_post, left_things, plan_contributions") in caplog.messages
+            "agent_post, left_things, plan_contributions, meter_usage") in caplog.messages
+
+
+def test_a_world_made_before_meters_gets_their_table_and_two_agents_share_a_meter(tmp_path):
+    shared = str(tmp_path / "world.db")
+    first = settings(tmp_path, "first.db", world_db_path=shared)
+    State(first).db.close()                                                           # both files as they were made before meters
+    old = sqlite3.connect(shared)
+    old.execute("DROP TABLE meter_usage")
+    old.commit()
+    old.close()
+    assert "meter_usage" not in tables(shared)
+    one = State(first)
+    second = settings(tmp_path, "other.db", world_db_path=shared)
+    other = State(second)
+    one.meter("builder", 100).add_usage(30, 12)
+    u = other.meter("builder", 100).usage_today()
+    assert (u["input_tokens"], u["output_tokens"], u["calls"], u["total_tokens"]) == (30, 12, 1, 42)
+    assert "meter_usage" in tables(shared)
+    assert "meter_usage" not in tables(first.db_path) and "meter_usage" not in tables(second.db_path)

@@ -3,6 +3,7 @@ tier's share, a budget in money, and the narrator's calls reaching the tier thei
 import pytest
 
 from app.config import Settings
+from app import gm as gm_mod
 from app.gm import GameMaster
 from app.llm.base import LLMResponse, ToolCall, Usage
 from app.llm.fake import FakeBackend
@@ -462,3 +463,25 @@ def test_only_the_last_five_happenings_are_looked_at(tmp_path):
     for i in range(5):
         st.log("happening", id=2 + i, severity="minor", title="a leaf", text="t")
     assert tiers.reason(st) is None
+
+
+# --- the world's own calls, on a meter (issue #5) ---------------------------------------------------------------------------------------
+async def test_a_meters_large_call_has_room_whatever_the_agent_has_spent(tmp_path):
+    st = state(tmp_path, daily_token_budget=1000, large_share=0.3)
+    small, large, gm = routed(st)
+    st.add_usage(1000, 0, "large")                       # the agent's day, and its large share, are gone
+    meter = st.meter("builder", 500)
+    large.queue(report(x="wise"))
+    with gm_mod.spending(meter):
+        assert await gm.ask("task", {"x": {"type": "string"}}, ["x"], "builder") == {"x": "wise"}
+    assert small.calls == [] and len(large.calls) == 1 and not st.events_of(["tier_small"])
+    assert meter.usage_today()["total_tokens"] > 0 and meter.usage_today()["calls"] == 1
+    assert st.usage_today()["total_tokens"] == 1000 and st.usage_today()["large"]["calls"] == 1        # its own only
+
+
+def test_a_meter_has_room_for_the_large_tier_until_it_is_spent(tmp_path):
+    meter = state(tmp_path, llm_large_weight=10.0).meter("builder", 100)
+    meter.add_usage(90, 9, "large")                      # tokens as they are: a meter's cap isn't weighted
+    assert meter.large_room() and not meter.budget_exceeded()
+    meter.add_usage(1, 0)
+    assert not meter.large_room() and meter.budget_exceeded()

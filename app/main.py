@@ -147,7 +147,7 @@ def create_app(settings: Settings | None = None, backend=None) -> FastAPI:
 
     @app.get("/world/doings")
     def world_doings(limit: int = 40):
-        """The world's own doings: the builder's nights, modules live, off or turned down, people brought, modules failing."""
+        """The world's own doings: the builder's nights, modules live, off or turned down, people brought, modules failing, the builder's tokens today."""
         return dashboard.doings(app.state.world, min(limit, 300))
 
     @app.middleware("http")

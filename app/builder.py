@@ -14,6 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import gm as gm_mod
 from . import modules as M
 from . import world_pack
 from . import public_view as pv
@@ -264,6 +265,11 @@ def _done(state, outcome: str, **data) -> dict:
     return {"outcome": outcome, **data}
 
 
+def meter(state, settings):
+    """The builder's own meter in the world's file: its calls are the world's, on a budget of their own, tiring no one."""
+    return state.meter("builder", settings.builder_daily_tokens)
+
+
 async def night(state, settings, gm, runner, now: float | None = None, agents=None) -> dict | None:
     """The builder's turn, once a night (see the module docstring), seeing every one of `agents` ((identity, State) each; else the one
     acting). Returns what happened, or None if it wasn't its turn."""
@@ -274,10 +280,18 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
         return None
     state.set_meta(builder_day=day)                                  # once a night, whatever happens
     found = gaps(state, settings, agents, now)
-    draft = await _draft(state, settings, gm, now, agents, found)
 
     def done(outcome, **data):                                       # every outcome says what was wanted and couldn't be had that night
         return _done(state, outcome, **data, gaps=[g["thing"] for g in found])
+    spent = meter(state, settings)
+    if spent.budget_exceeded():
+        return done("failed", why="the builder's token budget for today is spent")
+    with gm_mod.spending(spent):
+        return await _build(state, settings, gm, runner, now, agents, found, done)
+
+
+async def _build(state, settings, gm, runner, now: float, agents, found: list[dict], done) -> dict:
+    draft = await _draft(state, settings, gm, now, agents, found)
     if not draft:
         return done("failed", why="the GM gave no answer")
     if draft["action"] == "nothing" or not draft.get("code"):

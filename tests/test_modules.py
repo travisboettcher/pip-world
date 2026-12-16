@@ -258,6 +258,31 @@ def test_module_settings_from_the_environment(monkeypatch):
     assert Settings.from_env().modules == "on" and Settings().modules == "off"
 
 
+def test_the_builders_daily_tokens_from_the_environment(monkeypatch):
+    monkeypatch.delenv("BUILDER_DAILY_TOKENS", raising=False)
+    assert Settings.from_env().builder_daily_tokens == 200_000 and Settings().builder_daily_tokens == 200_000
+    monkeypatch.setenv("BUILDER_DAILY_TOKENS", "12345")
+    assert Settings.from_env().builder_daily_tokens == 12345
+    for bad in ("", "lots", "1.5", "12k"):                                                     # what can't be read is the default
+        monkeypatch.setenv("BUILDER_DAILY_TOKENS", bad)
+        assert Settings.from_env().builder_daily_tokens == 200_000, bad
+    monkeypatch.setenv("BUILDER_DAILY_TOKENS", "0")                                            # a budget of 0: the builder makes no calls
+    assert Settings.from_env().builder_daily_tokens == 0
+
+
+def test_the_builders_daily_tokens_read_up_to_18_digits(monkeypatch):
+    monkeypatch.setenv("BUILDER_DAILY_TOKENS", "123456789012345678")                          # 18 digits: the longest read
+    assert Settings.from_env().builder_daily_tokens == 123456789012345678
+    monkeypatch.setenv("BUILDER_DAILY_TOKENS", "1234567890123456789")                         # 19 digits: the default
+    assert Settings.from_env().builder_daily_tokens == 200_000
+
+
+@pytest.mark.parametrize("bad", ["9" * 4301, "\u0661\u0662\u0663", "\uff11\uff12"], ids=["4301-digits", "arabic-indic", "full-width"])
+def test_the_builders_daily_tokens_too_long_or_not_plain_digits_are_the_default(monkeypatch, bad):
+    monkeypatch.setenv("BUILDER_DAILY_TOKENS", bad)                                            # past int()'s digit limit, or not ASCII digits
+    assert Settings.from_env().builder_daily_tokens == 200_000
+
+
 # --- manifests --------------------------------------------------------------------------------------------------------------
 def test_a_manifest_is_held_to_what_the_engine_offers(tmp_path):
     s, st, agent = modular(tmp_path)

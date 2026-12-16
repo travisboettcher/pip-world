@@ -53,7 +53,8 @@ It is the `PUBLIC_HOSTS` mode described in [docs/DESIGN-public-view.md](docs/DES
 
 It makes about 125 model calls a day. Measured over a real day on the default small model: about 1.3 million input and 40 thousand output tokens, which at the
 dashboard's price table (0.10 and 0.50 USD per million tokens) is roughly 15 cents. A larger model costs proportionally more. `DAILY_TOKEN_BUDGET` is a hard
-cap: ticks pause when it is reached. Start with the default and watch the dashboard's usage figure before changing models.
+cap: ticks pause when it is reached. With `MODULE_BUILDER` on, the night builder spends up to `BUILDER_DAILY_TOKENS` a day of its own, on
+top of the agents' budgets. Start with the default and watch the dashboard's usage figure before changing models.
 
 ### Security
 
@@ -71,7 +72,8 @@ Everything is an environment variable, listed with comments in [`.env.example`](
 |---|---|
 | `LLM_BACKEND`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | the model: `anthropic`, or `openai_compat` (OpenAI, Ollama, vLLM...) |
 | `PACING` | `heartbeat_events` (wake on events and a slow heartbeat), `fixed_tick`, or `manual` |
-| `DAILY_TOKEN_BUDGET` | the daily cap on tokens |
+| `DAILY_TOKEN_BUDGET` | each agent's own daily cap on tokens (the builder's is the next row) |
+| `BUILDER_DAILY_TOKENS` | the night builder's own daily cap on tokens (default 200000), the world's rather than any agent's: its calls tire no one ([design](docs/DESIGN-modules.md)) |
 | `TOOLS` | which of the engine's tools Pip has (a module's tools, like the garden's `plant` and `harvest`, trade's `buy`, `sell` and `pay`, reading's `read`, or crafting's `start_project` and `work_on`, come with the module; a name the engine doesn't have is skipped with a warning) |
 | `HAPPENINGS` (`on`, `log`, `off`), `HAPPENINGS_CHANCE`, `HAPPENINGS_SLOT_HOURS`, `HAPPENINGS_SEVERITY`, `HAPPENINGS_MAX_PER_DAY`, `HAPPENINGS_SEASONS`, `HEMISPHERE` | small events from the world: each slot of awake time has a chance of one (default 10% per 3 hours), sized minor / medium / major (50, 45, 5); a night's sleep rolls too, and the season makes some kinds likelier; `log` writes them without changing anything ([design](docs/DESIGN-happenings.md)) |
 | `PLACE_SCENES` (`on`, `off`) | each place gets scene details (walls, roof, palette, setting, props), chosen once ([design](docs/DESIGN-world-view.md)) |

@@ -139,6 +139,8 @@ calls a real API.
   publishes `stuck` for a project at a crossroads or with its last two tries gone badly.
 - **Money**: with `LLM_PRICE_IN` or `LLM_PRICE_OUT` set, `DAILY_BUDGET_USD` replaces the token budget; a large tier without prices
   of its own is the small one's times `LLM_LARGE_WEIGHT`. `/usage` shows whichever is in force, and the large tier's part.
-- **The world's meter is still open**: the builder's night is counted through the world's first agent, on either tier.
+- **The world's meter** (issue #5): the builder's night spends a budget of its own (`BUILDER_DAILY_TOKENS`, DESIGN-modules.md), on
+  either tier. Its tokens count as they are, unweighted, and the large tier's share doesn't apply: the share is for an agent's day.
+  They are in neither an agent's usage nor its `cost_usd`.
 - **Not built**: `GET /tiers` and the dashboard's two columns for the alternating trial (`LLM_LARGE_MODE=alternate` itself works);
   a model per agent; `note_to_self(section: question)`.
