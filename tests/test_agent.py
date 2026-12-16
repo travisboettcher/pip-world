@@ -223,6 +223,244 @@ async def test_words_alongside_a_say_are_the_agents_own_not_a_second_reply(tmp_p
     assert [(e["data"]["text"], e["data"]["to"]) for e in st.events(20) if e["kind"] == "say"][0] == ("Hi there.", [mid])   # no say: the words are the reply
 
 
+
+# --- an agent's closing words beside another agent's message are narration, not a reply (issue #3) -----------
+def _record_replies(agent):
+    sent = []
+
+    async def route_reply(text, inbox_ids):
+        sent.append((text, list(inbox_ids)))
+        return 0
+    agent.outreach.route_reply = route_reply
+    return sent
+
+
+def _says(st):
+    return [(e["data"]["text"], e["data"]["to"]) for e in st.events(50) if e["kind"] == "say"]
+
+
+def _tick_texts(st):
+    return [e["data"].get("text") for e in st.events(50) if e["kind"] == "tick"]
+
+
+@pytest.mark.asyncio
+async def test_closing_words_beside_an_agents_spoken_message_are_narration_not_a_say(tmp_path):
+    """C1: plain text, no `say`, and only another agent's in-person message waiting: no say logged, nothing routed."""
+    s, st, backend, agent = make(tmp_path, [LLMResponse("I nod and get back to sorting the shelf.", [], Usage(1, 1))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    sent = _record_replies(agent)
+    agent.receive("Morning. Busy day?", "Wren", source="agent", wake=False)
+    await agent.tick("test")
+    assert _says(st) == []
+    assert sent == []                                                                    # route_reply not called at all
+    assert "I nod and get back to sorting the shelf." in _tick_texts(st)
+
+
+@pytest.mark.asyncio
+async def test_closing_words_beside_an_agents_letter_are_narration_not_a_say(tmp_path):
+    """C2: the same for a letter from another agent (source "letter")."""
+    s, st, backend, agent = make(tmp_path, [LLMResponse("I fold the letter and set it aside for later.", [], Usage(1, 1))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    sent = _record_replies(agent)
+    agent.receive("Dear friend, I hope this finds you well.", "Ivo", source="letter", wake=False)
+    await agent.tick("test")
+    assert _says(st) == []
+    assert sent == []                                                                    # route_reply not called at all
+    assert "I fold the letter and set it aside for later." in _tick_texts(st)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("visitor_source", ["web", "matrix"])
+async def test_plain_text_with_a_mixed_inbox_answers_only_the_visitors(tmp_path, visitor_source):
+    """C3: a visitor's message beside an agent's: the plain text is one say to the visitor only, routed to the visitor only."""
+    s, st, backend, agent = make(tmp_path, [LLMResponse("Hello, good to hear from you.", [], Usage(1, 1))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    sent = _record_replies(agent)
+    vid = agent.receive("hi, are you around?", "Morgan", source=visitor_source, wake=False)
+    agent.receive("Morning. Busy day?", "Wren", source="agent", wake=False)
+    agent.receive("Dear friend, a short note.", "Ivo", source="letter", wake=False)
+    await agent.tick("test")
+    assert _says(st) == [("Hello, good to hear from you.", [vid])]
+    assert sent == [("Hello, good to hear from you.", [vid])]
+
+
+@pytest.mark.asyncio
+async def test_narration_beside_an_agents_message_does_not_count_toward_the_repeat_check(tmp_path):
+    """C4: after narration beside an agent's message, a later `say` of the same words is logged, not refused."""
+    words = "Let me think about that for a while."
+    s, st, backend, agent = make(tmp_path, [LLMResponse(words, [], Usage(1, 1)),
+                                            LLMResponse("", [ToolCall("1", "say", {"text": words})], Usage(1, 1))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    _record_replies(agent)
+    agent.receive("Morning. Busy day?", "Wren", source="agent", wake=False)
+    await agent.tick("test")
+    before = [t for t, _ in _says(st)].count(words)
+    await agent.tick("test")
+    assert not any("you said that a moment ago" in str(e["data"]) for e in st.events(50))
+    assert [t for t, _ in _says(st)].count(words) == before + 1                          # the later say is logged
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["agent", "letter"])
+async def test_an_agents_message_that_got_only_narration_gets_a_second_chance(tmp_path, source):
+    """C5: narration is not an answer, so the agent's message is put back once (offers == 1), as any unanswered message."""
+    s, st, backend, agent = make(tmp_path, [LLMResponse("I hum to myself and keep working.", [], Usage(1, 1))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    _record_replies(agent)
+    mid = agent.receive("Are you coming by later?", "Wren", source=source, wake=False)
+    await agent.tick("test")
+    pending = st.pending_inbox()
+    assert [m["id"] for m in pending] == [mid]
+    assert pending[0]["offers"] == 1
+
+
+# --- C8: another agent's put-back message is not shown as a visitor's, nor told to use `say` (issue #3) --------
+_VISITOR_HEADER = "A visitor wrote earlier and you haven't answered"
+_HOW_TO_ANSWER = {"agent": 'answer with say(to="Wren")', "letter": "write_letter to answer"}
+
+
+def _block_of(prompt, text):
+    """The header a message line sits under (the nearest line above it that is not a listed item) and the lines of its entry
+    (the message line and any indented continuation up to the next item or header)."""
+    lines = prompt.splitlines()
+    (i,) = [n for n, line in enumerate(lines) if text in line]
+    h = i - 1
+    while h >= 0 and (lines[h].lstrip().startswith("-") or lines[h].startswith(" ")):
+        h -= 1
+    j = i + 1
+    while j < len(lines) and lines[j].startswith(" ") and not lines[j].lstrip().startswith("-"):
+        j += 1
+    return (lines[h] if h >= 0 else ""), "\n".join(lines[i:j])
+
+
+async def _put_back_then_shown(tmp_path, *messages):
+    """A turn that answers nobody (a tool, no words, so no visitor gets a plain-text reply either) puts each message back once
+    (offers == 1); returns the next turn's prompt."""
+    s, st, backend, agent = make(tmp_path, [_calls(("rest", {})), _calls(("rest", {}))])
+    agent.tools["say"] = tools_mod.REGISTRY["say"]
+    _record_replies(agent)
+    for text, sender, source in messages:
+        agent.receive(text, sender, source=source, wake=False)
+    await agent.tick("test")
+    assert sorted(m["offers"] for m in st.pending_inbox()) == [1] * len(messages)       # all put back once
+    await agent.tick("test")
+    return backend.calls[-1]["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["agent", "letter"], ids=["said-in-person", "letter"])
+async def test_an_agents_put_back_message_is_not_shown_under_the_visitor_header(tmp_path, source):
+    """C8: another agent's message put back by the second chance is shown on the next turn under a header that neither tells the
+    agent to use `say` nor calls it a visitor, and its own line still says how to answer."""
+    p = await _put_back_then_shown(tmp_path, ("Are you coming by later?", "Wren", source))
+    header, entry = _block_of(p, "Are you coming by later?")
+    assert _VISITOR_HEADER not in p, p                                                   # only an agent's message is back
+    assert header.strip(), p                                                             # it sits under a header of its own
+    assert "use `say`" not in header and "visitor" not in header.lower(), header
+    assert _HOW_TO_ANSWER[source] in entry, entry                                        # and still says how to answer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["agent", "letter"], ids=["said-in-person", "letter"])
+async def test_put_back_visitor_and_agent_messages_each_sit_under_their_own_header(tmp_path, source):
+    """C8 mixed: a visitor's put-back message keeps the visitor header; another agent's put-back message is under a different
+    header that neither tells the agent to use `say` nor calls it a visitor."""
+    p = await _put_back_then_shown(tmp_path, ("hi, are you around?", "Morgan", "matrix"),
+                                   ("Are you coming by later?", "Wren", source))
+    v_header, _ = _block_of(p, "hi, are you around?")
+    a_header, entry = _block_of(p, "Are you coming by later?")
+    assert _VISITOR_HEADER in v_header, p                                                # the visitor keeps its header
+    assert a_header != v_header and a_header.strip(), p                                  # the agent's message has another
+    assert "use `say`" not in a_header and "visitor" not in a_header.lower(), a_header
+    assert _HOW_TO_ANSWER[source] in entry, entry
+
+
+# --- C7: an agent's message answered with say(to=them) or write_letter to them is answered, not put back (issue #3) --------
+@pytest.fixture
+def met_agents(tmp_path):
+    """The two-agent test world plus a third agent (Tam), all at the same place and met; talk scenes off, so the plain path runs."""
+    import json
+    import os
+    from app import loop, others, world_pack as W
+    from tests.test_agents import two
+    os.makedirs(tmp_path / "data")
+    d = two(tmp_path)
+    spec = json.loads((d / "world.json").read_text())
+    spec["agents"].append({"key": "tam", "name": "Tam", "pronoun": "they", "kind": "a trader"})
+    (d / "world.json").write_text(json.dumps(spec))
+    s = Settings(world_pack=str(d), db_path=str(tmp_path / "data" / "agent.db"), persona_path="/x", pacing="manual",
+                 tools=["say", "write_letter", "go_to"], talk_scenes="off", reflect_hour=99, min_tick_interval=0)
+    w = loop.build(s, FakeBackend())
+    for a in w.agents:
+        a.state.update_agent(location="ruins")
+    for a in w.agents:
+        with a.acting():
+            others.seen(a.state)                                            # they have all met
+    yield w
+    W.set_active(W.load(Settings()))
+
+
+def _message_from(sender, receiver, source, text):
+    """Another agent's message, the way it really arrives: said in person (source "agent") or a letter by the world's post."""
+    from app import others
+    with sender.acting():
+        if source == "agent":
+            others.say(sender.state, receiver, text)
+        else:
+            others.post(sender.state, receiver, text, None)
+    if source == "letter":
+        others.deliver(time.time() + 99 * 3600)
+    (msg,) = [m for m in receiver.state.pending_inbox() if m["text"] == text]
+    assert (msg["sender"], msg["source"]) == (sender.identity.name, source)
+    return msg["id"]
+
+
+def _answer(source, to, text, narration=""):
+    """A turn answering `to` the way the source calls for: say(to=...) in person, write_letter for a letter."""
+    call = ToolCall("1", "say", {"text": text, "to": to}) if source == "agent" else ToolCall("1", "write_letter", {"to": to, "text": text})
+    return LLMResponse(narration, [call], Usage(1, 1))
+
+
+def _answered(agent, source, to):
+    """The answer the tool logged: a say with to_name, or a letter_sent with to."""
+    if source == "agent":
+        return [e["data"]["text"] for e in agent.state.events(50) if e["kind"] == "say" and e["data"].get("to_name") == to]
+    return [e["data"]["text"] for e in agent.state.events(50) if e["kind"] == "letter_sent" and e["data"].get("to") == to]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("narration", ["", "I set the matter aside and get on with the day."], ids=["no-narration", "with-narration"])
+@pytest.mark.parametrize("source", ["agent", "letter"], ids=["said-in-person", "letter"])
+async def test_an_agents_message_answered_with_the_tool_for_it_is_not_put_back(met_agents, source, narration):
+    """C7: a letter from another agent answered with write_letter to them, or words said in person answered with say(to=them), is
+    answered: not put back (not pending, no offer counted) and no wake asked for it, whether or not the turn also ends in narration."""
+    wren, ivo, _ = met_agents.agents
+    mid = _message_from(ivo, wren, source, "Are you coming by later?")
+    wren.backend.script = [_answer(source, "Ivo", "Yes, before dark.", narration)]
+    wren._wake.clear()
+    with wren.acting():
+        await wren.tick("event")
+    assert _answered(wren, source, "Ivo") == ["Yes, before dark."]                     # the tool really answered Ivo
+    assert mid not in [m["id"] for m in wren.state.pending_inbox()]                    # answered: not put back
+    assert not wren._wake.is_set()                                                     # and no second chance asked for
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["agent", "letter"], ids=["said-in-person", "letter"])
+async def test_answering_a_different_agent_does_not_answer_an_agents_message(met_agents, source):
+    """C7 bound: Ivo's message is still put back once when the turn only answered Tam (answering Tam is not answering Ivo)."""
+    wren, ivo, tam = met_agents.agents
+    mid = _message_from(ivo, wren, source, "Are you coming by later?")
+    wren.backend.script = [_answer(source, "Tam", "Yes, before dark.")]
+    wren._wake.clear()
+    with wren.acting():
+        await wren.tick("event")
+    assert _answered(wren, source, "Tam") == ["Yes, before dark."]                     # the tool really answered Tam
+    pending = wren.state.pending_inbox()
+    assert [m["id"] for m in pending] == [mid] and pending[0]["offers"] == 1           # Ivo's message is back, once
+    assert wren._wake.is_set()
+
+
 # --- journal ---------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_sections_shown_in_perception_and_resolvable(tmp_path):

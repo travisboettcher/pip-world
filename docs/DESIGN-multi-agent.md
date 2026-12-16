@@ -140,7 +140,10 @@ data and store its agent-scoped modules had; later agents start fresh.
    each other, by chance (0.59.0). *Found next* (owner, 2026-11-18): the talk worked (Wren met Sela and asked her to
    look at her vent) but cost a day's budget by morning: every line one agent said to another woke the listener for a whole world
    turn (about 11,500 tokens), a line every fifteen seconds. 0.60.0 runs it as a scene (below); and an agent's closing words beside a
-   `say` are no longer logged as a second line, setting off somewhere cuts a gathering short, and the diary is written at home.
+   `say` are no longer logged as a second line, setting off somewhere cuts a gathering short, and the diary is written at home. Plain
+   text beside another agent's words (said in person or a letter) is the agent's own narration too, not a line to them (issue
+   #3): it stays in the turn's `tick`, and only a visitor's message gets the plain-text fallback; another agent's message counts as
+   answered by a `say` to them or a letter to them (put back unanswered, it shows under a header of its own, not the visitors').
 
 ## Talk between agents (0.60.0)
 When an agent's turn finds words from another agent who is here (its inbox, `source: agent`), the turn
