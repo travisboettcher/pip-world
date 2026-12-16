@@ -15,13 +15,19 @@ Sela promised to come to Wren's in the morning, with nothing to bring it back at
 
 ## How
 - `note_to_self` with `section: calendar`, `when` (words the engine reads: "Thursday 16:30", "tomorrow morning", "Friday 4:30 pm",
-  "2026-11-24 09:15"; a day alone is its morning, 8:00; a weekday whose time has gone this week is next week's), `where` (a place
+  "2026-11-24 09:15", and the form the calendar shows, "Friday 20 November, 9:00 am" (weekday, comma, "at" and a year optional;
+  without a year, this year's if it exists and is still to come, else next year's; a weekday not its date's, or an impossible
+  date (such as 29 February 2027), is unreadable);
+  a day alone is its morning, 8:00; a weekday whose time has gone this week is next week's), `where` (a place
   it knows, optional) and `repeat: weekly` (optional). Stored as a note with `due_at`, `place` and `every`.
 - Each wake shows the next three days ("Thursday 19 November, 4:30 pm (today, in about 6 hours) at the woods: ... a 20-minute
   walk: set off by 4:10 pm"), "It's time to set off" once it is, "Now, here" when it's there, and, once, what it missed.
 - The monitor (no model) wakes the agent once when it's time to set off, notes whether it's at the place from half an hour before
   to an hour after, and an hour after settles it: kept, missed, or (with no place) its time came; a `calendar` event says which. A
   weekly one moves on a week; another is crossed off with that outcome. `resolve_note` calls one off.
+- A new entry at the same place, with the same person (or both with no one) and the same repeat, within an hour of an open one
+  rewrites it (its text and time) rather than adding a second (the nearest, if several). Someone it is with is told of the new
+  time as of a new entry, and one open to everyone is posted again.
 - A to-do that is about the same thing as an open calendar entry is refused ("that's in your calendar, which will remind you").
 - The dashboard's journal has a calendar tab; a guide page (both worlds) says when to use it.
 - **Meetings (2026-12-13; DESIGN-together.md):** an entry may be `with` someone the agent has met. Nothing is written into the other's

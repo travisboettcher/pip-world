@@ -276,10 +276,13 @@ def overlapping(a: str, b: str) -> bool:
     return shared >= OVERLAP_SHARED and shared >= OVERLAP_RATIO * min(len(wa), len(wb))
 
 
+STATS_IN_NOTE = "don't write your stats' numbers in notes - your stats are already tracked for you"
+
+
 def check_note(ctx: "ToolContext", section: str, text: str) -> str:
     """Why this note shouldn't be written, or '' if it's fine. Guards against log-spam."""
     if stat_number_in(ctx.settings, text):
-        return "don't write your stats' numbers in notes - your stats are already tracked for you"
+        return STATS_IN_NOTE
     st = ctx.state
     openable = section in RESOLVABLE
     for m in st.memories(section, status="open" if openable else None, limit=OPEN_NOTES_CHECKED if openable else 10):
@@ -479,7 +482,8 @@ async def go_to_bed(ctx: ToolContext, args: dict) -> ToolResult:
       _obj({"section": {"type": "string", "enum": list(SECTIONS)},
             "text": {"type": "string", "description": "1-2 sentences"},
             "kind": {"type": "string", "enum": list(wishes.KINDS), "description": "for the wishlist: a thing to have, an activity to do, an ability you wish you had, or an idea you wish you understood"},
-            "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm'"},
+            "when": {"type": "string", "description": "for the calendar: like 'Thursday 16:30', 'tomorrow morning', 'Friday 4:30 pm', "
+                                                         "'Friday 20 November, 9:00 am'"},
             "where": {"type": "string", "description": "for the calendar, optional: the place"},
             "repeat": {"type": "string", "enum": ["weekly"], "description": "for the calendar, optional: every week"},
             "with": {"type": "string", "description": "for the calendar, optional: who it is with (someone you've met), or "
@@ -527,8 +531,8 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         return ToolResult("error: a calendar entry needs `when` (like 'Thursday 16:30' or 'tomorrow morning')", followup=True)
     due = calendar.parse(args["when"], time.time())
     if due is None:
-        return ToolResult(f"error: I can't read {args['when']!r} as a time to come (try 'Thursday 16:30', 'tomorrow morning' or "
-                          "'2026-11-24 09:15')", followup=True)
+        return ToolResult(f"error: I can't read {args['when']!r} as a time to come (try 'Thursday 16:30', 'tomorrow morning', "
+                          "'Friday 20 November, 9:00 am' or '2026-11-24 09:15')", followup=True)
     place = ""
     if args.get("where"):
         place = places.find(ctx.state, ctx.library, args["where"]) or ""
@@ -548,9 +552,20 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         if not person:
             return ToolResult(f"error: you haven't met anyone called {str(args['with'])!r} (a calendar entry `with` someone is for "
                               "someone you've met)", followup=True)
-    if problem := check_note(ctx, "calendar", text):
-        return ToolResult(f"not written: {problem}")
-    mid = ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=calendar.WEEK if weekly else 0, person=person)
+    every = calendar.WEEK if weekly else 0
+    near = [m for m in calendar.open_items(ctx.state)
+            if place and m["place"] == place and m["every"] == every and m["person"] == person and m["due_at"] is not None
+            and abs(m["due_at"] - due) <= calendar.CLOSE]
+    if near:                    # the same commitment written again (issue #4): rewrite the nearest one rather than add a second
+        if stat_number_in(ctx.settings, text):
+            return ToolResult(f"not written: {STATS_IN_NOTE}")
+        mid = min(near, key=lambda m: abs(m["due_at"] - due))["id"]
+        ctx.state.edit_memory(mid, text)
+        ctx.state.update_memory_due(mid, due)
+    else:
+        if problem := check_note(ctx, "calendar", text):
+            return ToolResult(f"not written: {problem}")
+        mid = ctx.state.add_memory(text, "calendar", due_at=due, place=place, every=every, person=person)
     seen = ""
     if everyone:
         seen = _posted(ctx, next(m for m in calendar.open_items(ctx.state) if m["id"] == mid))
@@ -558,7 +573,7 @@ def _calendar_entry(ctx: "ToolContext", text: str, args: dict) -> ToolResult:
         m = next(m for m in calendar.open_items(ctx.state) if m["id"] == mid)
         seen = (f"; {person} is here and saw you put it down" if calendar.tell(ctx.state, other, m) else
                 f"; {person} isn't here and won't know unless you tell {other.identity.them} (in person, or write_letter)")
-    return ToolResult(f"in your calendar: {calendar.say_when(due)}{calendar.at_words(place)}"
+    return ToolResult((f"updated your calendar #{mid}" if near else "in your calendar") + f": {calendar.say_when(due)}{calendar.at_words(place)}"
                       + (", open to everyone" if everyone else f", with {person}" if person else "")
                       + (", every week" if weekly else "") + seen)
 

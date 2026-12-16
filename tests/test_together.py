@@ -559,3 +559,25 @@ def test_an_entry_with_no_one_settles_with_no_one_named_and_a_meeting_come_wakes
         wren.state.set_meta(**{f"cal_woke:{m['id']}:{m['due_at']}": "1"})
     assert step(wren, tomorrow_at(15)) is True                                   # the two are together in its time
     assert step(wren, tomorrow_at(15) + 60) is False                             # said once
+
+
+def test_a_meeting_written_again_near_its_time_is_rewritten_and_the_other_sees_it(world):
+    wren, ivo = world.agents
+    put_down(wren, "Show the vent", when="tomorrow 9:00", where="ruins", **{"with": "Ivo"})
+    (first,) = wren.state.memories("calendar", status="open")
+    said = put_down(wren, "Look over the pump", when="tomorrow 9:30", where="ruins", **{"with": "ivo"}).text
+    due = tomorrow_at(9) + 1800
+    assert said == f"updated your calendar #{first['id']}: {cal.say_when(due)}, at the ruins, with Ivo; Ivo is here and saw you put it down"
+    (m,) = wren.state.memories("calendar", status=None)
+    assert (m["id"], m["text"], m["due_at"], m["person"]) == (first["id"], "Look over the pump", due, "Ivo")
+    assert [e["data"]["text"] for e in ivo.state.events(20) if e["kind"] == "saw_put_down"][0] == f"{cal.say_when(due)}, at the ruins: Look over the pump"
+
+
+@pytest.mark.parametrize("first,second", [("Ivo", None), (None, "Ivo"), ("everyone", "Ivo"), ("Ivo", "everyone")])
+def test_an_entry_with_someone_else_or_no_one_near_a_meeting_is_one_of_its_own(world, first, second):
+    wren, _ = world.agents
+    who = lambda w: {"with": w} if w else {}
+    put_down(wren, "Show the vent", when="tomorrow 9:00", where="ruins", **who(first))
+    assert put_down(wren, "Gather wire and bolts", when="tomorrow 9:30", where="ruins", **who(second)).text.startswith("in your calendar: ")
+    assert {(m["text"], m["person"]) for m in wren.state.memories("calendar", status="open")} == \
+        {("Show the vent", first or ""), ("Gather wire and bolts", second or "")}

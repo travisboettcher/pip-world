@@ -17,23 +17,28 @@ from . import places
 from . import world_pack
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 PARTS = {"morning": (8, 0), "noon": (12, 0), "midday": (12, 0), "afternoon": (14, 0), "evening": (18, 0), "night": (21, 0)}
 WEEK = 7 * 86400
 AHEAD_DAYS = 3                  # how far ahead the agent is shown
 EARLY, LATE = 30 * 60, 60 * 60  # at the place from half an hour before to an hour after: kept; an hour after, it is settled
 RECORD_EVENTS = 500             # how far back the count of meetings with someone looks
 EVERYONE = "everyone"           # who an entry open to all is with (hosting: DESIGN-together.md, "Open to everyone")
+CLOSE = 60 * 60                 # a new entry at the same place, with the same person and repeat, this near an open one rewrites it
 
 
 def parse(text: str, now: float) -> float | None:
-    """When a commitment is, read from words: "Thursday 16:30", "tomorrow morning", "Friday 4:30 pm", "2026-11-24 09:15", "today noon"
-    (a day alone is its morning). None if it can't be read, or is already past."""
+    """When a commitment is, read from words: "Thursday 16:30", "tomorrow morning", "Friday 4:30 pm", "2026-11-24 09:15", "today noon",
+    or the form the calendar shows, "Friday 20 November, 9:00 am" (weekday and year optional; without a year, this year's if it exists
+    and is still to come, else next year's). A day alone is its morning. None if it can't be read, is already past, its weekday isn't
+    its date's, or the date is impossible (such as 29 February 2027)."""
     t = " ".join(str(text or "").lower().replace(" at ", " ").split())
-    m = re.fullmatch(r"(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})"
+    m = re.fullmatch(rf"(today|tomorrow|{'|'.join(DAYS)}|\d{{4}}-\d{{2}}-\d{{2}}"
+                     rf"|(?:({'|'.join(DAYS)}),? )?(\d{{1,2}}) ({'|'.join(MONTHS)})(?: (\d{{4}}))?,?)"
                      r"(?: (\d{1,2})(?::(\d{2}))? ?(am|pm)?| (morning|noon|midday|afternoon|evening|night))?", t)
     if not m:
         return None
-    day, hour, minute, half, part = m.groups()
+    day, weekday, date, month, year, hour, minute, half, part = m.groups()
     if part:
         hour, minute = PARTS[part]
     elif hour is None:
@@ -55,12 +60,33 @@ def parse(text: str, now: float) -> float | None:
         when = today + timedelta(days=(DAYS.index(day) - today.weekday()) % 7)
         if when.timestamp() <= now:
             when += timedelta(days=7)                     # that day's time has gone this week: next week's
+    elif date:
+        month_no, date_no = MONTHS.index(month) + 1, int(date)
+        found = _dated(today, int(year) if year else today.year, month_no, date_no)
+        if not year and (found is None or found.timestamp() <= now):
+            found = _dated(today, today.year + 1, month_no, date_no)  # without a year: this year's if it is to come, else next year's
+        if found is None:
+            return None
+        when = found
+        if weekday and DAYS.index(weekday) != when.weekday():
+            return None
     else:
         try:
             when = datetime.strptime(day, "%Y-%m-%d").replace(hour=hour, minute=minute)
         except ValueError:
             return None
-    return when.timestamp() if when.timestamp() > now else None
+    try:                                                  # a year the clock can't reach (1, or 9999 east of UTC) is unreadable
+        return when.timestamp() if when.timestamp() > now else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _dated(today: datetime, year: int, month: int, day: int) -> datetime | None:
+    """That day of that year at today's time, or None if the year has no such day (29 February outside a leap year)."""
+    try:
+        return today.replace(year=year, month=month, day=day)
+    except ValueError:
+        return None
 
 
 def say_when(ts: float) -> str:
