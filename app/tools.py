@@ -299,6 +299,7 @@ def _obj(props: dict, required: list[str]) -> dict:
     return {"type": "object", "properties": props, "required": required}
 
 
+UNKNOWN_PLACE, NO_ONE_CALLED = "error: you don't know a place called", "no one called"   # how a refusal starts: the builder reads them back
 SAY_LOOKBACK = 2 * 3600     # The agent's own lines a new one must not repeat
 
 
@@ -341,7 +342,7 @@ async def say(ctx: ToolContext, args: dict) -> ToolResult:
     if ctx.outreach:
         await ctx.outreach.route_reply(text, list(ctx.visitor_ids))  # answers go back the way the message came
     if args.get("to") and not ctx.visitor_ids:                         # someone who isn't here, or isn't anyone (2026-11-24)
-        return ToolResult(f"no one called {str(args['to']).strip()} is here to hear you", followup=True)
+        return ToolResult(f"{NO_ONE_CALLED} {str(args['to']).strip()} is here to hear you", followup=True)
     here = places.present_at(ctx.state)
     if not ctx.visitor_ids and not places.company_at(ctx.state, here) and not others.here(here):
         return ToolResult("said it, but no one is here to hear you", followup=True)
@@ -904,7 +905,7 @@ async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
         place = places.find(ctx.state, ctx.library, rec["key"]) if rec else None
     if not place:
         known = ", ".join(places.available(ctx.state, ctx.library))
-        return ToolResult(f"error: you don't know a place called {args['place']!r} (you know: {known})", followup=True)
+        return ToolResult(f"{UNKNOWN_PLACE} {args['place']!r} (you know: {known})", followup=True)
     sess = ctx.state.session()
     if sess and sess["kind"] == "walk":  # first: mid-walk, the location is still where the agent set off from
         return ToolResult(busy(ctx), followup=True)

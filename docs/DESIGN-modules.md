@@ -242,6 +242,13 @@ thing as the plan does, since a rule can't hand anyone a thing), and to say why 
 carries the gaps' names (`gaps`, left out when there are none), and the world's doings say them, so the owner sees a gap the builder
 left open. No extra model call. Wishes and to-dos are still words for the builder to read; only plans name things.
 
+**Who and what is looked for and never found** (2026-12-27; everyone in Ashfall spoke of Halde, a healer, and tried to reach her 55 times
+in ten days, and she was only a name: the backstop that makes a spoken-of place real had met the cap on invented places, silently, and
+the builder saw the wish but couldn't add a person). `builder.sought` reads the agents' refused `go_to`s and `say`s of the last two weeks:
+a name tried three times or more, that no person, agent or place answers to, is shown to the builder with who tried and how often, most
+sought first, and its night's event carries the names (`sought`). A rule may now propose a `character`, so it can bring them into the
+world, once the owner approves. A place the caps keep out is logged (`place_kept_out`, once for each place and cap).
+
 **Its own budget** (issue #5): the builder's calls are the world's, not an agent's. Until then they spent the first agent's day, so a
 night after that agent ran out failed with "the GM gave no answer", and the draft tired them. Now its GM calls run inside
 `gm.spending(state.meter("builder", BUILDER_DAILY_TOKENS))` (default 200,000 a day): a meter (`State.meter`, generic: any of the world's

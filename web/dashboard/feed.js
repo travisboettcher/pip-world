@@ -60,6 +60,7 @@ export function describe(e) {
     case 'module': return { group: 'world', cls: 'world', text: d.text };
     case 'builder': return { group: 'system', text: { proposed: `The world proposed a module: ${d.name}${d.revised ? ' (a new version)' : ''}`, nothing: `The world added nothing tonight${d.why ? `: ${d.why}` : ''}`,
       dropped: `The world dropped an idea (${d.name}): ${d.why}`, failed: `The world's builder couldn't propose anything: ${d.why}` }[d.outcome] || `Builder: ${d.outcome}` };
+    case 'place_kept_out': return { group: 'system', text: `${d.by} spoke of ${d.place}, which the world has no room for: ${d.why}` };
     case 'module_live': return { group: 'system', text: `Module ${d.name} (v${d.version}, ${d.author === 'world' ? 'by the world' : d.author === 'library' ? 'shipped' : `by ${N}`}) is live` };
     case 'module_disabled': return { group: 'system', cls: 'warn', text: `Module ${d.name} was switched off${d.why ? `: ${d.why}` : ''}` };
     case 'module_rejected': return { group: 'system', text: `Module ${d.name} v${d.version} was turned down${d.note ? `: ${d.note}` : ''}` };

@@ -173,6 +173,23 @@ def test_an_unvisited_place_is_forgotten_after_thirty_days_freeing_room(tmp_path
     assert st.place_row("Aldmoor")["status"] == "forgotten"
 
 
+def test_a_place_the_caps_keep_out_is_said_once(tmp_path):
+    """Live, 2026-12-23: Ashfall was full, and nothing said so when the healer's house didn't come to be."""
+    s, st = fresh(tmp_path)
+    s.invented_places_max, s.invented_places_per_day = 2, 1
+    turned = lambda: [(e["data"]["place"], e["data"]["by"], e["data"]["why"]) for e in reversed(st.events_of(("place_kept_out",)))]  # noqa: E731
+    IP.accept(st, "Briar", "Visit Aldmoor.", {"place": "Aldmoor"}, now=1000.0)
+    assert turned() == []
+    for by in ("Briar", "Ann"):
+        assert IP.accept(st, by, "Visit Brenfold.", {"place": "Brenfold"}, now=1100.0) is None
+    assert turned() == [("Brenfold", "Briar", "1 new places a day is the most")]
+    IP.accept(st, "Briar", "Visit Marrow.", {"place": "Marrow"}, now=1000.0 + 2 * 86400)
+    assert IP.accept(st, "Briar", "Visit Brenfold.", {"place": "Brenfold"}, now=1000.0 + 4 * 86400) is None
+    assert turned()[1:] == [("Brenfold", "Briar", "the world is full: 2 invented places is the most")]
+    IP.accept(st, "Briar", "Visit Aldmoor.", {"place": "Aldmoor"}, now=1000.0 + 4 * 86400)                # one it has is no news
+    assert len(turned()) == 2
+
+
 # --- heard-of places in the directory, go_to and where_to -----------------------------------------
 from app import places as P
 from tests.test_projects import call, make

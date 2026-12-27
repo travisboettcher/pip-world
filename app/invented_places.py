@@ -231,11 +231,13 @@ def accept(state, speaker: str, text: str, raw, now: float | None = None, rng: r
         return add_to(state, known, speaker, text, raw, now)
     _forget_stale(state, now)
     rows = state.place_rows()
-    if (sum(r["created_at"] > now - DAY for r in rows) >= state.s.invented_places_per_day
-            or sum(r["status"] in ACTIVE for r in rows) >= state.s.invented_places_max):
-        return None
     if any(r["core"] == c for r in rows):
         return None  # removed by the owner (or forgotten): not brought back under the same name
+    full = sum(r["status"] in ACTIVE for r in rows) >= state.s.invented_places_max
+    if full or sum(r["created_at"] > now - DAY for r in rows) >= state.s.invented_places_per_day:
+        _kept_out(state, key_for(name), speaker, f"the world is full: {state.s.invented_places_max} invented places is the most" if full
+                  else f"{state.s.invented_places_per_day} new places a day is the most")
+        return None
     distance = raw.get("distance") if raw.get("distance") in DISTANCES else "far"
     band = BANDS.get(distance)
     walk = round((rng or random.Random()).uniform(*band)) if band else None
@@ -250,6 +252,12 @@ def accept(state, speaker: str, text: str, raw, now: float | None = None, rng: r
                           created_at=now, heard_at=now, **fields)
     state.log("heard_of_place", place=key, by=mention["by"], there=mention["there"], distance=fields["distance"])
     return rec
+
+
+def _kept_out(state, place: str, speaker: str, why: str) -> None:
+    """A place someone spoke of that the caps kept out of the world: in the event log, for the owner, once for each place and cap."""
+    if not any(e["data"]["place"] == place and e["data"]["why"] == why for e in state.events_of(("place_kept_out",), limit=200)):
+        state.log("place_kept_out", place=place, by=clip(speaker, 40), why=why)
 
 
 def add_to(state, place, speaker: str, text: str, raw, now: float | None = None,

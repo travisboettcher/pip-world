@@ -29,6 +29,10 @@ Return any of:
   (that wakes AGENT_NAME)}. "ask": {"prompt": what to write and who is speaking (you keep the conversation in your state), "purpose": a word,
   "most": characters (up to 600)}: the model's words come back later to on_answer; ctx["asking"] is how many are still waiting (3 at
   most). A dozen asks and two dozen lines a day.
+- "character": someone new in the world, once (from on_install, only if no one of that name is in ctx["people"]): {"name", "kind": a word for
+  their role, "persona": who they are, in a few sentences (800 characters), "about": what one would know of them (160), "home": a place's key,
+  or leave it out for a home of their own}. They live there from then on, and talk for themself: not a voice of yours. Only for someone people
+  here already speak of and look for.
 - "happen": something happens to AGENT_NAME (twice a day at most): {"category": a word or two ("fog", "lost cat"), "tone": "good" | "bad" |
   "neutral", "severity": "minor" | "medium" | "major", "effects": up to 2 of {"kind": "coins"} (found, or lost), {"kind": "item",
   "name"?: something found in this world, "gift"?: true}, {"kind": "loss", "item_kind": a kind of thing ("food")} (some of AGENT_POSS

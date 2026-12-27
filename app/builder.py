@@ -2,7 +2,7 @@
 
 Once a world night, after an agent's reflection, the GM is shown the world bible (what this world is and isn't), the modules that already exist
 (and what the owner said about its own), for every agent what happened lately, its open wishes and how long each has been open, its oldest
-open to-dos and what its sleeping self chose to focus on, what the world can produce (each place's finds, which booths sell), places only
+open to-dos and what its sleeping self chose to focus on, the names they look for and never find, what the world can produce (each place's finds, which booths sell), places only
 heard of, and the module API. It may propose one rule
 module, revise one of its own, or propose nothing. A second, separate GM call checks the idea against the bible and what is already there; a
 proposal that doesn't fit is dropped. One that fits goes through the usual dry run (modules.propose); if the trial goes wrong the builder gets
@@ -11,6 +11,7 @@ one go at fixing it. Then it waits for the owner like any other module. Every ni
 import ast
 import json
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from . import public_view as pv
 from . import sandbox
 
 DIR = Path(__file__).parent / "builder"
-RULE_PROPOSES = ("state", "publish", "perceive", "event", "schedule", "show", "wake", "voices", "ask", "speak", "happen")   # a rule can't offer, take or change a thing
+RULE_PROPOSES = ("state", "publish", "perceive", "event", "schedule", "show", "wake", "voices", "ask", "speak", "happen", "character")   # a rule can't offer, take or change a thing
 RULE_READS = tuple(r for r in M.READS if r not in ("subject", "joint"))   # joint plans are an agent's own (joint.py)
 SYSTEM = "You are the world of a small simulation, adding to yourself carefully. You answer only through the report tool."
 RECENT_EVENTS, MAX_TOKENS = 40, 4000
@@ -200,6 +201,49 @@ def gap_lines(found: list[dict]) -> str:
     return "\n".join(out)
 
 
+SOUGHT_DAYS, SOUGHT_TIMES, SOUGHT_SHOWN = 14, 3, 8          # how far back, how many tries make a search rather than a slip, how many are named
+
+
+def sought(state, settings, agents, now: float) -> list[dict]:
+    """Names looked for and never found: whom or what the agents walked to or spoke to, and no one and nowhere in this world answers to.
+    [{name (as most often said), times, days (on how many it was tried), who: {agent: times}}], the most sought first. Looked up from
+    the refusals of their tools, so that what the world only talks of shows as missing."""
+    from . import invented_places as invented
+    from . import places
+    from .tools import NO_ONE_CALLED, UNKNOWN_PLACE
+    known = {invented.core(n) for n in [*(who.name for who, _ in agents), world_pack.active().agent.name, *(c["name"] for c in state.characters()),
+                                        *places.registry(state, settings, None), *(r["key"] for r in state.place_rows() if r["status"] == "real")]}
+    known |= {n.split()[0] for n in known if n}                       # a person's first name alone is them
+    found: dict = {}
+    for who, st in agents:
+        for e in st.events_of(("tool",), limit=5000):
+            d, args = e["data"], e["data"].get("args")
+            if e["ts"] < now - SOUGHT_DAYS * 86400:
+                continue
+            refused, arg = {"go_to": (UNKNOWN_PLACE, "place"), "say": (NO_ONE_CALLED, "to")}.get(d.get("tool"), ("", ""))
+            if not refused or not str(d.get("result", "")).startswith(refused) or not isinstance(args, dict):
+                continue
+            name = " ".join(str(args.get(arg) or "").split())[:40]
+            core = invented.core(name)
+            if not core or core in known:
+                continue
+            g = found.setdefault(core, {"names": Counter(), "days": set(), "who": Counter()})
+            g["names"][name] += 1
+            g["days"].add(datetime.fromtimestamp(e["ts"]).date())
+            g["who"][who.name] += 1
+    out = [{"name": g["names"].most_common(1)[0][0], "times": g["names"].total(), "days": len(g["days"]), "who": dict(g["who"].most_common())}
+           for g in found.values()]
+    return sorted((g for g in out if g["times"] >= SOUGHT_TIMES), key=lambda g: (-g["times"], g["name"]))[:SOUGHT_SHOWN]
+
+
+def sought_lines(found: list[dict]) -> str:
+    if not found:
+        return ""
+    return "\n".join(["Looked for and never found (someone walked to them or spoke to them, and no one and nowhere in this world answers to the name):",
+                      *(f"- {g['name']}: {g['times']} tries on {g['days']} day{'' if g['days'] == 1 else 's'} ("
+                        + ", ".join(f"{w} {n}" for w, n in g["who"].items()) + ")" for g in found)])
+
+
 DRAFT = {"action": {"type": "string", "enum": ["propose", "revise", "nothing"]},
          "module": {"type": "string", "enum": ["rule", "place"], "description": "a rule (default), or rarely a new place"},
          "label": {"type": "string", "description": "a place: its name as people say it"},
@@ -213,10 +257,11 @@ DRAFT = {"action": {"type": "string", "enum": ["propose", "revise", "nothing"]},
          "code": {"type": "string", "description": "the whole module"}}
 
 
-async def _draft(state, settings, gm, now: float, agents, found=()) -> dict | None:
+async def _draft(state, settings, gm, now: float, agents, found=(), missed=()) -> dict | None:
     each = "\n\n".join(lately(st, settings, now, who if len(agents) > 1 else None) for who, st in agents)
     task = (f"What this world is:\n{bible(settings)}\n\nModules that already exist:\n{catalogue(state)}\n\n{each}\n\n"
             f"What they keep coming back to:\n{minds(agents, now)}\n\n{produce(state, settings)}\n\n{gap_lines(list(found))}\n\n"
+            + (f"{sought_lines(list(missed))}\n\n" if missed else "") +
             f"How a module works:\n{api(state)}\n\nYou may add one small rule module tonight (or, rarely, a new place), revise one of yours (by its name), or add nothing. "
             "Fill a real gap: something the world is missing that fits it, answering to what has been happening; not a copy of what "
             "exists. Look hardest at what someone has wanted for days that nothing in the world can give (see what can be had, above), and "
@@ -224,6 +269,8 @@ async def _draft(state, settings, gm, now: float, agents, found=()) -> dict | No
             "A thing listed as wanted and not to be had is such a gap, found for you: unless it has no place in this world, answer the one "
             "wanted longest (a new place where it turns up, its `items` naming it as the plan does, is the usual answer; a rule can't hand "
             "anyone a thing), and if you answer none of them say why in your reason. "
+            + ("A name looked for and never found is a gap of the same kind, the one sought most first: someone people keep going to may be brought into the world, once "
+               "(a rule's `character`), as they are spoken of; somewhere may be a new place. " if missed else "") +
             "When there is no such gap, nothing is a fine answer. Report action, reason, and for propose or revise the name and the code.")
     return await gm.ask(task, DRAFT, ["action", "reason"], "builder", system=SYSTEM, max_tokens=MAX_TOKENS)
 
@@ -259,8 +306,9 @@ async def _submit(state, settings, runner, draft: dict, code: str, replaces: int
 
 
 def _done(state, outcome: str, **data) -> dict:
-    if not data.get("gaps"):
-        data.pop("gaps", None)
+    for key in ("gaps", "sought"):
+        if not data.get(key):
+            data.pop(key, None)
     state.log("builder", outcome=outcome, **data)
     return {"outcome": outcome, **data}
 
@@ -279,19 +327,19 @@ async def night(state, settings, gm, runner, now: float | None = None, agents=No
     if settings.module_builder != "on" or runner is None or gm is None or state.meta("builder_day") == day:
         return None
     state.set_meta(builder_day=day)                                  # once a night, whatever happens
-    found = gaps(state, settings, agents, now)
+    found, missed = gaps(state, settings, agents, now), sought(state, settings, agents, now)
 
     def done(outcome, **data):                                       # every outcome says what was wanted and couldn't be had that night
-        return _done(state, outcome, **data, gaps=[g["thing"] for g in found])
+        return _done(state, outcome, **data, gaps=[g["thing"] for g in found], sought=[g["name"] for g in missed])
     spent = meter(state, settings)
     if spent.budget_exceeded():
         return done("failed", why="the builder's token budget for today is spent")
     with gm_mod.spending(spent):
-        return await _build(state, settings, gm, runner, now, agents, found, done)
+        return await _build(state, settings, gm, runner, now, agents, found, missed, done)
 
 
-async def _build(state, settings, gm, runner, now: float, agents, found: list[dict], done) -> dict:
-    draft = await _draft(state, settings, gm, now, agents, found)
+async def _build(state, settings, gm, runner, now: float, agents, found: list[dict], missed: list[dict], done) -> dict:
+    draft = await _draft(state, settings, gm, now, agents, found, missed)
     if not draft:
         return done("failed", why="the GM gave no answer")
     if draft["action"] == "nothing" or not draft.get("code"):

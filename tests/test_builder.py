@@ -445,3 +445,75 @@ def test_in_another_world_a_gap_is_what_that_world_cant_yield(tmp_path):
         assert W.active().agent.name != "Pip"
     finally:
         W.set_active(W.load(Settings()))
+
+
+# --- who and what is looked for and never found (2026-12-27: Ashfall's healer, spoken of for a month and walked to 34 times) ------------------------
+def tried(st, tool, name, ts, result=None):
+    said = {"go_to": f"error: you don't know a place called {name!r} (you know: home)", "say": f"no one called {name} is here to hear you"}[tool]
+    at_time(st, st.log("tool", tool=tool, args={"place" if tool == "go_to" else "to": name}, result=result or said), ts)
+
+
+def at_time(st, event_id, ts):
+    st.db.execute("UPDATE events SET ts = ? WHERE id = ?", (ts, event_id))
+    st.db.commit()
+
+
+async def test_a_name_walked_to_and_spoken_to_in_vain_is_sought(tmp_path):
+    from app.llm.base import ToolCall
+    from app.tools import REGISTRY
+    s, st, gm, agent = world(tmp_path)
+    agent.tools = {n: REGISTRY[n] for n in ("say", "go_to")}
+    me = [(W.active().agent, st)]
+    assert B.sought(st, s, me, NOW) == []
+    now = time.time()
+    for text in ("Halde?", "Are you there?"):
+        await agent._run_tool(ToolCall(id="1", name="say", arguments={"to": "Halde", "text": text}), 0)
+    await agent._run_tool(ToolCall(id="1", name="go_to", arguments={"place": "Halde's green door"}), 0)
+    assert B.sought(st, s, me, now + 60) == [{"name": "Halde", "times": 3, "days": 1, "who": {"Pip": 3}}]       # as the engine's own tools refuse them
+    st.add_character("Halde", "healer", None, "x", 60, 0)
+    assert B.sought(st, s, me, now + 60) == []                                                       # in the world now
+
+
+def test_what_counts_as_sought_at_its_edges(tmp_path):
+    s, st, gm, agent = world(tmp_path)
+    me = [(W.active().agent, st)]
+    tried(st, "go_to", "Ilse", NOW - 60)
+    tried(st, "go_to", "ilse", NOW - 86400)
+    assert B.sought(st, s, me, NOW) == []                                                                     # twice is a slip, not a search
+    tried(st, "say", "Ilse", NOW - 2 * 86400)
+    tried(st, "go_to", "Pell", NOW - 15 * 86400)                                                              # too long ago
+    for ts in (NOW - 10, NOW - 20, NOW - 30):
+        tried(st, "go_to", "Pell", ts, result="you set off for Pell")                                         # reached
+        tried(st, "go_to", "the", ts)                                                                         # no name at all
+        tried(st, "say", W.active().agent.name, ts)
+    at_time(st, st.log("tool", tool="go_to", result="error: you don't know a place called 'x'"), NOW - 5)
+    assert B.sought(st, s, me, NOW) == [{"name": "Ilse", "times": 3, "days": 3, "who": {"Pip": 3}}]
+    for i in range(12):
+        for k in range(3 + i):
+            tried(st, "go_to", f"Zed{chr(97 + i)}", NOW - 60)
+    got = B.sought(st, s, me, NOW)
+    assert len(got) == B.SOUGHT_SHOWN and got[0]["times"] == 14 and [g["times"] for g in got] == sorted((g["times"] for g in got), reverse=True)
+
+
+def test_what_is_sought_reads_as_who_tried_and_how_often():
+    assert B.sought_lines([]) == ""
+    assert B.sought_lines([{"name": "Halde", "times": 34, "days": 5, "who": {"Marta": 24, "Tobin": 10}}, {"name": "Ilse", "times": 3, "days": 1, "who": {"Ivo": 3}}]) == (
+        "Looked for and never found (someone walked to them or spoke to them, and no one and nowhere in this world answers to the name):\n"
+        "- Halde: 34 tries on 5 days (Marta 24, Tobin 10)\n- Ilse: 3 tries on 1 day (Ivo 3)")
+
+
+@pytest.mark.asyncio
+async def test_the_builder_may_bring_someone_everyone_looks_for(tmp_path):
+    code = ('def on_install(ctx):\n    if any(p["name"] == "Halde" for p in ctx["people"]):\n        return {}\n'
+            '    return {"character": {"name": "Halde", "kind": "healer", "persona": "A healer.", "about": "heals"}}\n')
+    s, st, gm, agent = world(tmp_path, [draft(name="halde", reason="Everyone looks for her.", code=code), FITS])
+    for i in range(3):
+        tried(st, "go_to", "Halde", NOW - i)
+    r = await night(st, s, agent)
+    prompt = gm.calls[0]["messages"][0]["content"]
+    assert "- Halde: 3 tries on 1 day (Pip 3)" in prompt and "may be brought into the world" in prompt
+    assert (r["outcome"], r["status"], r["clean"], r["sought"]) == ("proposed", "waiting", True, ["Halde"])
+    assert not st.find_character("Halde")                                                                     # the owner decides
+    await M.approve(st, s, agent.runner, r["module"], now=NOW)
+    assert st.find_character("Halde")["kind"] == "healer"
+    assert '"character"' in B.api(st)
