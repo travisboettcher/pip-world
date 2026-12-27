@@ -212,7 +212,7 @@ def sought(state, settings, agents, now: float) -> list[dict]:
     from . import places
     from .tools import NO_ONE_CALLED, UNKNOWN_PLACE
     known = {invented.core(n) for n in [*(who.name for who, _ in agents), world_pack.active().agent.name, *(c["name"] for c in state.characters()),
-                                        *places.registry(state, settings, None), *(r["key"] for r in state.place_rows() if r["status"] == "real")]}
+                                        *places.registry(state, settings, None)]}
     known |= {n.split()[0] for n in known if n}                       # a person's first name alone is them
     found: dict = {}
     for who, st in agents:

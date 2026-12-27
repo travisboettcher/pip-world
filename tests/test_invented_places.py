@@ -173,6 +173,15 @@ def test_an_unvisited_place_is_forgotten_after_thirty_days_freeing_room(tmp_path
     assert st.place_row("Aldmoor")["status"] == "forgotten"
 
 
+def test_a_heard_of_place_with_no_hours_is_open_by_daylight(tmp_path):
+    s, st = fresh(tmp_path)
+    s.invented_places_per_day = 5
+    assert IP.accept(st, "Briar", "Walk up Aldmoor hill.", {"place": "Aldmoor", "there": "a hill with a view"})["daylight_only"]
+    s.invented_places_max = 1
+    assert IP.accept(st, "b" * 60, "Visit Brenfold.", {"place": "Brenfold"}) is None
+    assert st.events_of(("place_kept_out",))[0]["data"]["by"] == IP.clip("b" * 60, 40)
+
+
 def test_a_place_the_caps_keep_out_is_said_once(tmp_path):
     """Live, 2026-12-23: Ashfall was full, and nothing said so when the healer's house didn't come to be."""
     s, st = fresh(tmp_path)

@@ -488,11 +488,26 @@ def test_what_counts_as_sought_at_its_edges(tmp_path):
         tried(st, "say", W.active().agent.name, ts)
     at_time(st, st.log("tool", tool="go_to", result="error: you don't know a place called 'x'"), NOW - 5)
     assert B.sought(st, s, me, NOW) == [{"name": "Ilse", "times": 3, "days": 3, "who": {"Pip": 3}}]
+    at_time(st, st.log("tool", tool="rest", args={}, result="you rest"), NOW - 5)                              # any other tool is no search
+    st.add_character("Marigold Thistlewick", "neighbor", None, "x", 60, 0)
+    for ts in (NOW - 10, NOW - 20, NOW - 30):
+        tried(st, "say", "Marigold", ts)                                                                      # in the world, by first name
+        tried(st, "say", "Marigold Thistlewick", ts)                                                          # or in full
+    assert B.sought(st, s, me, NOW) == [{"name": "Ilse", "times": 3, "days": 3, "who": {"Pip": 3}}]
     for i in range(12):
         for k in range(3 + i):
             tried(st, "go_to", f"Zed{chr(97 + i)}", NOW - 60)
     got = B.sought(st, s, me, NOW)
     assert len(got) == B.SOUGHT_SHOWN and got[0]["times"] == 14 and [g["times"] for g in got] == sorted((g["times"] for g in got), reverse=True)
+
+
+def test_a_search_counts_for_two_weeks_and_a_long_name_is_cut(tmp_path):
+    s, st, gm, agent = world(tmp_path)
+    me, since = [(W.active().agent, st)], NOW - B.SOUGHT_DAYS * 86400
+    for k in range(B.SOUGHT_TIMES):
+        tried(st, "go_to", "Corwick" + "k" * 40, since)
+        tried(st, "go_to", "Pell", since - 0.5)
+    assert [g["name"] for g in B.sought(st, s, me, NOW)] == ["Corwick" + "k" * 33]
 
 
 def test_what_is_sought_reads_as_who_tried_and_how_often():

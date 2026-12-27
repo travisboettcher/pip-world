@@ -28,7 +28,7 @@ To build:
 - [ ] The builder and unmet wishes (issue #6: it saw that everyone wanted leather gloves on Ashfall, and declined because they'd be new
       items). What *plans* need and can't be had is looked up and named to it since 0.73.0 (`builder.gaps`); a wish is still only
       words for it to read, and nothing tells it plainly that new items are its job. Names looked for and never found are looked up for
-      it too since 0.76.0 (`builder.sought`), and it may bring a person into the world (`character`)
+      it too since 0.75.0 (`builder.sought`), and it may bring a person into the world (`character`)
 - [ ] M8, what is left:
   - [ ] Tiers: `GET /tiers` and the page comparing the alternating nights; a model per agent
   - [ ] Precedents: the engine's own sources (expectations, meetings, word given), an effect on the dice, the backfill of past events

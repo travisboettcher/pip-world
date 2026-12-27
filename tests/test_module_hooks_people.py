@@ -212,6 +212,14 @@ async def test_a_module_hears_what_is_said_to_someone_in_the_world(tmp_path):
     assert len(st.module(m["id"])["state"]["heard"]) == 1                                                # once each
 
 
+def test_only_a_live_module_overhears_and_notes_when(tmp_path):
+    s, st, agent = modular(tmp_path)
+    m, off = live(st, ears(), HEARD), live(st, {**ears(), "name": "off"}, HEARD)
+    st.update_module(off["id"], status="off")
+    M.overhear(st, "oriel", "Hello.", NOW)
+    assert [(h["to"], h["ts"]) for h in st.module(m["id"])["heard"]] == [("oriel", NOW)] and not st.module(off["id"])["heard"]
+
+
 async def test_a_trial_tells_the_people_a_module_hears_for_hello(tmp_path):
     s, st, agent = modular(tmp_path)
     r = await M.propose(st, s, agent.runner, "world", ears(hears=["Oriel", "Ann", "Bo"]),
