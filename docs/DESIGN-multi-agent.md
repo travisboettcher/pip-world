@@ -130,7 +130,7 @@ data and store its agent-scoped modules had; later agents start fresh.
    arrives in their inbox as speech (`source: agent`, shown as "said, here with you", answered with `say(to=...)`) and wakes them.
    `write_letter` to an agent one has met goes by the world's post (`agent_post`, a world table): two to six hours, then their inbox
    (`source: letter`), with one thing tucked inside moving between belongings (a creation stays with its maker: it lives in its maker's
-   file); the day's letters count either kind. Modules may read `agents` (each one's key, name, where, activity, asleep; no one's
+   file); the day's letters count either kind. Modules may read `agents` (each one's key, name, where, activity, asleep, and since 2026-12-27 low, weak and away; no one's
    mind). *Decided while building:* a world module's proposals still act on its first agent: `to` waits until a world module needs it,
    as none of the shipped ones does.
 4. **The experiment**: watch Ashfall for a week; fix what it shows; then the owner decides about Pip's world. *Found so far:* the

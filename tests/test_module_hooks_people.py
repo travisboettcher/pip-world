@@ -172,3 +172,62 @@ async def test_the_neighbours_step_hands_on_what_it_has(tmp_path, monkeypatch):
     st.update_character(ch["id"], upcoming=[{"what": "a fair", "due_at": 0}])
     await nb.step(st, s, "gm", __import__("random").Random(1), 1000.0 + 4 * 86400)
     assert st.characters("resident")[0]["upcoming"] == [{"what": "a fair", "due_at": 0}]      # a neighbour's plans, not a resident's
+
+
+# --- people a module hears for, what they know, and how the world's agents are (2026-12-27: Ashfall's healer) ---------------------------------
+HEARD = ("def on_message(ctx):\n    m = ctx['message']\n    return {'state': {'heard': ctx['state'].get('heard', []) + [[m['to'], m['from'], m['text']]]}}\n")
+
+
+def ears(**extra):
+    return rule(name="ears", hooks=["on_message"], proposes=["state"], **{"hears": ["Oriel"], **extra})
+
+
+def test_a_manifest_names_the_people_it_hears_for(tmp_path):
+    assert M.check_manifest(ears(hears=[" Oriel ", "Ann", "oriel"]), "world")["hears"] == ["Oriel", "Ann"]
+    assert "hears" not in M.check_manifest(rule(), "world")
+    assert len(M.check_manifest(ears(hears=["A", "B", "C", "D"]), "world")["hears"]) == 4
+    assert M.check_manifest(ears(hears=["n" * 40]), "world")["hears"] == ["n" * 40]
+    shape = "`hears` lists up to 4 names of people in the world whose hearing it shares: what the agent says to them, in person, reaches on_message"
+    for bad in ([], "Oriel", ["A", "B", "C", "D", "E"], [3], [" "], ["n" * 41]):
+        assert refused(M.check_manifest, ears(hears=bad), "world") == shape
+    assert refused(M.check_manifest, rule(hears=["Oriel"]), "world") == "`hears` is heard through on_message: add it to `hooks`"
+    assert refused(M.check_manifest, rule(hooks=["on_message"], proposes=["state"]), "world") == \
+        "`on_message` hears what Pip says to the module's voices, or to the people it `hears` for: it needs `voices` among what it proposes, or `hears`"
+
+
+async def test_a_module_hears_what_is_said_to_someone_in_the_world(tmp_path):
+    from tests.test_projects import call
+    s, st, agent = modular(tmp_path)
+    st.add_character("Oriel", "neighbor", None, "x", 60, 0, place="library")
+    st.add_character("Ann", "neighbor", None, "x", 60, 0, place="library")
+    m = live(st, ears(), HEARD)
+    other = live(st, {**ears(hears=["Ann"]), "name": "other"}, HEARD)
+    assert "can't hear you from here" in (await call(agent, "say", text="Oriel?", to="Oriel")).text      # not there: not said
+    st.update_agent(location="library")
+    assert (await call(agent, "say", text="My wing hurts.", to="oriel")).text == "said it to Oriel; it will answer in a moment"
+    assert [h["text"] for h in st.find_character("Oriel")["heard"]] == ["My wing hurts."]                 # Oriel still answers
+    await M.step(st, s, agent.runner, NOW)
+    assert st.module(m["id"])["state"] == {"heard": [["Oriel", "Pip", "My wing hurts."]]} and st.module(other["id"])["state"] == {}
+    await M.step(st, s, agent.runner, NOW + 60)
+    assert len(st.module(m["id"])["state"]["heard"]) == 1                                                # once each
+
+
+async def test_a_trial_tells_the_people_a_module_hears_for_hello(tmp_path):
+    s, st, agent = modular(tmp_path)
+    r = await M.propose(st, s, agent.runner, "world", ears(hears=["Oriel", "Ann", "Bo"]),
+                        "def on_message(ctx):\n    return {'perceive': ctx['message']['to'] + ' hears ' + ctx['message']['text']}\n".replace("perceive", "state")
+                        .replace("ctx['message']['to'] + ' hears ' + ctx['message']['text']", "{'to': ctx['message']['to']}"), now=NOW)
+    assert r["report"]["clean"] and r["report"]["calls"] == 2
+
+
+async def test_someone_met_in_person_knows_what_modules_note_of_them(tmp_path):
+    s, st, gm, agent = make(tmp_path, [report(text="Floats, two coins."), report(text="Hello.")])
+    ch = st.add_character("Oriel", "neighbor", None, "x", 60, 0, place="library")
+    st.update_agent(location="library")
+    m = live(st, rule(name="aaa"), "x")
+    st.update_module(m["id"], notes={"Oriel": "sells floats."})
+    await nb.reply(st, s, agent.gm, ch, NOW)
+    assert "Oriel sells floats." in gm.calls[-1]["messages"][0]["content"]
+    M.disable(st, m["id"])
+    await nb.reply(st, s, agent.gm, ch, NOW)
+    assert "floats" not in gm.calls[-1]["messages"][0]["content"].split("Right now")[1]

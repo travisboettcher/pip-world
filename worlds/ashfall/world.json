@@ -364,6 +364,8 @@
   "ashfall:shelter",
   "ashfall:raids",
   "ashfall:village",
+  "ashfall:healer",
+  "ashfall:bedside",
   {
    "module": "std:paper",
    "params": {

@@ -140,8 +140,10 @@ def test_modules_see_where_everyone_is(world):
     m = live(wren.state, rule(name="census", reads=["agents"], api=2), "x")
     with wren.acting():
         got = M.context(wren.state, wren.s, m, time.time())["agents"]
-    assert got == [{"key": "wren", "name": "Wren", "role": "", "where": "shelter", "activity": "idle", "asleep": False},
-                   {"key": "ivo", "name": "Ivo", "role": "", "where": "ruins", "activity": "sleeping", "asleep": True}]
+    assert got == [{"key": "wren", "name": "Wren", "role": "", "where": "shelter", "activity": "idle", "asleep": False,
+                    "away": False, "weak": False, "low": []},
+                   {"key": "ivo", "name": "Ivo", "role": "", "where": "ruins", "activity": "sleeping", "asleep": True,
+                    "away": False, "weak": False, "low": []}]
 
 
 def test_meeting_at_its_edges(world, monkeypatch):

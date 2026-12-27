@@ -75,7 +75,8 @@ def test_voices_are_checked(tmp_path):
 def test_hearing_and_asking_need_their_proposals():
     with pytest.raises(M.Refused) as e:
         M.check_manifest(rule(hooks=["on_message"], proposes=["state"]), "world")
-    assert str(e.value) == "`on_message` hears what Pip says to the module's voices: it needs `voices` among what it proposes"
+    assert str(e.value) == "`on_message` hears what Pip says to the module's voices, or to the people it `hears` for: " \
+        "it needs `voices` among what it proposes, or `hears`"
     with pytest.raises(M.Refused) as e:
         M.check_manifest(rule(hooks=["on_answer"], proposes=["state"]), "world")
     assert str(e.value) == "`on_answer` gets the words it asked for: it needs `ask` among what it proposes"

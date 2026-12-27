@@ -82,6 +82,7 @@ STATUS_LINES, STATUS_TITLE, GIVE_LINES, ATTRS_MAX, FEEL_MOST, ANSWERS_MAX = 12, 
 STATUS_LINE_MAX = 400                                 # a project's line: its stage, what it needs, and where that was found
 PRACTICE_MOST, DEPLETE_MOST, COINS_MOST = 240, 240, 500
 SESSION_MINUTES, KIND_WORD, ARGS_MAX, SCHEMA_MAX = (1, 240), re.compile(r"^[a-z][a-z_]{0,23}$"), 2_000, 12
+HEARS_MAX = 4
 VOICES_MAX, ASKS_WAITING, ASK_PROMPT_MAX, ASK_MOST, SPEAK_MAX = 4, 3, 2000, 600, 400   # the engine's own: a creation ticking every minute
 AFFECT_ENERGY, FINDS_MAX = 0.1, 8
 FAILS_TO_DISABLE = 3
@@ -127,8 +128,19 @@ def check_manifest(m, author: str, state=None) -> dict:
         out[key] = list(dict.fromkeys(vals))
     if not out["hooks"]:
         raise Refused("`hooks` needs at least one hook")
-    if "on_message" in out["hooks"] and "voices" not in out["proposes"]:
-        raise Refused(f"`on_message` hears what {world_pack.active().agent.name} says to the module's voices: it needs `voices` among what it proposes")
+    hears = m.get("hears")
+    if hears is not None:                                    # people in the world it hears for: what is said to them reaches on_message too
+        if author == "agent" or not isinstance(hears, list) or not 1 <= len(hears) <= HEARS_MAX \
+                or not all(isinstance(n, str) and n.strip() and len(n.strip()) <= 40 for n in hears):
+            raise Refused(f"`hears` lists up to {HEARS_MAX} names of people in the world whose hearing it shares: what the agent says to "
+                          "them, in person, reaches on_message")
+        if "on_message" not in out["hooks"]:
+            raise Refused("`hears` is heard through on_message: add it to `hooks`")
+        names = [n.strip() for n in hears]
+        out["hears"] = [n for i, n in enumerate(names) if n.lower() not in (x.lower() for x in names[:i])]
+    if "on_message" in out["hooks"] and "voices" not in out["proposes"] and not hears:
+        raise Refused(f"`on_message` hears what {world_pack.active().agent.name} says to the module's voices, or to the people it `hears` for: "
+                      "it needs `voices` among what it proposes, or `hears`")
     if "on_answer" in out["hooks"] and "ask" not in out["proposes"]:
         raise Refused("`on_answer` gets the words it asked for: it needs `ask` among what it proposes")
     if kind in ("part", "place"):
@@ -1909,6 +1921,13 @@ def hear(state, m: dict, voice: dict, text: str, now: float | None = None) -> bo
     return True
 
 
+def overhear(state, name: str, text: str, now: float | None = None) -> None:
+    """The agent spoke, in person, to someone in the world: the live modules that hear for them (`hears`) get it on their on_message."""
+    for m in state.modules("live"):
+        if name.lower() in (n.lower() for n in m["manifest"].get("hears") or []):
+            hear(state, m, {"name": name}, text, now)
+
+
 def perception(state) -> list[str]:
     """Lines live modules have for the agent since it last looked (each is shown once)."""
     lines = []
@@ -2280,8 +2299,8 @@ async def dry_run(state, settings, runner, m: dict, now: float) -> dict:
             if sample:
                 await run("on_event", at, event=pv.public_event(sample))
         if "on_message" in hooks:
-            for v in list(sim.get("voices") or [])[:2]:
-                await run("on_message", at, message={"to": v["name"], "text": "Hello.", "from": f"{world_pack.active().agent.name}", "ts": at})
+            for name in [v["name"] for v in sim.get("voices") or []][:2] + (m["manifest"].get("hears") or [])[:2]:
+                await run("on_message", at, message={"to": name, "text": "Hello.", "from": f"{world_pack.active().agent.name}", "ts": at})
         report["offers"] = [o["name"] for o in sim["offers"]]
         if (why := untended(state, m, report["offers"])):
             report["refused"].append(why)

@@ -332,6 +332,7 @@ async def say(ctx: ToolContext, args: dict) -> ToolResult:
                 f"; go_to {where} to talk with them" if where else ""), followup=True)
         if ch:
             comp.hear(ctx.state, ch, text)
+            modules.overhear(ctx.state, ch["name"], text)          # and whatever hears for them
             ctx.state.log("say", text=text, to=[], to_name=ch["name"], **({"goodbye": True} if args.get("goodbye") is True else {}))
             if args.get("goodbye") is True:
                 ctx.state.set_meta(talk_done=ctx.state.meta("arrived_at") or "")     # this visit's talk is over

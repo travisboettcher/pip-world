@@ -159,7 +159,7 @@ def _deliver_to_agent(state, lt: dict, now: float) -> None:
 
 
 def notes_line(state, ch: dict) -> str:
-    """What live modules note about someone, for them to bring up when they write (a trade's wares, and what it has to offer)."""
+    """What live modules note about someone, for them to go on when they write or talk (a trade's wares, and what it has to offer)."""
     from .modules import notes_on
     return " ".join(f"{ch['name']} {n}" for n in notes_on(state, ch["name"]))
 
@@ -247,6 +247,8 @@ async def reply(state, settings, gm, ch: dict, now: float, library=None, closing
         doing = (whereabouts(state, ch["name"]) or {}).get("doing")
         situation += f" {ch['name']} is {doing}." if doing else f" {ch['name']} is at {places.label(where)}."
     at = "" if where == places.home_of(ch) and places.resident_of(state, where) else places.label(where)    # in a home of their own: no place to name
+    if notes := notes_line(state, ch):
+        situation += f" {notes}"
     talk = correspondence(state, ch["name"]) + talk_lines(state, ch["name"], verbatim_since=float(visit or 0))
     talk = talk[-CORRESPONDENCE_SHOWN * 2:]
     can_give = _can_give(state, settings, now)

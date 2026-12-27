@@ -182,10 +182,13 @@ def deliver(now: float | None = None) -> int:
 
 
 def read(state) -> list[dict]:
-    """The modules' `agents` read: each agent's public facts (no one's mind)."""
+    """The modules' `agents` read: each agent's public facts, with what anyone could see of how they are (`low`: the stats on their bad
+    side; `weak`: too weak to do much; `away`: on the way somewhere, so no longer at `where`). No one's mind."""
+    from . import stakes, stats
     out = []
     for a in everyone():
         me = a.state.agent()
         out.append({"key": a.identity.key, "name": a.identity.name, "role": a.identity.role, "where": me["location"], "activity": me["activity"],
-                    "asleep": me["activity"] == "sleeping"})
+                    "asleep": me["activity"] == "sleeping", "away": places.present_at(a.state) is None, "weak": stakes.weak(a.state),
+                    "low": [n for n, d in stats.declared(a.state.s).items() if n in me and stats.is_low(d, me[n])]})
     return out

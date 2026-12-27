@@ -650,6 +650,14 @@ engine knowing nothing of it, a pack's or the engine's own modules (not the worl
   (`{situation, approach, outcome: good|mixed|bad, lesson?, subject?}`, 200 characters each, the subject 40: something the agent
   tried and how it went, kept with where it was and with whom, 12 a day); and a module may publish `facing`
   (`[{situation, subject?, hard?}]`, two at most: what the agent is up against now), by which precedents are brought back.
+- **Hearing for someone, and how people are (2026-12-27)**: a manifest may list `hears` (up to 4 names of people in the world; not for
+  an agent's programs): what an agent says to one of them, in person, reaches the module's `on_message` as well (`{to, text, from, ts}`),
+  while the engine's conversation still answers it. A module that acts on what someone is told (a healer sent for, an order taken at a
+  counter, an oath witnessed) needs no voice of its own for that. What modules `notes` of someone is given to them when they talk in
+  person, not only when they write, so what they say can be true (an agent-scoped module's notes are the ones for the agent they are
+  talking with). The `agents` read also says what anyone could see of each: `low` (the stats on their bad side), `weak` (too weak to do
+  much) and `away` (on the way somewhere, so no longer at `where`). First users: Ashfall's `healer` (who she is, and her house calls)
+  and `bedside` (what she finds, and how a complaint ends).
 - **Joint plans (2026-12-13; DESIGN-together.md, `app/joint.py`)**: a published plan may name parties (`with`: up to 4 keys of agents
   its owner has met), be `open` (anyone the owner has met) and carry a `brief` (400 characters: what a party may know). The **`joint`**
   read gives a party the plans of the same module that others publish naming it: `[{owner, owner_name, plan, name, status, progress,
