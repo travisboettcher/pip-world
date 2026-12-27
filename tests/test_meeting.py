@@ -340,6 +340,7 @@ async def test_once_they_have_met_each_knows_where_the_other_lives(world):
     with ivo.acting():
         assert places.find(ivo.state, None, "Wren's") == "shelter" and places.find(ivo.state, None, "home") == "lockup"
         assert places.available(ivo.state, None)["shelter"] == "where Wren lives"                       # her world's home says no more
+        assert "shelter 10 min (Wren's home)" in places.brief(ivo.state, ivo.s, None)[0]                 # and so does the prompt's short list
     at(ivo, "lockup")
     r = await use(wren, "go_to", place="Ivo's")
     assert r.text.startswith("you set off for the lockup")
