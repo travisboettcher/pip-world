@@ -318,7 +318,7 @@ async def test_arriving_describes_a_new_place_from_its_blurb(tmp_path):
     await agent.finish_work()
     assert st.agent()["location"] == "junkyard" and "scrap metal" in gm.calls[0]["messages"][0]["content"]
     assert "Here you can: gather (scavenge through the heaps), browse (look over the heaps" in agent._perception("timer", [])
-    assert "Places you can go (go_to):" in agent._perception("timer", [])
+    assert "Places you can go (go_to; " in agent._perception("timer", [])
 
 
 async def test_browsing_the_junkyard_shows_what_is_worth_digging_for_and_takes_nothing(tmp_path):

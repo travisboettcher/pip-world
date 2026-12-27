@@ -44,7 +44,9 @@ RETIRED = ["Otherwise pick an activity you find interesting and commit to it wit
            # Sleep is a nap by day and tiredness comes from what the agent does (DESIGN-stamina.md, 2026-11-24): the sleep page says so.
            "Days and nights pass here. You can go to bed (sleep) whenever you like, though you usually go around bedtime, and you'll sleep "
            "until morning: you recover more than resting, and while you sleep your day settles into memory. Visitors can still wake you. You "
-           "don't have to sleep, but you'll feel it if you don't; with plenty of energy you may well prefer to do something else first."]
+           "don't have to sleep, but you'll feel it if you don't; with plenty of energy you may well prefer to do something else first.",
+           # The prompt lists places in short (places.brief, 2026-12-27); go_to without a place says what each is for.
+           "(go_to; the list of places says what each is for)"]
 SPLIT = "If a visitor left a message, answer them with the say tool (it is the only way they can hear you), in character."
 SPLIT_GUIDE_HALF = "If a visitor left a message, answer them with the say tool (it is the only way they can hear you)."
 SPLIT_CHARACTER_HALF = "Answer visitors in character."

@@ -199,7 +199,7 @@ async def test_walking_to_the_library_and_location_rules(world):
     assert a["location"] == "library" and a["description"] == "just arrived at the library"
     assert "about 4 books" in gm.calls[0]["messages"][0]["content"]  # described from the real shelves
     p = agent._perception("event", [])
-    assert "You are at: the library - Tall shelves, a hush" in p and "Places you can go (go_to):\n- workshop, 10 min - your home: your workshop and garden [projects, garden, sleep]" in p
+    assert "You are at: the library - Tall shelves, a hush" in p and "workshop 10 min [projects, garden, sleep] (your home)" in p
     assert "Here you can: browse (look for books" in p and "read (settle in and read a book for a while)" in p
     assert "You went to the library for the first time" not in p                                  # a diary moment: it waits for home
     assert "go_to home first" in (await call(agent, "tend", creation="x")).text

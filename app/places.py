@@ -155,6 +155,7 @@ class Place:
     heard: bool = False      # ...and the agent hasn't been yet: no description, no verbs
     mentions: list = field(default_factory=list)
     distance: str = ""
+    whose: str = ""          # who lives there, when it's someone else's home
     kind: str = ""           # a starting place's kind of place (places.json: wild, yard...), whose shared verbs it may offer
 
     @property
@@ -194,13 +195,14 @@ def registry(state, settings, library) -> dict[str, Place]:
     for c in state.characters():                               # a home of their own, for whoever the world gave one
         if c["place"] and c["place"] not in out and not state.place_row(c["place"]):
             out[c["place"]] = Place(c["place"], f"where {c['name']} lives" + (f" ({c['about']})" if c["about"] else ""), walk,
-                                    offers=("talk",), kind=dwelling_kind())
+                                    offers=("talk",), kind=dwelling_kind(), whose=c["name"])
     for rec in invented.records(state):
         if rec["walk_minutes"] is not None and rec["key"] not in out:
             out[rec["key"]] = invented_place(rec)
     for a, h in agents_homes(state):                               # where the other agents it has met live (DESIGN-multi-agent.md)
         if h["key"] not in out:
-            out[h["key"]] = Place(h["key"], f"where {a.identity.name} lives" + (f": {h['about']}" if h.get("about") else ""), walk, kind="home")
+            out[h["key"]] = Place(h["key"], f"where {a.identity.name} lives" + (f": {h['about']}" if h.get("about") else ""), walk, kind="home",
+                                  whose=a.identity.name)
     return out
 
 
@@ -375,6 +377,25 @@ def directory(state, settings, library, now: float | None = None) -> list[str]:
             + (["Places you've heard of that are too far to walk to:"] + too_far if too_far else []))
 
 
+SHORT = "Places you can go (go_to; without a place, it tells you about each)"
+
+
+def brief(state, settings, library) -> list[str]:
+    """The directory in short, for the prompt: every call pays for it, so only what choosing where to go needs (the name, the walk,
+    closed now, what's done there, whose home). go_to without a place gives the directory itself."""
+    loc = state.agent()["location"]
+    been, heard_of = [], []
+    for key, p in registry(state, settings, library).items():
+        if key == loc:
+            continue
+        whose = "your home" if key == home_key() else f"{p.whose}'s home" if p.whose and p.whose not in key else ""
+        (heard_of if p.heard else been).append(
+            f"{key} {max(1, round(p.walk_minutes))} min" + ("" if open_now(p, settings) else ", closed now")
+            + (f" [{', '.join(p.offers)}]" if p.offers else "") + (f" ({whose})" if whose else ""))
+    return (([f"{SHORT}: " + "; ".join(been)] if been else [])
+            + (["Heard of, but not been to: " + "; ".join(heard_of)] if heard_of else []))
+
+
 def perception(state, settings, library) -> list[str]:
     here_key = state.agent()["location"]
     places = registry(state, settings, library)
@@ -396,4 +417,4 @@ def perception(state, settings, library) -> list[str]:
             lines.append(f"{host['name']} hasn't answered yet: give them a moment, no need to say it again.")
     if here_place and here_place.verbs and not closed:
         lines.append("Here you can: " + ", ".join(f"{v} ({short})" for v, (short, _) in here_place.verbs.items()) + ".")
-    return lines + directory(state, settings, library)
+    return lines + brief(state, settings, library)

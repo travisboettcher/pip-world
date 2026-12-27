@@ -154,8 +154,8 @@ def test_perception_needs_somewhere_else_to_go(tmp_path):
     assert P.perception(st, s, None) == []  # home is all there is
     neighbor(st, s)
     lines = P.perception(st, s, None)  # home and one neighbor
-    assert lines[0] == "You are at: home (workshop)" and lines[1] == "Places you can go (go_to):"
-    assert any(line.startswith("- library, 10 min") for line in P.perception(st, s, FakeLibrary()))
+    assert lines[0] == "You are at: home (workshop)" and lines[1:] == [f"{P.SHORT}: Marigold's home 10 min [talk]"]
+    assert "; library 10 min [browse, read]" in P.perception(st, s, FakeLibrary())[1].replace(": ", "; ")
 
 
 @pytest.mark.asyncio
@@ -305,6 +305,48 @@ def test_the_directory_lists_every_block_exactly(tmp_path):
         "Places you can go (go_to):", "- Lake Ennis, 1 min - a still lake",
         "Places you've heard of but not been to (go_to works):", "- Fallow, about 1 min, a short walk - Briar says: a meadow",
         "Places you've heard of that are too far to walk to:", "- Brightwater - Briar says: my sister"]
+
+
+def test_the_prompt_carries_the_directory_in_short(tmp_path, monkeypatch):
+    """Every call pays for this line, so it says only what a choice of where to go needs; go_to without a place tells the rest."""
+    s, st, *_ = make(tmp_path)
+    s.bedtime_hour, s.wake_hour = datetime.now().hour, (datetime.now().hour + 8) % 24                # night
+    reg = {P.home_key(): P.Place(P.home_key(), "your home: a workshop", 10.4, offers=("sleep",)),
+           "woods": P.Place("woods", "a patch of woods", 8, offers=("gather", "browse"), daylight_only=True),
+           "shelter": P.Place("shelter", "where Wren lives: a concrete shelter", 0.2, whose="Wren"),
+           "Marigold's home": P.Place("Marigold's home", "where Marigold lives", 12, offers=("talk",), whose="Marigold"),
+           "Fallow": P.Place("Fallow", "Briar says: a meadow", 15, heard=True, distance="near")}
+    monkeypatch.setattr(P, "registry", lambda *a: reg)
+    assert P.brief(st, s, None) == [
+        P.SHORT + ": woods 8 min, closed now [gather, browse]; shelter 1 min (Wren's home); Marigold's home 12 min [talk]",
+        "Heard of, but not been to: Fallow 15 min"]
+    st.update_agent(location="woods")
+    assert P.brief(st, s, None)[0].startswith(P.SHORT + ": workshop 10 min [sleep] (your home); shelter 1 min")
+    monkeypatch.setattr(P, "registry", lambda *a: {P.home_key(): reg[P.home_key()], "woods": reg["woods"]})
+    st.update_agent(location=P.home_key())
+    assert P.brief(st, s, None) == [P.SHORT + ": woods 8 min, closed now [gather, browse]"]           # nowhere only heard of: no line
+    monkeypatch.setattr(P, "registry", lambda *a: {P.home_key(): reg[P.home_key()], "Fallow": reg["Fallow"]})
+    assert P.brief(st, s, None) == ["Heard of, but not been to: Fallow 15 min"]
+
+
+def test_a_home_says_whose_it_is(tmp_path):
+    s, st, *_ = make(tmp_path, wild_places=[])
+    neighbor(st, s)
+    reg = P.registry(st, s, None)
+    assert reg["Marigold's home"].whose == "Marigold" and reg["workshop"].whose == ""
+
+
+async def test_go_to_without_a_place_tells_about_every_place(tmp_path):
+    s, st, gm, agent = make(tmp_path, wild_places=[])
+    for args in ({}, {"place": " "}, {"place": None}):
+        r = await T.go_to(agent.ctx, args)
+        assert r.text == "you don't know of anywhere else to go yet" and r.followup
+    neighbor(st, s)
+    for args in ({}, {"place": " "}):
+        r = await T.go_to(agent.ctx, args)
+        assert r.text == "\n".join(P.directory(st, s, agent.ctx.library)) and "where Marigold lives (a beekeeper)" in r.text and r.followup
+    assert st.session() is None and st.agent()["location"] == P.home_key()                             # asking is not setting off
+    assert T.REGISTRY["go_to"][0].parameters["required"] == []
 
 
 def test_a_resident_with_nothing_known_about_them_is_just_here(tmp_path):

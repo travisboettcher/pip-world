@@ -91,6 +91,10 @@ its list until it gets there. Three layers, cheapest first:
    ```
    About 100 tokens, shown wherever Pip is (home or away), with "closed now" computed from the clock. Pip lives here, so it
    knows its neighbourhood and what each place is *for*; what it will actually *find* it learns by going.
+   Since 0.76.0 the prompt has this in one line, because every call an agent makes pays for it again: each place's name, walk,
+   closed now, what's done there and whose home it is (`places.brief`), then the names only heard of. `go_to` without a place gives the
+   directory itself (`places.directory`): what each place is, who said what of it, and the ones too far to walk to. On Ashfall's 18
+   places the full list was about 580 tokens a call, 0.9M a day.
 2. **`where_to(what)` (anywhere):** "where could I get brass?" It searches the directory (blurbs, verbs) and **what Pip has
    already found where**, kept in a small table `place_finds(place, item, times, last_ts)` filled from `gathered` events and
    `browse` results. Answer, in facts: "the junkyard: scrap metal; you found brass wire there twice (last on Nov 2)". It is

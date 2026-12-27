@@ -887,9 +887,13 @@ GO_TO_PERSON = {"seen": "you ask around and set off for {place}, where {name} wa
 
 @tool("go_to", "Walk somewhere: home, or any place you know (someone's home, to visit them), or someone you know by name, to "
       "find them where they are. It takes a little while. Or a direction from a place you know (\"north of\", \"past\" or "
-      "\"beyond\" it), to see what lies that way: one new way a day.",
-      _obj({"place": {"type": "string"}}, ["place"]))
+      "\"beyond\" it), to see what lies that way: one new way a day. "
+      "Without a place, you go nowhere: it tells you about every place you know.",
+      _obj({"place": {"type": "string"}}, []))
 async def go_to(ctx: ToolContext, args: dict) -> ToolResult:
+    if not str(args.get("place") or "").strip():                      # the prompt lists them in short (places.brief)
+        return ToolResult("\n".join(places.directory(ctx.state, ctx.settings, ctx.library)) or "you don't know of anywhere else to go yet",
+                          followup=True)
     who = places.person(ctx.state, ctx.library, args["place"])        # someone by name: where they are now (2026-11-30)
     way = None if who else frontier.parse(ctx.state, ctx.library, args["place"])
     if way:                                                           # a direction from somewhere known: what lies that way (frontier.py)
