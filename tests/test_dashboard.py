@@ -90,6 +90,7 @@ def test_the_worlds_doings_the_builders_nights_modules_and_people(app):
     wren, ivo = agents(app)
     st = wren.state
     st.log("builder", outcome="nothing", why="no place for it", gaps=["chain", "glass eye"])
+    st.log("builder", outcome="nothing", why="who is she", gaps=["chain"], sought=["Halde", "Ilse"])
     st.log("builder", outcome="nothing", why="covered already")
     st.log("module_live", name="radio", version=2, author="world")
     ivo.state.log("character", name="Marta", role="trader", about="keeps the gate", place="village")
@@ -101,7 +102,9 @@ def test_the_worlds_doings_the_builders_nights_modules_and_people(app):
     assert [(x["kind"], x["text"]) for x in got["happened"][:3]] == [
         ("character", "Marta (trader) came into the world: keeps the gate"), ("module_live", "radio v2 (by the world) is live"),
         ("builder", "The builder added nothing: covered already")]
-    assert got["happened"][3]["text"] == "The builder added nothing: no place for it (wanted and not to be had: chain, glass eye)"
+    assert got["happened"][3]["text"] == ("The builder added nothing: who is she (wanted and not to be had: chain) "
+                                          "(looked for and never found: Halde, Ilse)")
+    assert got["happened"][4]["text"] == "The builder added nothing: no place for it (wanted and not to be had: chain, glass eye)"
     (bad,) = got["failing"]
     assert (bad["name"], bad["fails"], bad["calls"], bad["last"]) == (m["name"], 2, 3, "error: boom again")
 

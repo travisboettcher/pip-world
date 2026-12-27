@@ -57,6 +57,7 @@ def _doing(e, who: str) -> str:
     d = e["data"]
     if e["kind"] == "builder":
         gaps = f" (wanted and not to be had: {', '.join(d['gaps'])})" if d.get("gaps") else ""
+        gaps += f" (looked for and never found: {', '.join(d['sought'])})" if d.get("sought") else ""
         if d["outcome"] == "proposed":
             return f"The builder proposed {d['name']}" + (" (a new version)" if d.get("revised") else "") + gaps
         if d["outcome"] == "dropped":
