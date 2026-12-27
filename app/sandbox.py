@@ -9,6 +9,7 @@ readably; they are not what keeps the world safe.
 import ast
 import asyncio
 import contextlib
+import functools
 import json
 import os
 import sys
@@ -51,6 +52,13 @@ def check(source: str) -> ast.Module:
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
             raise Rejected(f"line {line}: `{type(node).__name__.lower()}` isn't allowed; keep what lasts in the state you return")
     return tree
+
+
+@functools.lru_cache(maxsize=64)
+def passed(source: str) -> None:
+    """`check`, once for each source: a live module runs the same code thousands of times a day, and reading a big one took longer than
+    running it. Raises what check raises (which is never kept)."""
+    check(source)
 
 
 # The child: restricted builtins, an import allowlist, one hook called with one JSON argument. Runs with -I -S (no site, no user paths).
@@ -114,7 +122,7 @@ async def run(source: str, hook: str, ctx: dict) -> dict:
     if not isinstance(hook, str) or not hook.startswith("on_"):      # only hooks, as runner_service refuses: a module's helpers aren't calls
         return {"ok": False, "error": f"{hook!r} isn't a hook (a hook's name starts with on_)"}
     try:
-        check(source)
+        passed(source) if isinstance(source, str) else check(source)
     except Rejected as e:
         return {"ok": False, "error": str(e)}
     payload = json.dumps({"source": source, "hook": hook, "ctx": ctx}).encode()

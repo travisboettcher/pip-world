@@ -9,6 +9,9 @@ COPY requirements.lock .
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 # requirements.lock is requirements.txt with every package pinned and hashed (README: "Dependencies")
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+# The base image leaves out the standard library's compiled files, and nothing may write them later: without this every module hook, a fresh
+# interpreter (app/sandbox.py), compiled what it imports again (157 ms of CPU for an empty hook, against 36)
+RUN python -m compileall -q -x 'site-packages|/test/|/idlelib/|/lib2to3/' "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 COPY app ./app
 COPY web ./web
 COPY worlds ./worlds

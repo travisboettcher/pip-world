@@ -216,6 +216,13 @@ def test_the_image_is_checked_every_two_seconds_while_it_starts_so_a_proxy_picks
     assert opts["start-interval"] == "2s" and opts["start-period"] == "30s" and opts["interval"] == "30s"
 
 
+def test_the_image_carries_the_standard_library_compiled_for_the_sandbox():
+    """Each module hook is a fresh interpreter in a read-only container: what isn't compiled in the image is compiled again every time."""
+    lines = (ROOT / "Dockerfile").read_text().splitlines()
+    step = next(i for i, l in enumerate(lines) if l.startswith("RUN python -m compileall"))
+    assert 'sysconfig.get_path("stdlib")' in lines[step] and step < lines.index("USER agent")
+
+
 def test_ci_runs_the_built_image_as_a_stack_and_tests_and_scans_it():
     """Gate 2 (docs/AUDIT-test-lattice.md): the image CI builds, started as it ships, then the service tests and ZAP's baseline scan of
     the owner's and the public view, and the stack always taken down."""

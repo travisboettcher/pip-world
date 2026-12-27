@@ -675,3 +675,19 @@ def test_the_owner_sees_and_decides_proposals_and_the_public_sees_only_whats_liv
         r2 = asyncio.run(M.propose(st, s, c.app.state.agent.runner, "world", {**BELLS_MAN, "name": "chimes"}, BELLS, now=NOW))
         assert c.post(f"/modules/{r2['id']}/reject", json={"note": "no"}).json()["status"] == "rejected"
         assert [m["name"] for m in c.get("/modules", headers={"host": "pip.example.org"}).json()] == ["bells"]
+
+
+async def test_a_source_is_checked_once_however_often_it_runs(monkeypatch):
+    """The runner's one CPU went on reading the same modules again for every hook (the load test, 2026-12-27)."""
+    from app import sandbox
+    seen, real = [], sandbox.check
+    monkeypatch.setattr(sandbox, "check", lambda source: seen.append(source) or real(source))
+    sandbox.passed.cache_clear()
+    good, bad = "def on_tick(ctx):\n    return {'n': ctx['n']}\n", "import os\n"
+    for n in (1, 2, 3):
+        assert await sandbox.run(good, "on_tick", {"n": n}) == {"ok": True, "result": {"n": n}}
+    assert seen == [good]
+    for _ in range(2):
+        assert "`import os` isn't allowed" in (await sandbox.run(bad, "on_tick", {}))["error"]      # refused every time
+    assert seen == [good, bad, bad]
+    assert await sandbox.run(["x"], "on_tick", {}) == {"ok": False, "error": "the code is empty"}
