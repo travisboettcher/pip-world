@@ -2,7 +2,7 @@
 # knows it when they talk (`notes`). What is said to her is read once, by the model, for a complaint and for someone she is asked to go
 # to. A complaint always ends: one that comes of a stat on its bad side is over when the stat is off it, and any other is something small
 # that has passed a day later; the patient is told so. Sela, a healer with a mind of her own, sees the same of whoever is with her
-# at her stillroom.
+# at her stillroom. She looks every few minutes (`look_minutes`), not every beat: each look is a run of the sandbox for each agent.
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ILLS = {"radiation": "the radiation", "health": "hurts that haven't healed", "hunger": "hunger", "energy": "plain tiredness"}
 ORDERS_KEPT, SMALL = 3, {"with", "your", "that", "have", "from", "left", "right", "keeps", "feel", "feels", "feeling", "still"}
@@ -74,7 +74,7 @@ def _seen_here(ctx, person):
     return out
 
 
-def on_tick(ctx):
+def _look(ctx):
     person = _me(ctx)
     if not person:
         return {}
@@ -106,7 +106,19 @@ def on_tick(ctx):
     return out
 
 
+def on_time(ctx):
+    return {**_look(ctx), "schedule": ctx["now"] + ctx["params"]["look_minutes"] * 60}
+
+
+def on_install(ctx):
+    return on_time(ctx)
+
+
 def on_message(ctx):
+    return {**_heard(ctx), "schedule": ctx["now"]}               # what she makes of it shows at the next beat
+
+
+def _heard(ctx):
     person, me, text = _me(ctx), ctx["agent"], ctx["message"]["text"]
     if not person:
         return {}
@@ -140,6 +152,10 @@ def _same(a, b):
 
 
 def on_answer(ctx):
+    return {**_told(ctx), "schedule": ctx["now"]}
+
+
+def _told(ctx):
     data, person, out = ctx["answer"].get("data") or {}, _me(ctx), {}
     if not person:
         return {}

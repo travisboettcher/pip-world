@@ -951,37 +951,37 @@ def test_halde_goes_on_to_the_next_and_skips_one_who_came_to_her():
 def bed_ctx(person, *others, state=None, at_home=False, now=1_800_000_000, items=(), people=(HALDE,), **extra):
     return {"now": now, "state": state or {}, "people": list(people), "agents": [person, *others], "items": [{"name": i} for i in items], "asking": 0,
             "agent": {"name": person["name"], "at_home": at_home, "where": person["where"]}, "time": {"hour": 19, "weekday": "Sunday"},
-            "params": {"healer": "Halde", "remedies": "sela", "passes_hours": 24}, **extra}
+            "params": {"healer": "Halde", "remedies": "sela", "passes_hours": 24, "look_minutes": 3}, **extra}
 
 
 def test_what_halde_finds_is_how_the_patient_truly_is():
     b = pack_module(BEDSIDE)
-    well = b.on_tick(bed_ctx(someone("wren", "shelter")))
+    well = b._look(bed_ctx(someone("wren", "shelter")))
     assert well["notes"]["Halde"].startswith("has looked Wren over: nothing is seriously wrong.") and "gone in a day" in well["notes"]["Halde"]
-    assert "status" not in well and b.on_tick(bed_ctx(someone("wren", "shelter"), state=well["state"])) == {}                # said once, until it changes
-    sick = b.on_tick(bed_ctx(someone("hester", "shelter", low=["radiation"]), state=well["state"]))["notes"]["Halde"]
+    assert "status" not in well and b._look(bed_ctx(someone("wren", "shelter"), state=well["state"])) == {}                # said once, until it changes
+    sick = b._look(bed_ctx(someone("hester", "shelter", low=["radiation"]), state=well["state"]))["notes"]["Halde"]
     assert "it is the radiation and nothing else" in sick and "a rad pill if there is one to be had, go home" in sick
-    abed = b.on_tick(bed_ctx(someone("hester", "cooperage", low=["radiation", "health"]), at_home=True, items=["Rad pills"]))["notes"]["Halde"]
+    abed = b._look(bed_ctx(someone("hester", "cooperage", low=["radiation", "health"]), at_home=True, items=["Rad pills"]))["notes"]["Halde"]
     assert "the radiation and hurts that haven't healed and nothing else" in abed and "a rad pill now, stay in and keep to bed" in abed
     assert all(n.endswith("Any complaint is that, says Halde by name, and goes as soon as it does.") for n in (sick, abed))       # the whole of it fits
     assert max(len(n) for n in (sick, abed)) <= 300
-    assert b.on_tick(bed_ctx(someone("wren", "shelter"), people=())) == {} and b.on_tick({**bed_ctx(someone("wren", "x")), "agents": []}) == {}
+    assert b._look(bed_ctx(someone("wren", "shelter"), people=())) == {} and b._look({**bed_ctx(someone("wren", "x")), "agents": []}) == {}
 
 
 def complain(b, person, data, state=None, **kw):
-    return b.on_answer(bed_ctx(person, *kw.pop("others", ()), state=state, answer={"purpose": "complaint", "text": "", "data": data}, **kw))
+    return b._told(bed_ctx(person, *kw.pop("others", ()), state=state, answer={"purpose": "complaint", "text": "", "data": data}, **kw))
 
 
 def test_a_small_complaint_ends_a_day_later():
     b, now, wren = pack_module(BEDSIDE), 1_800_000_000, someone("wren", "Halde's home")
     said = complain(b, wren, {"complaint": "A numb hand."})
     assert said["state"]["orders"] == [{"what": "numb hand", "until": now + 86400, "when": "Monday evening"}]
-    shown = b.on_tick(bed_ctx(wren, state=said["state"]))
+    shown = b._look(bed_ctx(wren, state=said["state"]))
     assert shown["status"]["lines"] == ["Halde on the numb hand: nothing serious. Salve, and keep it warm; it will be gone by Monday evening."]
     assert "The numb hand will be gone by Monday evening, as already said." in shown["notes"]["Halde"]
     assert "state" not in complain(b, wren, {"complaint": "hand going numb"}, state=shown["state"])                          # the same one, told again
-    assert b.on_tick(bed_ctx(wren, state=shown["state"], now=now + 86399)) == {}
-    gone = b.on_tick(bed_ctx(wren, state=shown["state"], now=now + 86400))
+    assert b._look(bed_ctx(wren, state=shown["state"], now=now + 86399)) == {}
+    gone = b._look(bed_ctx(wren, state=shown["state"], now=now + 86400))
     assert gone["perceive"] == "The numb hand has gone: nothing is left of it, as Halde said." and gone["status"] == {} and gone["state"]["orders"] == []
     assert complain(b, wren, {"complaint": "drooping face, slurred speech"})["state"]["orders"][0]["what"] == "drooping face"      # the first of several
     for none in ({}, {"complaint": ""}, {"complaint": "None"}, None):
@@ -990,21 +990,21 @@ def test_a_small_complaint_ends_a_day_later():
 
 def test_a_complaint_that_comes_of_the_radiation_goes_when_it_falls():
     b, hester = pack_module(BEDSIDE), someone("hester", "shelter", low=["radiation"], weak=True)
-    heard = b.on_message(bed_ctx(hester, state={}, message={"to": "Halde", "from": "Hester", "text": "My face droops."}))
+    heard = b._heard(bed_ctx(hester, state={}, message={"to": "Halde", "from": "Hester", "text": "My face droops."}))
     assert heard["state"]["orders"] == [{"ills": ["radiation"]}] and "My face droops." in heard["ask"]["prompt"]
-    first = b.on_tick(bed_ctx(hester, state=heard["state"]))["status"]["lines"]
+    first = b._look(bed_ctx(hester, state=heard["state"]))["status"]["lines"]
     assert first == ["Halde looked you over: it is the radiation, nothing else. A rad pill if there is one to be had, go home, it only falls there, and to bed "
                      "until it does."]
     said = complain(b, hester, {"complaint": "drooping face"}, state=heard["state"])["state"]
     assert said["orders"] == [{"ills": ["radiation"], "what": "drooping face"}]
-    assert b.on_tick(bed_ctx(hester, state=said))["status"]["lines"][0].startswith("Halde on the drooping face: it is the radiation, nothing else.")
-    again = b.on_message(bed_ctx(hester, state=said, message={"to": "Halde", "from": "Hester", "text": "And my arm."}))
+    assert b._look(bed_ctx(hester, state=said))["status"]["lines"][0].startswith("Halde on the drooping face: it is the radiation, nothing else.")
+    again = b._heard(bed_ctx(hester, state=said, message={"to": "Halde", "from": "Hester", "text": "And my arm."}))
     assert "state" not in again                                                                 # looked over already
     both = complain(b, hester, {"complaint": "heavy arm"}, state=said)["state"]["orders"]
     assert both == [{"ills": ["radiation"], "what": "drooping face"}, {"ills": ["radiation"], "what": "heavy arm"}]
-    well = b.on_tick(bed_ctx({**hester, "low": [], "weak": False}, state=said))
+    well = b._look(bed_ctx({**hester, "low": [], "weak": False}, state=said))
     assert well["perceive"] == "The radiation has let go of you, and the drooping face has gone with it, as Halde said." and well["state"]["orders"] == []
-    bare = b.on_tick(bed_ctx({**hester, "low": []}, state=heard["state"]))
+    bare = b._look(bed_ctx({**hester, "low": []}, state=heard["state"]))
     assert bare["perceive"] == "The radiation has let go of you, as Halde said."
 
 
@@ -1014,21 +1014,37 @@ def test_halde_is_sent_for():
     assert out == {"request": {"module": "healer", "what": "visit", "args": {"who": "Hester"}}, "perceive": "Halde is packing the bag to go to Hester."}
     assert complain(b, marta, {"come_to": "Marta"}, others=[hester]) == {} == complain(b, marta, {"come_to": "Bo"}, others=[hester])
     assert complain(b, marta, {"come_to": "Hester"}, others=[{**hester, "where": "Halde's home"}]) == {}                        # she is right here
-    asked = b.on_message(bed_ctx(marta, hester, message={"to": "Halde", "from": "Marta", "text": "Hester can't walk. Come!"}))
+    asked = b._heard(bed_ctx(marta, hester, message={"to": "Halde", "from": "Marta", "text": "Hester can't walk. Come!"}))
     assert "one of Hester." in asked["ask"]["prompt"] and "state" not in asked
-    assert "ask" not in b.on_message({**bed_ctx(marta, hester, message={"to": "Halde", "from": "Marta", "text": "x"}), "asking": 3})
+    assert "ask" not in b._heard({**bed_ctx(marta, hester, message={"to": "Halde", "from": "Marta", "text": "x"}), "asking": 3})
 
 
 def test_sela_sees_how_someone_truly_is_at_her_stillroom():
     b, sela, hester, wren = pack_module(BEDSIDE), someone("sela", "stillroom"), someone("hester", "stillroom", low=["radiation"], weak=True), someone("wren", "stillroom")
-    got = b.on_tick(bed_ctx(sela, hester, wren, at_home=True))["status"]
+    got = b._look(bed_ctx(sela, hester, wren, at_home=True))["status"]
     assert got["lines"] == [
         "Looking Hester over: it is the radiation and nothing else, and it has left them weak. What helps: a rad pill now, go home, it only falls there, and to "
         "bed until it does.",
         "Looking Wren over: nothing is seriously wrong. Any complaint is something small that rest and salve see off in a day."]
-    assert "status" not in b.on_tick(bed_ctx(sela, {**hester, "away": True}, {**wren, "where": "village"}, at_home=True))
-    assert "status" not in b.on_tick(bed_ctx({**sela, "where": "village"}, {**hester, "where": "village"}))                      # only at her stillroom
-    assert "status" not in b.on_tick(bed_ctx(someone("tobin", "loft"), {**wren, "where": "loft"}, at_home=True))
+    assert "status" not in b._look(bed_ctx(sela, {**hester, "away": True}, {**wren, "where": "village"}, at_home=True))
+    assert "status" not in b._look(bed_ctx({**sela, "where": "village"}, {**hester, "where": "village"}))                      # only at her stillroom
+    assert "status" not in b._look(bed_ctx(someone("tobin", "loft"), {**wren, "where": "loft"}, at_home=True))
+
+
+def test_halde_looks_every_few_minutes_and_at_once_after_a_word():
+    """Every look is a run of the sandbox for each agent: every beat was too many for the one it shares (the load test, 2026-12-27)."""
+    b, now, wren = pack_module(BEDSIDE), 1_800_000_000, someone("wren", "shelter")
+    man = json.loads((ASHFALL / "modules" / "bedside.json").read_text())
+    assert "on_tick" not in man["hooks"] and man["params"]["look_minutes"] == 3
+    for first in (b.on_install, b.on_time):
+        out = first(bed_ctx(wren))
+        assert out["schedule"] == now + 180 and out["notes"]["Halde"].startswith("has looked Wren over")
+        assert first({**bed_ctx(wren), "agents": []}) == {"schedule": now + 180}                                # and never stops looking
+    said = b.on_message(bed_ctx(wren, message={"to": "Halde", "from": "Wren", "text": "My hand is numb."}))
+    assert said["schedule"] == now and "ask" in said
+    told = b.on_answer(bed_ctx(wren, answer={"purpose": "complaint", "text": "", "data": {"complaint": "numb hand"}}))
+    assert told["schedule"] == now and told["state"]["orders"][0]["what"] == "numb hand"
+    assert b.on_answer(bed_ctx(wren, answer={"data": {}})) == {"schedule": now}
 
 
 @pytest.mark.asyncio
@@ -1051,7 +1067,11 @@ async def test_marta_fetches_halde_to_hester_and_the_radiation_is_named_for_what
         await marta.step()
         await hester.step()
     assert next(c for c in marta.state.characters() if c["name"] == "Halde")["place"] == "Halde's home"
+    def minutes_pass(agent):                                                       # until the next look
+        with agent.acting():
+            agent.state.update_module(M.live_named(agent.state, "bedside")["id"], due=time.time() - 1)
     hester.state.update_agent(location="shelter", radiation=1.0)
+    minutes_pass(hester)
     await hester.step()
     assert stakes.weak(hester.state)
 
@@ -1084,6 +1104,7 @@ async def test_marta_fetches_halde_to_hester_and_the_radiation_is_named_for_what
         seen = hester._perception("timer", [])
     assert "Halde on the droopy face: it is the radiation, nothing else." in seen
     hester.state.update_agent(location="cooperage", radiation=0.4)
+    minutes_pass(hester)
     await hester.step()
     with hester.acting():
         assert "The radiation has let go of you, and the droopy face has gone with it, as Halde said." in hester._perception("timer", [])
