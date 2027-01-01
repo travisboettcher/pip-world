@@ -1,5 +1,5 @@
 # The digest pins the exact base; Dependabot proposes a newer one weekly (.github/dependabot.yml)
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 ARG VERSION=dev
 ARG REVISION=
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_VERSION=$VERSION PIP_REVISION=$REVISION
